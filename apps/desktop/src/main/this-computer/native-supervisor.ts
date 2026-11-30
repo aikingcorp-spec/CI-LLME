@@ -1,20 +1,30 @@
 import { existsSync } from "node:fs";
+import { statfs } from "node:fs/promises";
 import path from "node:path";
 import { setTimeout } from "node:timers/promises";
 import type { SandboxFallbackReason } from "@rakazo/contracts";
+import { pollUntil } from "@rakazo/core";
 import {
   DEV_SUPERVISOR_TOKEN_PLACEHOLDER,
   EXAMPLE_SUPERVISOR_TOKEN_PLACEHOLDER,
 } from "@rakazo/core/node/secrets-guard";
-import { LINUX_SUPERVISOR_ENTRY } from "../../../scripts/native-bundle-contract.mjs";
+import { SUPERVISOR_ENTRY } from "../../../scripts/native-bundle-contract.mjs";
 import { createNativeProcess } from "../native-process.js";
 import type { NativeRuntimeService } from "../native-runtime.js";
 import { smokeLog } from "../native-smoke.js";
 import type { RunDocker } from "./docker-cli.js";
-import { dockerSpawnEnv, resolveDockerBinary, runDocker } from "./docker-cli.js";
-import { allocateLoopbackPort } from "./local-stack.js";
-import type { NativeSandboxEnv, NativeSecrets } from "./native-stack.js";
-import { detectNativeSandboxProvider, nativeEnvironment } from "./native-stack.js";
+import {
+  classifyDockerFailure,
+  dockerSpawnEnv,
+  launchDockerApp,
+  resolveDockerBinary,
+  runDocker,
+} from "./docker-cli.js";
+import { allocateLoopbackPort, usesLocalDaemon } from "./local-stack.js";
+import type { NativeSandboxEnv } from "./native-sandbox-provider.js";
+import { detectNativeSandboxProvider } from "./native-sandbox-provider.js";
+import type { NativeSecrets } from "./native-stack.js";
+import { nativeEnvironment } from "./native-stack.js";
 
 const DOCKER_INFO_TIMEOUT_MS = 5_000;
 const SUPERVISOR_STARTUP_TIMEOUT_MS = 15_000;
@@ -24,14 +34,13 @@ const PLACEHOLDER_SUPERVISOR_TOKENS = new Set([
   DEV_SUPERVISOR_TOKEN_PLACEHOLDER,
   EXAMPLE_SUPERVISOR_TOKEN_PLACEHOLDER,
 ]);
-const DOCKER_PERMISSION_PATTERN = /permission denied|eacces/i;
+const DOCKER_PERMISSION_PATTERN = /permission denied|access is denied|eacces/i;
 const SUPERVISOR_FORWARDED_ENV = [
   "DOCKER_HOST",
   "DOCKER_SOCKET",
   "DOCKER_CONTEXT",
   "DOCKER_CONFIG",
   "XDG_RUNTIME_DIR",
-  "RAKAZO_COMPUTER_MEMORY",
   "RAKAZO_COMPUTER_CPUS",
   "RAKAZO_COMPUTER_PIDS_LIMIT",
   "SANDBOX_MAX_COMPUTERS_PER_SPACE",
@@ -51,7 +60,7 @@ export type DockerProbeResult =
   | { ok: true; binary: string }
   | {
       ok: false;
-      reason: Extract<SandboxFallbackReason, "docker-missing" | "docker-permission-denied">;
+      reason: SandboxFallbackReason;
     };
 
 /**
@@ -63,43 +72,108 @@ export async function probeDockerAvailability(input: {
   platform?: NodeJS.Platform;
   exists?: (file: string) => boolean;
   runDocker?: RunDocker;
+  diskDirectory?: string;
+  launchDockerApp?: typeof launchDockerApp;
+  onOpeningDocker?: () => void;
+  dockerStartupTimeoutMs?: number;
+  freeBytes?: (directory: string) => Promise<number>;
   signal?: AbortSignal;
 }): Promise<DockerProbeResult> {
   const platform = input.platform ?? process.platform;
   const checkExists = input.exists ?? existsSync;
   const binary = resolveDockerBinary(platform, input.sourceEnv, checkExists);
-  if (!binary) return { ok: false, reason: "docker-missing" };
+  if (!binary) return { ok: false, reason: "runtime-missing" };
 
   const dockerRunner = input.runDocker ?? runDocker;
   try {
-    const info = await dockerRunner(binary, ["info", "--format", "{{.ServerVersion}}"], {
+    const options = {
       cwd: process.cwd(),
       env: dockerSpawnEnv(platform, input.sourceEnv, binary),
       timeoutMs: DOCKER_INFO_TIMEOUT_MS,
       ...(input.signal ? { signal: input.signal } : {}),
-    });
-    if (info.code === 0 && info.stdout.trim()) return { ok: true, binary };
+    };
+    const inspect = () => dockerRunner(binary, ["info", "--format", "{{.DockerRootDir}}"], options);
+    let info = await inspect();
+    const stopped = (detail: string) =>
+      classifyDockerFailure(detail) === "daemon-down" ||
+      /cannot connect|connection refused/i.test(detail);
+    if (
+      platform === "linux" &&
+      info.code !== 0 &&
+      stopped(info.stderr) &&
+      !DOCKER_PERMISSION_PATTERN.test(info.stderr)
+    ) {
+      const started = await dockerRunner(
+        "/usr/bin/systemctl",
+        ["--no-ask-password", "start", "docker.service"],
+        options,
+      );
+      if (started.code !== 0) return { ok: false, reason: "runtime-stopped" };
+      info = await inspect();
+    }
+    if (
+      (platform === "darwin" || platform === "win32") &&
+      info.code !== 0 &&
+      stopped(info.stderr) &&
+      !DOCKER_PERMISSION_PATTERN.test(info.stderr) &&
+      usesLocalDaemon(input.sourceEnv) &&
+      input.launchDockerApp
+    ) {
+      input.signal?.throwIfAborted();
+      if (!(await input.launchDockerApp(platform, binary)))
+        return { ok: false, reason: "runtime-stopped" };
+      input.onOpeningDocker?.();
+      info = await pollUntil(
+        async () => {
+          const next = await inspect();
+          input.signal?.throwIfAborted();
+          return next.code === 0 || DOCKER_PERMISSION_PATTERN.test(next.stderr) ? next : false;
+        },
+        {
+          intervalMs: 1000,
+          timeoutMs: input.dockerStartupTimeoutMs ?? 90_000,
+          signal: input.signal,
+          onTimeout: () => info,
+        },
+      );
+    }
+    if (info.code === 0 && info.stdout.trim()) {
+      const freeBytes =
+        input.freeBytes ??
+        (async (directory: string) => {
+          const stats = await statfs(directory);
+          return stats.bavail * stats.bsize;
+        });
+      if (
+        (await freeBytes(
+          platform === "linux" ? info.stdout.trim() : (input.diskDirectory ?? process.cwd()),
+        )) < 3_000_000_000
+      )
+        return { ok: false, reason: "low-disk" };
+      return { ok: true, binary };
+    }
     const detail = `${info.stderr}\n${info.stdout}`;
     if (DOCKER_PERMISSION_PATTERN.test(detail)) {
-      return { ok: false, reason: "docker-permission-denied" };
+      return { ok: false, reason: "runtime-permission-denied" };
     }
-    return { ok: false, reason: "docker-missing" };
+    return { ok: false, reason: stopped(detail) ? "runtime-stopped" : "supervisor-failed" };
   } catch (error) {
     if (input.signal?.aborted) throw error;
     const message = error instanceof Error ? error.message : "";
     if (DOCKER_PERMISSION_PATTERN.test(message)) {
-      return { ok: false, reason: "docker-permission-denied" };
+      return { ok: false, reason: "runtime-permission-denied" };
     }
-    return { ok: false, reason: "docker-missing" };
+    return { ok: false, reason: "supervisor-failed" };
   }
 }
 
 /**
- * Clean environment for the Linux bundled supervisor. Never forwards RAKAZO_COMPUTER_IMAGE so the
+ * Clean environment for the bundled supervisor. Never forwards RAKAZO_COMPUTER_IMAGE so the
  * local aiking build context (`rakazo/computer:local`) is always used instead of a public image.
  */
 export function supervisorEnvironment(input: {
   sourceEnv: NodeJS.ProcessEnv;
+  platform?: NodeJS.Platform;
   port: number;
   token: string;
   dataDir: string;
@@ -110,6 +184,9 @@ export function supervisorEnvironment(input: {
     const value = input.sourceEnv[name];
     if (value !== undefined) env[name] = value;
   }
+  if (["darwin", "win32"].includes(input.platform ?? process.platform))
+    env.SANDBOX_CONTROL_VIA_LOOPBACK = "true";
+  env.RAKAZO_COMPUTER_MEMORY = "2g";
   env.SUPERVISOR_HOST = "127.0.0.1";
   env.SUPERVISOR_PORT = String(input.port);
   env.SANDBOX_SUPERVISOR_TOKEN = input.token;
@@ -161,12 +238,8 @@ export interface ManagedSupervisorResult {
   service?: NativeRuntimeService;
 }
 
-/**
- * On packaged Linux, starts the bundled sandbox supervisor on 127.0.0.1 when Docker is usable,
- * falling back to `SANDBOX_PROVIDER=none` with an honest reason on any failure.
- * Windows and macOS keep the existing 0.5.1 `detectNativeSandboxProvider` behavior unchanged.
- */
-export async function startLinuxManagedSupervisor(input: {
+/** Starts the bundled supervisor when the local daemon is ready. */
+export async function startManagedSupervisor(input: {
   platform?: NodeJS.Platform;
   bundle: string;
   node: string;
@@ -176,6 +249,10 @@ export async function startLinuxManagedSupervisor(input: {
   sourceEnv: NodeJS.ProcessEnv;
   exists?: (file: string) => boolean;
   runDocker?: RunDocker;
+  freeBytes?: (directory: string) => Promise<number>;
+  openDockerDesktop?: boolean;
+  onOpeningDocker?: () => void;
+  onMemoryWarning?: () => void;
   allocatePort?: () => Promise<number>;
   createProcess?: typeof createNativeProcess;
   fetch?: typeof fetch;
@@ -183,19 +260,6 @@ export async function startLinuxManagedSupervisor(input: {
   signal?: AbortSignal;
 }): Promise<ManagedSupervisorResult> {
   const platform = input.platform ?? process.platform;
-  if (platform !== "linux") {
-    const sandboxEnv = await detectNativeSandboxProvider({
-      sourceEnv: input.sourceEnv,
-      secrets: input.secrets,
-      platform,
-      exists: input.exists,
-      runDocker: input.runDocker,
-      fetch: input.fetch,
-      signal: input.signal,
-    });
-    return { sandboxEnv };
-  }
-
   // Respect an explicitly configured external supervisor (e.g. staging/operator override) if healthy.
   if (input.sourceEnv.SANDBOX_SUPERVISOR_TOKEN?.trim()) {
     const external = await detectNativeSandboxProvider({
@@ -213,6 +277,10 @@ export async function startLinuxManagedSupervisor(input: {
   }
 
   const probe = await probeDockerAvailability({
+    freeBytes: input.freeBytes,
+    diskDirectory: input.cwd,
+    launchDockerApp: input.openDockerDesktop ? launchDockerApp : undefined,
+    onOpeningDocker: input.onOpeningDocker,
     sourceEnv: input.sourceEnv,
     platform,
     exists: input.exists,
@@ -230,12 +298,13 @@ export async function startLinuxManagedSupervisor(input: {
 
   const token = input.secrets.supervisor.trim();
   const checkExists = input.exists ?? existsSync;
-  const supervisorEntry = path.join(input.bundle, LINUX_SUPERVISOR_ENTRY);
-  const computerContext = path.join(input.bundle, "infra", "sandboxes", "computer");
+  const paths = platform === "win32" ? path.win32 : path.posix;
+  const supervisorEntry = paths.join(input.bundle, SUPERVISOR_ENTRY);
+  const computerContext = paths.join(input.bundle, "infra", "sandboxes", "computer");
   if (
     !isDedicatedSupervisorToken(token, input.secrets) ||
     !checkExists(supervisorEntry) ||
-    !checkExists(path.join(computerContext, "Dockerfile"))
+    !checkExists(paths.join(computerContext, "Dockerfile"))
   ) {
     return {
       sandboxEnv: {
@@ -264,7 +333,11 @@ export async function startLinuxManagedSupervisor(input: {
     executable: input.node,
     args: [supervisorEntry],
     cwd: input.cwd,
+    onMessage: (value) => {
+      if (value === "computer.memory_near_limit") input.onMemoryWarning?.();
+    },
     env: supervisorEnvironment({
+      platform,
       sourceEnv: input.sourceEnv,
       port,
       token,

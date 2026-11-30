@@ -14,6 +14,7 @@ import type {
   SecretStore,
 } from "@rakazo/adapter-kit";
 import {
+  createAdapterContext,
   memoryRetainTurnJob,
   memoryRetainTurnRecoveryJobKey,
   RetryJobLaterError,
@@ -25,6 +26,7 @@ import type { PrismaClient, ThreadEvents } from "@rakazo/db";
 import { applyPrepaidOrderPeriod, runAsSystem, runAsTenant } from "@rakazo/db";
 import { getLogger } from "@rakazo/logging";
 import { expireApprovalCard } from "../../approvals/approval-expiry.js";
+import { queuePrepaidComputerChecks } from "../../billing/transfer-reconciliation.js";
 import { expireTaughtSkillTeaching } from "../../bots/teaching-session.js";
 import { settleCallRequest } from "../../calls/call-request.js";
 import type {
@@ -124,7 +126,10 @@ export function createBackgroundJobHandlers(deps: {
   meetingCalendarSync?: (job: BackgroundJobPayloads["meeting.calendar-sync"]) => Promise<void>;
   pageRevisionWork?: (requestId: string, attempt?: BackgroundJobAttempt) => Promise<void>;
   meetingWork?: (job: BackgroundJobPayloads["meeting.work"]) => Promise<unknown>;
-  lifecycleEmail?: (job: BackgroundJobPayloads["email.lifecycle"]) => Promise<void>;
+  storageWarning?: (id: string) => Promise<void>;
+  lifecycleEmail?: (
+    job: BackgroundJobPayloads["email.lifecycle" | "email.plan_expiry"],
+  ) => Promise<void>;
 }): BackgroundJobHandlers {
   const delivery = deps.messagingDelivery;
   const cleanupDeps = { prisma: deps.prisma, secrets: deps.secretStore };
@@ -160,6 +165,27 @@ export function createBackgroundJobHandlers(deps: {
     )?.computer ?? null;
 
   return {
+    "artifact.remove": async (payload) =>
+      runAsTenant(payload, async () => {
+        // The in-memory queue can retain a backup from a rolled-back transaction.
+        const exists = await deps.prisma.artifact.findFirst({
+          where: { spaceId: payload.spaceId, storageKey: payload.key },
+          select: { id: true },
+        });
+        if (!exists)
+          await deps.artifacts.remove(
+            payload.key,
+            createAdapterContext(
+              payload,
+              payload.botId ?? payload.spaceId,
+              `artifact-remove:${payload.key}`,
+            ),
+          );
+      }),
+    "storage.warning": async ({ id }) => {
+      if (!deps.storageWarning) throw new RetryJobLaterError(60_000);
+      await deps.storageWarning(id);
+    },
     "page.revise": async ({ requestId }, _execution, attempt) => {
       await deps.pageRevisionWork?.(requestId, attempt);
     },
@@ -249,7 +275,7 @@ export function createBackgroundJobHandlers(deps: {
       await performComputerUpdate(deps, updateId);
     }),
     "computer.sleep": asOwner(computer, async (payload) => {
-      await sleepComputerIfIdle(deps, payload.computerId);
+      await sleepComputerIfIdle(deps, payload.computerId, payload.allowanceDeadline);
     }),
     "computer.control-expire": asOwner(computer, async ({ computerId, leaseId }) => {
       try {
@@ -324,12 +350,19 @@ export function createBackgroundJobHandlers(deps: {
       await runAsSystem("check a push receipt", () => deps.notifications?.checkReceipt(payload));
     },
     // The mail belongs to an account, not to a Space.
+    "email.plan_expiry": async (payload) => {
+      await runAsSystem("send a plan expiry email", async () => deps.lifecycleEmail?.(payload));
+    },
     "email.lifecycle": async (payload) => {
       await runAsSystem("send a lifecycle email", async () => deps.lifecycleEmail?.(payload));
     },
     // A plan belongs to an organization, not to a Space.
     "billing.prepaid_period": async (payload) => {
-      const outcome = await applyPrepaidOrderPeriod(deps.prisma, { orderId: payload.orderId });
+      const outcome = await applyPrepaidOrderPeriod(deps.prisma, {
+        orderId: payload.orderId,
+        scheduleComputerChecks: (tx, organizationId) =>
+          queuePrepaidComputerChecks(deps.jobs, tx, organizationId),
+      });
       // Due at the period start, so an early run retries until it has started.
       if (outcome === "not_started") throw new Error("Prepaid period has not started yet");
     },

@@ -41,6 +41,7 @@ import {
   WorkspaceTooLargeError,
 } from "@rakazo/adapter-kit";
 import type { ComputerSize } from "@rakazo/contracts";
+import { TRIAL_COMPUTER_OVERLOADED } from "@rakazo/contracts";
 import { retry } from "@rakazo/core";
 import { boundedSandboxCommandTimeoutMs } from "@rakazo/core/node/sandbox-command";
 import { getLogger } from "@rakazo/logging";
@@ -96,6 +97,7 @@ import {
 import { BOAT_MACHINE_TYPES, boatComputerSize } from "./boat-computer.js";
 import {
   BoatApiError,
+  boatResourceFailure,
   boatResumeInProgress,
   boatRetryableRefusal,
   boatSdk,
@@ -443,9 +445,14 @@ export class BoatSandboxProvider extends LinuxDesktopSandbox implements SandboxP
       );
       // Creating two directories outlasting a minute means the machine stopped answering.
       if (result.timedOut)
-        throw new SandboxUnresponsiveError("could not prepare Boat workspace (timed out)");
+        throw new SandboxUnresponsiveError("could not prepare Boat workspace (timed out)", {
+          reason: "timeout",
+        });
       if (result.exitCode !== 0) {
-        throw new Error(`could not prepare Boat workspace (${commandFailure(result)})`);
+        const message = `could not prepare Boat workspace (${commandFailure(result)})`;
+        const reason = boatResourceFailure(message);
+        if (reason) throw new SandboxUnresponsiveError(message, { reason });
+        throw new Error(message);
       }
       const runtime = await this.runCommand(
         sandbox,
@@ -455,7 +462,9 @@ export class BoatSandboxProvider extends LinuxDesktopSandbox implements SandboxP
         context.signal,
       );
       if (runtime.timedOut)
-        throw new SandboxUnresponsiveError("could not prepare computer desktop tools (timed out)");
+        throw new SandboxUnresponsiveError("could not prepare computer desktop tools (timed out)", {
+          reason: "timeout",
+        });
       if (runtime.exitCode !== 0)
         throw new Error("could not prepare computer desktop tools", {
           cause: new Error(commandFailure(runtime)),
@@ -524,6 +533,15 @@ export class BoatSandboxProvider extends LinuxDesktopSandbox implements SandboxP
       }
       if (result.timedOut) {
         yield* timedOutCommandEvents(timeoutMs, result);
+        return;
+      }
+      if (
+        computer.startSize === "small" &&
+        result.exitCode !== 0 &&
+        boatResourceFailure(result.stderr) === "memory"
+      ) {
+        yield { type: "stderr", data: TRIAL_COMPUTER_OVERLOADED };
+        yield { type: "exit", code: result.exitCode };
         return;
       }
       if (result.stdout) yield { type: "stdout", data: result.stdout };
@@ -659,10 +677,10 @@ export class BoatSandboxProvider extends LinuxDesktopSandbox implements SandboxP
         true,
       );
       if (!result.timedOut && result.exitCode === BOAT_ARCHIVE_TOO_MANY_FILES) {
-        throw new WorkspaceTooLargeError("files");
+        throw new WorkspaceTooLargeError("files", Number(result.stdout.trim()) || undefined);
       }
       if (!result.timedOut && result.exitCode === BOAT_ARCHIVE_TOO_MANY_BYTES) {
-        throw new WorkspaceTooLargeError("bytes");
+        throw new WorkspaceTooLargeError("bytes", Number(result.stdout.trim()) || undefined);
       }
       if (result.exitCode !== 0 || result.timedOut) {
         const failure = new Error(`could not archive Boat workspace (${commandStatus(result)})`);
@@ -701,7 +719,12 @@ export class BoatSandboxProvider extends LinuxDesktopSandbox implements SandboxP
       context.signal,
     );
     if (writable.timedOut)
-      throw new Error("could not prepare Boat workspace for restore (timed out)");
+      throw new SandboxUnresponsiveError(
+        "could not prepare Boat workspace for restore (timed out)",
+        {
+          reason: "timeout",
+        },
+      );
     await writePortableFilesInBatches(
       files,
       8,
@@ -1521,6 +1544,7 @@ function downloadFailure(signal: AbortSignal | undefined, timeout: AbortSignal):
   if (signal?.aborted) return signal.reason;
   return new SandboxUnresponsiveError(
     timeout.aborted ? "Boat file download timed out" : "Boat file download failed",
+    timeout.aborted ? { reason: "timeout" } : undefined,
   );
 }
 
@@ -1828,8 +1852,8 @@ export function archiveBoatWorkspaceCommand(
     "exec 3>&-",
     ...(limits
       ? [
-          `if [ "$(wc -l < "$archive.sizes")" -gt ${Math.floor(limits.maxFiles)} ]; then ${cleanup}; exit ${BOAT_ARCHIVE_TOO_MANY_FILES}; fi`,
-          `if [ "$(awk '{ total += $1 } END { printf "%.0f", total }' "$archive.sizes")" -gt ${Math.floor(limits.maxBytes)} ]; then ${cleanup}; exit ${BOAT_ARCHIVE_TOO_MANY_BYTES}; fi`,
+          `size=$(wc -l < "$archive.sizes"); if [ "$size" -gt ${Math.floor(limits.maxFiles)} ]; then echo "$size"; ${cleanup}; exit ${BOAT_ARCHIVE_TOO_MANY_FILES}; fi`,
+          `size=$(awk '{ total += $1 } END { printf "%.0f", total }' "$archive.sizes"); if [ "$size" -gt ${Math.floor(limits.maxBytes)} ]; then echo "$size"; ${cleanup}; exit ${BOAT_ARCHIVE_TOO_MANY_BYTES}; fi`,
         ]
       : []),
     'tar --create --format=pax --null --no-recursion --hard-dereference --files-from="$archive.list" --use-compress-program="gzip -1" --file="$archive" 2> "$archive.errors"',

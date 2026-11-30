@@ -127,6 +127,11 @@ function fakeComputers(rows: ComputerRow[], versions: VersionRow[] = []) {
       },
     },
     computerHomeVersion: {
+      findUnique: async ({
+        where,
+      }: {
+        where: { storageId_revision: { storageId: string; revision: string } };
+      }) => versions.find((row) => matches(row, where.storageId_revision)) ?? null,
       findMany: async ({
         where,
         select,

@@ -321,7 +321,7 @@ async function resolveModelKeyMaterial(
         if (!row) {
           if (modelCreditOfferings() || (await modelCreditBillingEnabled(deps)))
             throw new ModelConnectionGoneError("Connect that model provider again.");
-          if (requireStoredSecret)
+          if (requireStoredSecret || adminSettings?.prepaidPlansEnabled)
             throw new ModelConnectionGoneError("Backup model credential is no longer available");
           if (credential.provider === OPENAI_COMPATIBLE_PROVIDER_ID) {
             throw new UnavailableModelForAuthError(UNKNOWN_PROVIDER_MODEL);
@@ -475,7 +475,7 @@ async function resolveModelKeyMaterial(
       }),
     );
   }
-  if (requireStoredSecret)
+  if (requireStoredSecret || (adminSettings?.prepaidPlansEnabled && !operatorFunded))
     throw new ModelConnectionGoneError("Backup model credential is no longer available");
   if (modelCreditOfferings() && !operatorFunded) {
     if (!(await modelCreditBillingEnabled(deps)))

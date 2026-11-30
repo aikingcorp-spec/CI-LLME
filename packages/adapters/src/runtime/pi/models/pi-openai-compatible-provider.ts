@@ -604,7 +604,8 @@ export async function verifyOpenAiCompatibleApiKey(
 ): Promise<void> {
   const checkUrl = KEY_CHECK_URLS[new URL(input.baseUrl).hostname];
   if (!checkUrl) return;
-  if (!input.apiKey?.trim()) throw new ConnectionSetupError(MODEL_KEY_REJECTED_ERROR);
+  if (!input.apiKey?.trim())
+    throw new ConnectionSetupError(MODEL_KEY_REJECTED_ERROR, { code: "key" });
   const safeFetch = createOpenAiCompatibleFetch(fetchImpl);
   let response: Response;
   try {
@@ -621,7 +622,7 @@ export async function verifyOpenAiCompatibleApiKey(
   }
   await response.body?.cancel().catch(() => undefined);
   if (response.status === 401 || response.status === 403) {
-    throw new ConnectionSetupError(MODEL_KEY_REJECTED_ERROR);
+    throw new ConnectionSetupError(MODEL_KEY_REJECTED_ERROR, { code: "key" });
   }
   if (!response.ok) throw new ConnectionSetupError("Could not verify the API key. Try again.");
 }
@@ -653,6 +654,14 @@ function overTransport<T>(call: Promise<T>): Promise<T> {
     );
   });
 }
+
+const probeErrorCodes: Readonly<Record<number, ConnectionSetupError["code"]>> = {
+  401: "key",
+  402: "credit",
+  403: "access",
+  429: "rate",
+  504: "timeout",
+};
 
 export async function probeOpenAiCompatibleModels(
   input: {
@@ -708,6 +717,7 @@ export async function probeOpenAiCompatibleModels(
         await response.body?.cancel().catch(() => undefined);
         throw new ConnectionSetupError(
           `Model server returned ${response.status}. ${OPENAI_COMPAT_PROBE_HAND_FILL_HINT}`,
+          { code: probeErrorCodes[response.status] },
         );
       }
       const body = await overTransport(readBoundedJson(response, opts));
@@ -748,6 +758,7 @@ export async function probeOpenAiCompatibleModels(
       if (signal?.aborted) throw error;
       throw new ConnectionSetupError(
         `Model server probe timed out. ${OPENAI_COMPAT_PROBE_HAND_FILL_HINT}`,
+        { code: "timeout" },
       );
     }
     throw error;

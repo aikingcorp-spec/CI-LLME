@@ -1,11 +1,11 @@
 /** MSVC C/C++ runtime DLLs required by @embedded-postgres/windows-x64 on clean Windows installs. */
 export const WINDOWS_MSVC_RUNTIME_DLLS = ["vcruntime140.dll", "vcruntime140_1.dll", "msvcp140.dll"];
 
-/** Bundled sandbox supervisor entry included in Linux native distributions only. */
-export const LINUX_SUPERVISOR_ENTRY = "infra/sandboxes/supervisor/dist/index.js";
+/** Bundled sandbox supervisor entry included in native distributions. */
+export const SUPERVISOR_ENTRY = "infra/sandboxes/supervisor/dist/index.js";
 
-/** Files from infra/sandboxes/computer needed to build rakazo/computer:local on Linux. */
-export const LINUX_COMPUTER_IMAGE_CONTEXT_FILES = [
+/** Files from infra/sandboxes/computer needed to build rakazo/computer:local. */
+export const COMPUTER_IMAGE_CONTEXT_FILES = [
   "Dockerfile",
   "apt-security.sh",
   "start.sh",
@@ -47,12 +47,8 @@ export function nativeBundleFiles(platform = process.platform) {
     "apps/web/dist/index.html",
     "packages/db/prisma/schema.prisma",
     "packages/db/prisma.config.ts",
-    ...(platform === "linux"
-      ? [
-          LINUX_SUPERVISOR_ENTRY,
-          ...LINUX_COMPUTER_IMAGE_CONTEXT_FILES.map((file) => `infra/sandboxes/computer/${file}`),
-        ]
-      : []),
+    SUPERVISOR_ENTRY,
+    ...COMPUTER_IMAGE_CONTEXT_FILES.map((file) => `infra/sandboxes/computer/${file}`),
   ];
 }
 

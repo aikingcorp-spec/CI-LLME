@@ -535,6 +535,7 @@ export async function resolveRunCapabilities(
   const graphicalToolsAllowed = graphical && acceptsImages && !heldForTakeover;
   const pageBrowserAllowed =
     (graphical ||
+      deps.sandbox.describe().capabilities.localModeBrowser ||
       (sandboxKindCapabilities(parts.computer.computerKind).runsOnUserMachine &&
         Boolean(deps.sandbox.pageBrowser))) &&
     browser.describe().capabilities.page &&

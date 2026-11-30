@@ -318,6 +318,7 @@ export class GraphileJobWorkerHost implements JobWorkerHost {
       pollInterval?: number;
       /** Fetch due jobs in batches so idle slots share one poll instead of each polling. */
       localQueueSize?: number;
+      reconcileTransfers?: () => Promise<void>;
       /** Omit for a worker that handles every task (tests and embedded hosts). */
       workload?: Workload;
       /** Test seam for the host's timed waits: 53300 restart backoff, a stop's write allowance. */
@@ -495,7 +496,10 @@ export class GraphileJobWorkerHost implements JobWorkerHost {
         ]),
     );
     if (!this.options.workload) taskList[INTERACTIVE_RUN_TASK] = taskList["run.continue"]!;
+    const reconcile = this.options.workload === "maintenance" && this.options.reconcileTransfers;
+    if (reconcile) taskList.billing_reconcile_transfers = reconcile;
     const runner = await run({
+      ...(reconcile && { crontab: "*/5 * * * * billing_reconcile_transfers ?max=3" }),
       pgPool: this.pgPool,
       concurrency: this.options.concurrency ?? 4,
       pollInterval: this.options.pollInterval ?? 500,
@@ -593,7 +597,11 @@ const MAINTENANCE_LOCAL_QUEUE_SIZE = 10;
 /** Long agent turns cannot occupy the capacity reserved for other workloads. */
 export function createReservedGraphileJobWorkerHost(
   pool: Pool,
-  options: { concurrency?: number; pollInterval?: number } = {},
+  options: {
+    concurrency?: number;
+    pollInterval?: number;
+    reconcileTransfers?: () => Promise<void>;
+  } = {},
 ): JobWorkerHost {
   const hosts = (["interactive", "background", "maintenance"] as const).map(
     (workload) =>

@@ -1,3 +1,4 @@
+import { userInfo } from "node:os";
 import { GraphileJobPublisher, PostgresRealtimeFanout } from "@rakazo/adapters";
 import { findPrepaidOrderByCode, recordAuditEvent, runAsSystem } from "@rakazo/db";
 import { createBillingService } from "../../billing/billing.js";
@@ -31,6 +32,12 @@ async function simulatePrepaidPayment(
   requestedAmountMinor: number | undefined,
   confirm: boolean,
 ) {
+  const mode = env.nodeEnv ?? process.env.NODE_ENV;
+  if (process.env.NODE_ENV === "production" || (mode !== "development" && mode !== "test")) {
+    throw new AdminCommandError(
+      "Chỉ được giả lập thanh toán trong môi trường phát triển hoặc kiểm thử.",
+    );
+  }
   const provider = adminBillingProvider(env);
   if (!provider) throw new AdminCommandError("Billing is not configured");
   const buildSynthetic = provider.buildSyntheticPrepaidWebhook?.bind(provider);
@@ -148,7 +155,7 @@ const DAYS_PATTERN = /^[1-9]\d{0,2}$/;
 /**
  * Bank transfers that arrived without settling an order in full: no order matched their content, an
  * already paid order was paid again, or more than the price arrived. An operator checks each one
- * against the bank and settles it with `billing simulate-prepaid`, or refunds it at the bank.
+ * against the bank statement.
  */
 export const billingPrepaidPaymentsCommand: AdminCommand = {
   path: ["billing", "prepaid-payments"],
@@ -163,41 +170,51 @@ export const billingPrepaidPaymentsCommand: AdminCommand = {
 
 async function listPrepaidPaymentsToReconcile({ prisma }: AdminContext, days: number) {
   const since = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
-  const [payments, overpaid] = await runAsSystem("list prepaid payments to reconcile", () =>
-    Promise.all([
-      prisma.billingPayment.findMany({
-        where: { outcome: { in: ["unmatched", "duplicate_order"] }, receivedAt: { gte: since } },
-        orderBy: { receivedAt: "desc" },
-        select: {
-          id: true,
-          outcome: true,
-          amountMinor: true,
-          currency: true,
-          content: true,
-          referenceCode: true,
-          receivedAt: true,
-          order: { select: { orderCode: true, organizationId: true } },
-        },
-      }),
-      prisma.$queryRaw<
-        Array<{
-          orderCode: string;
-          organizationId: string;
-          amountMinor: number;
-          receivedMinor: number;
-        }>
-      >`
+  const [payments, overpaid, refunds] = await runAsSystem(
+    "list prepaid payments to reconcile",
+    () =>
+      Promise.all([
+        prisma.billingPayment.findMany({
+          where: { outcome: { in: ["unmatched", "duplicate_order"] }, receivedAt: { gte: since } },
+          orderBy: { receivedAt: "desc" },
+          select: {
+            id: true,
+            outcome: true,
+            amountMinor: true,
+            currency: true,
+            content: true,
+            referenceCode: true,
+            receivedAt: true,
+            order: { select: { orderCode: true, organizationId: true } },
+          },
+        }),
+        prisma.$queryRaw<
+          Array<{
+            orderCode: string;
+            organizationId: string;
+            amountMinor: number;
+            receivedMinor: number;
+          }>
+        >`
         SELECT "orderCode", "organizationId", "amountMinor", "receivedMinor"
         FROM billing_orders
         WHERE status = 'paid' AND "receivedMinor" > "amountMinor" AND "paidAt" >= ${since}
         ORDER BY "paidAt" DESC
       `,
-    ]),
+        prisma.billingRefundRecord.findMany({
+          where: { recordedAt: { gte: since } },
+          orderBy: { recordedAt: "desc" },
+        }),
+      ]),
   );
   const lines = [
+    ...refunds.map(
+      (r) =>
+        `refunded  ${r.amountVnd} VND  payment ${r.paymentId}  ${r.recordedAt.toISOString()}  ${r.operator}  ${r.reason}`,
+    ),
     ...payments.map(
       (payment) =>
-        `${payment.receivedAt.toISOString()}  ${payment.outcome}  ${payment.amountMinor} ${payment.currency.toUpperCase()}  order ${payment.order?.orderCode ?? "-"}  ref ${payment.referenceCode ?? "-"}  content "${payment.content}"`,
+        `${payment.receivedAt.toISOString()}  ${payment.outcome}  ${payment.amountMinor} ${payment.currency.toUpperCase()}  order ${payment.order?.orderCode ?? "-"}  ref ${payment.referenceCode ?? "-"}  content "${payment.content}"  payment ${payment.id}`,
     ),
     ...overpaid.map(
       (order) =>
@@ -208,6 +225,76 @@ async function listPrepaidPaymentsToReconcile({ prisma }: AdminContext, days: nu
     text: lines.length
       ? lines.join("\n")
       : `No prepaid payments to reconcile in the last ${days} days.`,
-    json: { days, payments, overpaid },
+    json: { days, payments, overpaid, refunds },
   };
 }
+
+export const billingPastRetentionCommand: AdminCommand = {
+  path: ["billing", "past-retention"],
+  usage: "",
+  flags: [],
+  parse: (args) =>
+    args.length
+      ? null
+      : async ({ prisma }) => {
+          const organizations = await runAsSystem(
+            "list expired prepaid data for operator review",
+            () =>
+              prisma.billingAccount.findMany({
+                where: { retentionEndsAt: { lte: new Date() } },
+                select: { organizationId: true, currentPeriodEndsAt: true, retentionEndsAt: true },
+                orderBy: [{ retentionEndsAt: "asc" }, { organizationId: "asc" }],
+              }),
+          );
+          return {
+            json: { organizations },
+            text: organizations
+              .map((row) => `${row.organizationId}  ${row.retentionEndsAt?.toISOString()}`)
+              .join("\n"),
+          };
+        },
+};
+
+export const billingRefundRecordCommand: AdminCommand = {
+  path: ["billing", "refund-record"],
+  usage: '<paymentId|orderId> <amountVnd> --reason "<text>"',
+  flags: [],
+  stringFlags: ["reason"],
+  parse: ([id, rawAmount, ...extra], flags) => {
+    const reason = typeof flags.reason === "string" && flags.reason.trim();
+    if (!id || !rawAmount || extra.length || !reason || !POSITIVE_INT_PATTERN.test(rawAmount))
+      return null;
+    const amountVnd = Number(rawAmount);
+    return ({ prisma }) =>
+      runAsSystem("record a manual prepaid refund", () =>
+        prisma.$transaction(async (tx) => {
+          const payments = await tx.$queryRaw<
+            { id: string; amountMinor: number; outcome: string }[]
+          >`
+            SELECT id, "amountMinor", outcome FROM billing_payments
+            WHERE (id=${id} OR "orderId"=${id}) AND direction='in' AND lower(currency)='vnd'
+            ORDER BY id FOR UPDATE`;
+          const candidates =
+            payments.length > 1
+              ? payments.filter((p) => p.outcome === "duplicate_order")
+              : payments;
+          if (candidates.length !== 1)
+            throw new AdminCommandError("Chọn mã giao dịch nhận tiền cụ thể.");
+          const payment = candidates[0]!;
+          const refunded = await tx.billingRefundRecord.aggregate({
+            where: { paymentId: payment.id },
+            _sum: { amountVnd: true },
+          });
+          if (amountVnd + (refunded._sum.amountVnd ?? 0) > payment.amountMinor)
+            throw new AdminCommandError("Tổng tiền hoàn vượt số tiền đã nhận.");
+          const record = await tx.billingRefundRecord.create({
+            data: { paymentId: payment.id, amountVnd, reason, operator: userInfo().username },
+          });
+          return {
+            text: `Đã ghi nhận hoàn ${amountVnd} đ cho giao dịch ${payment.id}.`,
+            json: record,
+          };
+        }),
+      );
+  },
+};

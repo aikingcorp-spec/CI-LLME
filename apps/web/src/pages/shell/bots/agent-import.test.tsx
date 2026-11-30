@@ -2,9 +2,11 @@
 
 import { i18n } from "@lingui/core";
 import type { AgentImportPlan, Bot } from "@rakazo/contracts";
+import { BOT_FILE_MAX_BYTES } from "@rakazo/contracts";
 import type * as Core from "@rakazo/core";
 import type { Deferred } from "@rakazo/core/test-async";
 import { deferred } from "@rakazo/core/test-async";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { act } from "react";
 import type { Root } from "react-dom/client";
@@ -15,12 +17,17 @@ import { AGENT_DOCUMENT_MAX_BYTES } from "../../../lib/bots/agent-document";
 vi.mock("@lingui/react/macro", () => {
   const t = (parts: TemplateStringsArray, ...values: unknown[]) =>
     parts.reduce((text, part, index) => `${text}${index > 0 ? values[index - 1] : ""}${part}`, "");
-  return { useLingui: () => ({ t }), Trans: ({ children }: { children: ReactNode }) => children };
+  return {
+    useLingui: () => ({ t, i18n }),
+    Trans: ({ children }: { children: ReactNode }) => children,
+  };
 });
 
 const importPreview = vi.fn();
 const importCreate = vi.fn();
 vi.mock("../../../lib/query/rpc", () => ({
+  selectedSpaceId: () => null,
+  createSpaceRpc: () => ({ bots: { list: vi.fn() } }),
   rpc: {
     bots: {
       importPreview: (input: unknown) => importPreview(input),
@@ -66,7 +73,7 @@ async function open(origin: string, form = <AgentImportForm onClose={noop} onCre
   document.body.append(container);
   root = createRoot(container);
   await act(async () => {
-    root!.render(form);
+    root!.render(<QueryClientProvider client={new QueryClient()}>{form}</QueryClientProvider>);
   });
   await press(origin);
 }
@@ -560,4 +567,77 @@ describe("choosing Grok Bot files", () => {
     expect(button("Choose file").disabled).toBe(true);
     await act(async () => finish.resolve("not an export"));
   });
+});
+
+it("offers VNBot files beside the assistant imports", async () => {
+  await open("Nhập file bot");
+  expect(field<HTMLInputElement>('input[accept="application/json,.json"]')).toBeTruthy();
+});
+
+const snapshot = {
+  version: 1,
+  name: "Sales",
+  description: "Sales assistant",
+  instructions: "Ask first",
+  color: "#FFFFFF",
+  skills: ["First", "Second"].map((name) => ({
+    name,
+    description: "Guide",
+    content: name + " steps",
+  })),
+  routines: [
+    { name: "Report", prompt: "Review sales", crons: ["0 8 * * *"], timezone: "Asia/Ho_Chi_Minh" },
+  ],
+};
+
+async function chooseBotFile(content: string, size = content.length) {
+  await open("Nhập file bot");
+  const input = field<HTMLInputElement>('input[accept="application/json,.json"]');
+  await act(async () => {
+    Object.defineProperty(input, "files", { value: [{ size, text: async () => content }] });
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+}
+
+it("previews instructions, every skill and routine schedule before import", async () => {
+  await chooseBotFile(JSON.stringify({ format: "vnbot.bot", snapshot }));
+  for (const detail of [
+    "Ask first",
+    "First steps",
+    "Second steps",
+    "Report",
+    "Review sales",
+    "Asia/Ho_Chi_Minh",
+    "Nhận bot",
+  ]) {
+    expect(container!.textContent).toContain(detail);
+  }
+});
+
+it.each([
+  ["{", 1, "File bot không hợp lệ."],
+  ["{}", BOT_FILE_MAX_BYTES + 1, "File bot quá lớn."],
+  [
+    JSON.stringify({ format: "vnbot.bot", snapshot: { ...snapshot, version: 2 } }),
+    200,
+    "Phiên bản file bot chưa được hỗ trợ.",
+  ],
+  ...["skills", "routines"].map(
+    (kind) =>
+      [
+        JSON.stringify({
+          format: "vnbot.bot",
+          snapshot: {
+            ...snapshot,
+            [kind]: Array(51).fill(kind === "skills" ? snapshot.skills[0] : snapshot.routines[0]),
+          },
+        }),
+        5000,
+        "File bot không hợp lệ.",
+      ] as const,
+  ),
+] as const)("rejects an invalid bot file %#", async (content, size, message) => {
+  await chooseBotFile(content, size);
+  expect(field('[role="alert"]').textContent).toBe(message);
+  expect(container!.textContent).not.toContain("Nhận bot");
 });

@@ -16,6 +16,7 @@ import { useState } from "react";
 import { PasskeyOffer } from "../../../components/account/PasskeyOffer";
 import { useUsageHint } from "../../../components/billing/PlanUsage";
 import { useBilling } from "../../../components/billing/SubscriptionGate";
+import { CHOOSE_PLACE_PATH, useAppPlace } from "../../../lib/app-place";
 import { useSignOut } from "../../../lib/auth/sign-out";
 import { desktopBridge } from "../../../lib/platform/desktop";
 import type { BotsSidebarDensity } from "../../../lib/preferences/bots-sidebar-density-pref";
@@ -80,7 +81,6 @@ export function ShellSidebar({
   archived,
   footerLogos,
   user,
-  boardEnabled,
   navLinks,
   openSettings,
   openIntegrations,
@@ -111,7 +111,6 @@ export function ShellSidebar({
   archived: ReactNode;
   footerLogos: Array<{ name: string; logo?: string | null }>;
   user: User | undefined;
-  boardEnabled: boolean;
   navLinks: NavLink[];
   openSettings: (section: SettingsSection) => void;
   openIntegrations: () => void;
@@ -311,7 +310,6 @@ export function ShellSidebar({
           mini={mini}
           logos={footerLogos}
           user={user}
-          boardEnabled={boardEnabled}
           navLinks={navLinks}
           closeMobileSidebar={() => setMobileOpen(false)}
           navigate={navigate}
@@ -328,7 +326,6 @@ function ShellSidebarFooter({
   mini,
   logos,
   user,
-  boardEnabled,
   navLinks,
   closeMobileSidebar,
   navigate,
@@ -339,7 +336,6 @@ function ShellSidebarFooter({
   mini: boolean;
   logos: Array<{ name: string; logo?: string | null }>;
   user: User | undefined;
-  boardEnabled: boolean;
   navLinks: NavLink[];
   closeMobileSidebar: () => void;
   navigate: (path: string) => void;
@@ -366,7 +362,8 @@ function ShellSidebarFooter({
   const { label: userName, initial: initials } = accountDisplay(user ?? {}, t`You`);
   const day = freeUntil ? formatBillingDate(freeUntil, i18n.locale || "en") : "";
   const changeServer = desktopBridge()?.server?.change;
-  const canSwitchHost = Boolean(changeServer) || isInsideRemoteFrame();
+  const portalSite = useAppPlace()?.portal;
+  const canSwitchHost = Boolean(changeServer) || isInsideRemoteFrame() || portalSite;
   return (
     <>
       {freeUntil && !mini ? (
@@ -401,15 +398,10 @@ function ShellSidebarFooter({
           setMenuOpen(false);
           openSkills();
         }}
-        onBoard={
-          boardEnabled
-            ? () => {
-                setMenuOpen(false);
-                closeMobileSidebar();
-                navigate("/app/board");
-              }
-            : undefined
-        }
+        onBoard={() => {
+          closeMobileSidebar();
+          navigate("/app/board");
+        }}
         links={navLinks}
         onLink={(link) => {
           setMenuOpen(false);
@@ -441,7 +433,8 @@ function ShellSidebarFooter({
                 setMenuOpen(false);
                 closeMobileSidebar();
                 if (changeServer) void changeServer();
-                else void requestRemoteHostSwitch();
+                else if (isInsideRemoteFrame()) void requestRemoteHostSwitch();
+                else navigate(CHOOSE_PLACE_PATH);
               }
             : undefined
         }

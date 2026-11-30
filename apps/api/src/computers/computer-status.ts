@@ -64,6 +64,9 @@ export function toComputerStatus(
     controlBotId?: string | null;
     homeRevision: string;
     maintenanceId?: string | null;
+    backupSkippedReason?: string | null;
+    backupSkippedLimit?: bigint | null;
+    backupSkippedSize?: bigint | null;
     diskUsedBytes?: bigint | null;
     diskFreeBytes?: bigint | null;
     diskDismissedPercent?: number | null;
@@ -131,6 +134,25 @@ export function toComputerStatus(
     canUpdate: capabilities.inPlaceUpdate,
     terminalAvailable: capabilities.terminal,
     ...(capabilities.runsOnUserMachine ? { runsOnUserMachine: true } : {}),
+    ...computerBackupWarning(computer),
     ...(diskFull ? { diskFullPercent: diskPercent } : {}),
+  };
+}
+
+export function computerBackupWarning(
+  computer?: {
+    backupSkippedReason?: string | null;
+    backupSkippedLimit?: bigint | null;
+    backupSkippedSize?: bigint | null;
+  } | null,
+): Pick<ComputerStatus, "backupWarning"> {
+  const reason = computer?.backupSkippedReason;
+  if ((reason !== "bytes" && reason !== "files") || computer?.backupSkippedLimit == null) return {};
+  return {
+    backupWarning: {
+      reason,
+      limit: Number(computer.backupSkippedLimit),
+      ...(computer.backupSkippedSize == null ? {} : { size: Number(computer.backupSkippedSize) }),
+    },
   };
 }

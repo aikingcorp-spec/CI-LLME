@@ -26,6 +26,8 @@ export async function saveLocalComputerHost(
     redirect: "error",
     signal: AbortSignal.timeout(10_000),
   });
+  if (response.status === 409)
+    throw new Error("Máy bot đang bận. Hãy thử lại khi tác vụ kết thúc.");
   if (!response.ok) throw new Error("Could not save local computer choice");
 }
 
@@ -42,13 +44,23 @@ export function createLocalComputerChoice(deps: {
   settled: () => void;
 }) {
   let saves: Promise<unknown> = Promise.resolve();
-  const persist = (computerHost: ComputerHost) => {
-    const saving = saves.catch(() => undefined).then(() => deps.save(computerHost));
-    saves = saving;
-    return saving;
+  const enqueue = (work: () => Promise<void>) => {
+    // Each caller receives its own result. A refused choice must not cancel later choices.
+    const next = saves.then(work, work);
+    saves = next;
+    return next;
   };
+  const persist = (computerHost: ComputerHost) => enqueue(() => deps.save(computerHost));
   return {
     persist,
+    switchToIsolation() {
+      // A busy computer can refuse a mode switch. Keep the current grant until the
+      // new mode commits. Explicit permission revocation below still takes effect immediately.
+      return enqueue(async () => {
+        await deps.save("docker");
+        await deps.revoke();
+      }).finally(deps.settled);
+    },
     async revoke() {
       const results = await Promise.allSettled([deps.revoke(), persist("docker")]);
       deps.settled();

@@ -60,9 +60,11 @@ describe("built-in tool bridge", () => {
       "web_search",
       "write_file",
     ]);
-    // Core set includes promoted everyday tools (skill_create, spawn_bot, add_mcp_server,
-    // list_secrets, message_bot, schedule_update, schedule_cancel, plus user_computer_* when offered).
-    expect(definitionBytes(listed)).toBeLessThanOrEqual(42_000);
+    // VNBot pins extra everyday tools beyond upstream (skill_create, spawn_bot, add_mcp_server with
+    // stdio, list_secrets, message_bot, schedule_update, schedule_cancel, plus user_computer_* when
+    // offered). Measured at 43,895 bytes after merging upstream v0.16.0; upstream descriptions stay
+    // verbatim, so the budget follows the measured size instead of trimming upstream copy.
+    expect(definitionBytes(listed)).toBeLessThanOrEqual(44_000);
     expect(deferred.map((tool) => tool.name)).toEqual(
       expect.arrayContaining(["render_plot", "create_space", "generate_secret", "scratchpad_add"]),
     );

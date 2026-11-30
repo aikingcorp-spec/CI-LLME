@@ -18,7 +18,7 @@ import { ClientError } from "@rakazo/core";
 import { Prisma, recordSecurityEvent, runAsSystem, withTransactionRetry } from "@rakazo/db";
 import { requireAdmin } from "../auth/admins.js";
 import type { RouterDeps } from "../router.js";
-import { modelConnectionErrorMessage } from "./model-credentials.js";
+import { modelConnectionRefusal } from "./model-credentials.js";
 
 export type DeploymentModelSettingsDeps = Pick<
   RouterDeps,
@@ -30,16 +30,20 @@ const SAVED = {
   deploymentModelId: true,
   deploymentModelCredentialCipher: true,
   modelCreditsEnabled: true,
+  prepaidPlansEnabled: true,
 } as const;
 
 type SavedSettings = Prisma.DeploymentSettingsGetPayload<{ select: typeof SAVED }>;
 
 function available(
   deps: DeploymentModelSettingsDeps,
-  saved: Pick<SavedSettings, "modelCreditsEnabled"> | null,
+  saved: Pick<SavedSettings, "modelCreditsEnabled" | "prepaidPlansEnabled"> | null,
 ) {
   return (
-    !deps.billing?.modelCreditsEnabled && !saved?.modelCreditsEnabled && !modelCreditOfferings()
+    !saved?.prepaidPlansEnabled &&
+    !deps.billing?.modelCreditsEnabled &&
+    !saved?.modelCreditsEnabled &&
+    !modelCreditOfferings()
   );
 }
 
@@ -131,7 +135,11 @@ export async function updateDeploymentModelSettings(
               : undefined;
           if (cleanup) await recordSecretCleanup(deps, tx, cleanup);
           return {
-            saved: { ...data, modelCreditsEnabled: current?.modelCreditsEnabled ?? false },
+            saved: {
+              ...data,
+              prepaidPlansEnabled: current?.prepaidPlansEnabled ?? false,
+              modelCreditsEnabled: current?.modelCreditsEnabled ?? false,
+            },
             cleanup,
             event: {
               type:
@@ -231,10 +239,7 @@ async function verifyKey(
     // A cancelled save is not a rejected key.
     if (signal?.aborted) throw error;
     // The checks refuse a key with plain errors, as for a member's own connection.
-    throw new ClientError(
-      "BAD_REQUEST",
-      modelConnectionErrorMessage(error, "Invalid model connection", { apiKey }),
-    );
+    throw modelConnectionRefusal(error, "Invalid model connection", { apiKey });
   }
 }
 

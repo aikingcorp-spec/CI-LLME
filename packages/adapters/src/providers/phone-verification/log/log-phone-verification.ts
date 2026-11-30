@@ -30,8 +30,10 @@ export class LogPhoneVerificationSender implements PhoneVerificationSender {
 
   async send(message: PhoneVerificationMessage): Promise<void> {
     this.sink.warn("phone verification code (log provider)", {
-      phoneNumber: message.phoneNumber,
-      code: message.code,
+      phoneNumber: `***${message.phoneNumber.slice(-3)}`,
+      ...(["development", "test", "staging"].includes(process.env.NODE_ENV ?? "") && {
+        code: message.code,
+      }),
       expiresInMinutes: message.expiresInMinutes,
       locale: message.locale ?? "vi",
     });

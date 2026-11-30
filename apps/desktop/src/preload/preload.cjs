@@ -24,11 +24,12 @@ contextBridge.exposeInMainWorld("rakazoDesktop", {
   computer: {
     managesHostChoice: true,
     requestAccess: () => ipcRenderer.invoke("desktop.computer.requestAccess"),
-    revokeAccess: () => ipcRenderer.invoke("desktop.computer.revokeAccess"),
+    retryIsolation: () => ipcRenderer.invoke("desktop.computer.retryIsolation"),
+    revokeAccess: (intent) => ipcRenderer.invoke("desktop.computer.revokeAccess", intent),
     onConfigure: subscribe("desktop.computer.configure"),
   },
   server: {
-    change: () => ipcRenderer.invoke("desktop.server.change"),
+    change: (destination) => ipcRenderer.invoke("desktop.server.change", destination),
   },
   settings: {
     onOpen: subscribe("desktop.settings.open"),

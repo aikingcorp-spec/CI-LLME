@@ -606,7 +606,7 @@ describe("groups.remove", () => {
       },
       dataDir: "/tmp/rakazo-router-test",
       sandbox: { releaseScreen: vi.fn(), execute: vi.fn(() => []) },
-      jobs: { cancel: vi.fn().mockResolvedValue(undefined) },
+      jobs: { cancel: vi.fn().mockResolvedValue(undefined), enqueueManyIn: vi.fn() },
       artifacts: { remove: removeArtifact },
       secrets: { delete: deleteSecret },
     } as unknown as RouterDeps;

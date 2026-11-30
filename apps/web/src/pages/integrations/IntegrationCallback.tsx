@@ -1,10 +1,16 @@
 import { Trans } from "@lingui/react/macro";
 import { useEffect } from "react";
+import { reportAppDenial } from "../../lib/integrations/app-authorization";
 
 export function IntegrationCallbackPage() {
   useEffect(() => {
     // The original app verifies the connection with the backend. This window
     // only finishes the browser flow, including when OAuth has severed opener.
+    const query = new URLSearchParams(window.location.search);
+    if (query.get("error") === "access_denied" || query.get("status") === "failed") {
+      const attempt = query.get("attempt");
+      if (attempt) reportAppDenial(attempt);
+    }
     window.close();
   }, []);
 

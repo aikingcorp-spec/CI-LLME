@@ -55,7 +55,6 @@ import {
 } from "./lib/auth/sign-in-next";
 import { syncLogOutFailure, useSignOut } from "./lib/auth/sign-out";
 import { completeSsoCallback, SSO_CALLBACK_PATH } from "./lib/auth/sso-flow";
-import { getLabs, subscribeLabs } from "./lib/bootstrap";
 import { syncWebLogoAvatarIdentity } from "./lib/bots/logo-avatar-activity";
 import { syncCallIdentity } from "./lib/calls/call-session";
 import { analyticsSurface } from "./lib/platform/desktop";
@@ -397,11 +396,6 @@ function AppAccessLayout() {
 function SessionApp() {
   const [searchParams] = useSearchParams();
   const next = signInNext(searchParams.get("next"));
-  const boardEnabled = useSyncExternalStore(
-    subscribeLabs,
-    () => getLabs().includes("board"),
-    () => false,
-  );
   const webAppIsRefused = useSyncExternalStore(subscribeWebAppRefusal, webAppRefused, () => false);
   const session = authClient.useSession();
   const { pathname, search } = useLocation();
@@ -634,7 +628,7 @@ function SessionApp() {
                   <Route path="/onboarding/:step?" element={<OnboardingPage />} />
                   <Route path="/app/artifacts" element={<ArtifactsPage />} />
                   <Route path="/app/artifacts/:artifactId" element={<ArtifactsPage />} />
-                  {boardEnabled ? <Route path="/app/board" element={<BoardPage />} /> : null}
+                  <Route path="/app/board" element={<BoardPage />} />
                   <Route path="/app/x/:linkId" element={<NavLinkPage />} />
                 </Route>
               </Route>

@@ -134,8 +134,14 @@ describe.skipIf(!gnuTools)("Boat workspace archive script", () => {
     const within = { maxFiles: 2, maxBytes: 20 };
     expect(archiveScript(home, archive, { limits: within }).status).toBe(0);
     await rm(archive);
-    expect(archiveScript(home, archive, { limits: { ...within, maxFiles: 1 } }).status).toBe(4);
-    expect(archiveScript(home, archive, { limits: { ...within, maxBytes: 19 } }).status).toBe(5);
+    expect(archiveScript(home, archive, { limits: { ...within, maxFiles: 1 } })).toMatchObject({
+      status: 4,
+      stdout: "2\n",
+    });
+    expect(archiveScript(home, archive, { limits: { ...within, maxBytes: 19 } })).toMatchObject({
+      status: 5,
+      stdout: "20\n",
+    });
     expect(execFileSync("ls", ["-A", dir], { encoding: "utf8" }).trim()).toBe("rakazo-home");
   });
 

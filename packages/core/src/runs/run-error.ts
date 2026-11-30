@@ -9,6 +9,7 @@ import {
   COMPUTER_UNRESPONSIVE_ERROR,
   isComputerAllowanceUsed,
   providerQuotaResetAt,
+  TRIAL_COMPUTER_OVERLOADED,
 } from "@rakazo/contracts";
 import { stuckWorkStatusMessages } from "./stuck-work.js";
 
@@ -138,6 +139,7 @@ const APP_RUN_ERRORS = new Set([
   COMPUTER_RATE_LIMIT_ERROR,
   COMPUTER_PROVIDER_UNAVAILABLE_ERROR,
   COMPUTER_UNRESPONSIVE_ERROR,
+  TRIAL_COMPUTER_OVERLOADED,
   COMPUTER_START_FAILED_ERROR,
   COMPUTER_DAMAGED_ERROR,
   COMPUTER_RECOVERY_REQUIRED_ERROR,
@@ -167,6 +169,7 @@ const SERVER_RUN_ERRORS = new Set([
   COMPUTER_RATE_LIMIT_ERROR,
   COMPUTER_PROVIDER_UNAVAILABLE_ERROR,
   COMPUTER_UNRESPONSIVE_ERROR,
+  TRIAL_COMPUTER_OVERLOADED,
   COMPUTER_START_FAILED_ERROR,
   ...stuckWorkStatusMessages(),
 ]);
@@ -366,7 +369,13 @@ function classifyRunError(
     };
   }
   if (isComputerAllowanceUsed(trimmed))
-    return { summary: translate(COMPUTER_ALLOWANCE_USED_ERROR), details, recovery: "plan" };
+    return {
+      summary: trimmed.startsWith(COMPUTER_ALLOWANCE_USED_ERROR)
+        ? translate(COMPUTER_ALLOWANCE_USED_ERROR)
+        : trimmed,
+      details,
+      recovery: "plan",
+    };
   // Preserve only known recovery advice: provider diagnostics can also be plain text.
   if (APP_RUN_ERRORS.has(trimmed)) {
     if (MODEL_OUTPUT_RUN_ERRORS.has(trimmed)) return { summary: details, details, kind: "output" };

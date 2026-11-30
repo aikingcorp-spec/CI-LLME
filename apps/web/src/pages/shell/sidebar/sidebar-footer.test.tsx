@@ -32,7 +32,7 @@ async function render(
   name = "Demo User",
   image?: string,
   onIntegrations = vi.fn(),
-  onBoard?: () => void,
+  onBoard: () => void = vi.fn(),
   logos?: Array<{ name: string; logo?: string }>,
 ) {
   const email = "account@rakazo.test";
@@ -57,6 +57,7 @@ async function render(
           onBoard={onBoard}
           onArtifacts={() => {}}
           onSettings={() => {}}
+          onSwitchHost={vi.fn()}
           onLogOut={() => {}}
           signingOut={false}
           logOutError={null}
@@ -144,20 +145,18 @@ it("opens integrations and keeps the existing account actions and links", async 
     "Skills",
     "Get the mobile app",
     "Docs",
-    "Board",
     "Artifacts",
     "Settings",
+    "Đổi máy chủ",
     "Log out",
   ]);
   expect(host.querySelector('[data-testid="user-menu-trigger"]')?.getAttribute("aria-label")).toBe(
     "Account menu for Demo User",
   );
 });
-it("omits Board when unavailable", async () => {
+it("shows the experimental Board in the sidebar", async () => {
   await render();
-  expect(document.querySelector('[data-slot="popover-content"]')?.textContent).not.toContain(
-    "Board",
-  );
+  expect(host.querySelector('[aria-label="Bảng việc"]')?.textContent).toContain("Thử nghiệm");
 });
 
 it("sends the mobile app and docs links to VNBot", async () => {

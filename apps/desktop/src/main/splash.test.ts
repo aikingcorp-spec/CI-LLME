@@ -102,9 +102,26 @@ describe("local launch splash", () => {
     },
   );
 
+  it("shows Docker progress throughout startup instead of the slow-launch failure", () => {
+    vi.useFakeTimers();
+    window.history.replaceState(null, "", `/?progress=${encodeURIComponent("Đang mở Docker…")}`);
+    document.body.innerHTML = new DOMParser().parseFromString(
+      source("../splash.html"),
+      "text/html",
+    ).body.innerHTML;
+    new Function(source("../splash-renderer.js"))();
+    vi.advanceTimersByTime(65_000);
+    const hint = document.querySelector<HTMLElement>(".hint")!;
+    expect(hint.hidden).toBe(false);
+    expect(hint.textContent).toBe("Đang mở Docker…");
+    expect(document.querySelector("a")?.hidden).toBe(true);
+  });
   it("packages the exact approved asset bytes", () => {
     for (const [file, hash] of [
-      ["../vnbot-rounded-256.png", "df2c23526195253d64fadfaccc4f31c79eaf21e2b7864fdb563d8235362e4d3d"],
+      [
+        "../vnbot-rounded-256.png",
+        "df2c23526195253d64fadfaccc4f31c79eaf21e2b7864fdb563d8235362e4d3d",
+      ],
       [
         "../vnbot-wordmark-v4-light.svg",
         "1b22b871f49674db423a9c01688d42568b5524e93af570406e177815ab1e48d3",

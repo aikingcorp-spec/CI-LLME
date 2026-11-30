@@ -15,6 +15,7 @@ import {
 import { fetchFresh, writeSaved } from "@rakazo/core/query";
 import { queryOptions, skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { watchAppDenial } from "../../lib/integrations/app-authorization";
 import { optionalCatalogFeedProbe } from "../../lib/integrations/optional-catalog-feed";
 import { useSpaceQueries } from "../../lib/query/query";
 import { rpc } from "../../lib/query/rpc";
@@ -200,9 +201,14 @@ export function usePluginConnections({
     setCatalogError(null);
     const key = catalogItemKey(item);
     setPending(key);
+    const denial = watchAppDenial(() => {
+      if (connectionAttempt.current !== controller) return;
+      controller.abort();
+      setCatalogError(t`Bạn chưa cấp quyền cho ứng dụng.`);
+    });
     try {
       const result = await connectCatalogItem(item, connections, {
-        begin: (input) => rpc.connections.begin(input),
+        begin: (input) => rpc.connections.begin({ ...input, callbackAttempt: denial.attempt }),
         complete: (input) => rpc.connections.complete(input),
         openUrl: (url) => window.open(url, "rakazo-plugin-connect", "noopener,noreferrer"),
         signal: controller.signal,
@@ -221,8 +227,9 @@ export function usePluginConnections({
       await refresh().catch(() => undefined);
     } catch (err) {
       if (controller.signal.aborted) return;
-      setCatalogError(errorText(err, t`Could not connect`));
+      setCatalogError(errorText(err, t`Không thể kết nối ứng dụng.`, "provider"));
     } finally {
+      denial.close();
       if (connectionAttempt.current === controller) {
         connectionAttempt.current = null;
         setPending(null);

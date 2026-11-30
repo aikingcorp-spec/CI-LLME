@@ -123,7 +123,13 @@ export async function connectorTool(ctx: RunContext, call: ToolCall) {
         }
       }
       if (event.type === "error") {
-        result = { error: event.message };
+        const error = sanitizeConnectorError(event.message, ctx.secrets);
+        getLogger().warn("connector tool failed", {
+          runId: run.id,
+          tool: name,
+          error,
+        });
+        result = { error };
         for (const logId of event.logIds ?? []) {
           await deps.events.append({
             spaceId: run.spaceId,

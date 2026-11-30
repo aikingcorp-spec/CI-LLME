@@ -72,6 +72,20 @@ function allowanceDeps(input: {
 }
 
 describe("computer allowance", () => {
+  it("B01 meters ten small trial hours at eighteen cents", async () => {
+    const { deps } = allowanceDeps({
+      billing: true,
+      mode: "byok",
+      hours: [{ kind: "boat", size: "small", hours: 10 }],
+    });
+    expect(await sandboxAllowance(deps, "organization")).toMatchObject({ usedMicros: 180000 });
+    expect(
+      sandboxHoursLeft(
+        { limitMicros: 180000, usedMicros: 0 },
+        sandboxHourlyCostMicros(deps.sandbox, { kind: "boat", size: "small" }),
+      ),
+    ).toBe(10);
+  });
   it("has no limit without model-credit billing", async () => {
     const { deps, prisma } = allowanceDeps({ billing: false, mode: "byok" });
     expect(await sandboxAllowance(deps, "organization")).toBeNull();

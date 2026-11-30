@@ -108,7 +108,7 @@ const NOT_PASSED: Record<string, string> = {
 
 /**
  * Shared-package or topology-guard reads a process must not receive. Only the API signs sessions,
- * talks to the identity/billing/remote-access providers, and passes billing secrets, so the worker
+ * verifies billing webhooks and talks to the identity/remote-access providers, so the worker
  * never receives them in Compose. Only the migrate container gets the owner database login, so
  * neither process holds one that bypasses row-level security.
  */
@@ -120,6 +120,7 @@ const DENIED = {
     "RAKAZO_IDENTITY_EXCHANGE",
     "RAKAZO_REMOTE_ACCESS",
     "SEPAY_API_KEY",
+    "BILLING_WEBHOOK_SIGNING_SECRET",
     "STRIPE_SECRET_KEY",
   ],
 } as const;

@@ -62,7 +62,7 @@ export function botShareNotFoundError() {
 }
 
 export function botShareRevokedError() {
-  return new BotShareError("CONFLICT", "BOT_SHARE_REVOKED", "This share link has been revoked.");
+  return new BotShareError("CONFLICT", "BOT_SHARE_REVOKED", "Link này đã bị thu hồi.");
 }
 
 export function botShareExpiredError() {
@@ -70,11 +70,7 @@ export function botShareExpiredError() {
 }
 
 export function botShareFullError() {
-  return new BotShareError(
-    "CONFLICT",
-    "BOT_SHARE_FULL",
-    "This share link has reached its recipient limit.",
-  );
+  return new BotShareError("CONFLICT", "BOT_SHARE_FULL", "Link này đã hết lượt nhận.");
 }
 
 export function botShareEmailNotAllowedError() {
@@ -182,6 +178,25 @@ function isEmailAllowed(allowedEmails: readonly string[], recipientEmail: string
   if (allowedEmails.length === 0) return true;
   const normalized = normalizeEmail(recipientEmail);
   return allowedEmails.some((allowed) => normalizeEmail(allowed) === normalized);
+}
+
+async function verifyRecipient(
+  prisma: Pick<PrismaClient, "user">,
+  actor: Actor,
+  allowed: string[],
+) {
+  if (!allowed.length) return;
+  const user = await prisma.user.findUnique({
+    where: { id: actor.userId },
+    select: { email: true, emailVerified: true },
+  });
+  if (!user || !isEmailAllowed(allowed, user.email)) throw botShareEmailNotAllowedError();
+  if (!user.emailVerified)
+    throw new BotShareError(
+      "FORBIDDEN",
+      "BOT_SHARE_EMAIL_UNVERIFIED",
+      "Bạn cần xác minh email để nhận bot từ link này.",
+    );
 }
 
 function assertShareAccessibleForClaim(
@@ -355,13 +370,12 @@ export async function listBotShares(
   return rows.map((row) => toSummary(row, now));
 }
 
-export async function createBotShare(
-  deps: BotShareDeps,
+export async function portableBotSnapshot(
+  prisma: PrismaClient,
   actor: Actor,
-  input: CreateBotShareInput,
-  webOrigin: string,
-): Promise<CreateBotShareOutput> {
-  const bot = await deps.prisma.bot.findFirst({
+  input: Pick<CreateBotShareInput, "botId" | "skillIds">,
+) {
+  const bot = await prisma.bot.findFirst({
     where: { id: input.botId, spaceId: actor.spaceId, archivedAt: null },
     select: {
       id: true,
@@ -378,15 +392,7 @@ export async function createBotShare(
     throw new ClientError("FORBIDDEN", "Only the bot owner can share this bot.");
   }
 
-  const now = new Date();
-  const expiresAt = input.expiresAt ? new Date(input.expiresAt) : null;
-  if (expiresAt && (Number.isNaN(expiresAt.getTime()) || expiresAt.getTime() <= now.getTime())) {
-    throw new ClientError("BAD_REQUEST", "Expiry date must be in the future.");
-  }
-
-  const allowedEmails = [...new Set((input.allowedEmails ?? []).map(normalizeEmail))];
-
-  const routines = await deps.prisma.routine.findMany({
+  const routines = await prisma.routine.findMany({
     where: {
       botId: bot.id,
       spaceId: actor.spaceId,
@@ -402,7 +408,7 @@ export async function createBotShare(
   const candidates =
     input.skillIds !== undefined && input.skillIds.length === 0
       ? []
-      : await deps.prisma.agentSkill.findMany({
+      : await prisma.agentSkill.findMany({
           where: {
             AND: [
               availableInSpace(actor),
@@ -430,7 +436,24 @@ export async function createBotShare(
     mentioned ? candidates.filter((skill) => mentioned.has(skill.name.toLowerCase())) : candidates
   ).slice(0, BOT_SHARE_MAX_SKILLS);
 
-  const snapshot = buildBotShareSnapshot({ bot, skills, routines });
+  return buildBotShareSnapshot({ bot, skills, routines });
+}
+
+export async function createBotShare(
+  deps: BotShareDeps,
+  actor: Actor,
+  input: CreateBotShareInput,
+  webOrigin: string,
+): Promise<CreateBotShareOutput> {
+  const now = new Date();
+  const expiresAt = input.expiresAt ? new Date(input.expiresAt) : null;
+  if (expiresAt && (Number.isNaN(expiresAt.getTime()) || expiresAt.getTime() <= now.getTime())) {
+    throw new ClientError("BAD_REQUEST", "Expiry date must be in the future.");
+  }
+
+  const allowedEmails = [...new Set((input.allowedEmails ?? []).map(normalizeEmail))];
+
+  const snapshot = await portableBotSnapshot(deps.prisma, actor, input);
   const token = generateBotShareToken();
   const tokenHash = hashBotShareToken(token);
 
@@ -439,14 +462,14 @@ export async function createBotShare(
       spaceId: actor.spaceId,
       ownerUserId: actor.userId,
       tokenHash,
-      title: bot.name,
+      title: snapshot.name,
       maxRecipients: input.maxRecipients,
       allowedEmails,
       expiresAt,
       items: {
         create: [
           {
-            sourceBotId: bot.id,
+            sourceBotId: input.botId,
             position: 0,
             snapshot: snapshot as unknown as Prisma.InputJsonValue,
           },
@@ -511,6 +534,7 @@ export async function previewBotShare(
     });
     if (!link || link.items.length === 0) throw botShareNotFoundError();
 
+    if (link.revokedAt) throw botShareRevokedError();
     const existingClaim = link.claims[0];
     let alreadyImportedBotId: string | null = null;
     let alreadyImportedSpaceId: string | null = null;
@@ -533,6 +557,7 @@ export async function previewBotShare(
     if (!alreadyImportedBotId) {
       if (existingClaim) throw botShareAlreadyClaimedError();
       assertShareAccessibleForClaim(link, actor.email);
+      await verifyRecipient(prisma, actor, link.allowedEmails);
     }
 
     return { link, alreadyImportedBotId, alreadyImportedSpaceId };
@@ -555,10 +580,7 @@ export async function previewBotShare(
       instructions: snapshot.instructions,
       color: snapshot.color,
       avatarSet: snapshot.avatarSet,
-      skills: snapshot.skills.map((skill) => ({
-        name: skill.name,
-        description: skill.description,
-      })),
+      skills: snapshot.skills,
       routines: snapshot.routines.map((routine) => ({
         name: routine.name,
         prompt: routine.prompt,
@@ -616,6 +638,7 @@ export async function importBotShare<PreparedKey>(
     return link;
   });
 
+  if (loaded.revokedAt) throw botShareRevokedError();
   const existingClaim = loaded.claims[0];
   if (existingClaim) {
     const bot = await loadClaimedBot(
@@ -628,12 +651,125 @@ export async function importBotShare<PreparedKey>(
   }
 
   assertShareAccessibleForClaim(loaded, actor.email);
+  await verifyRecipient(deps.prisma, actor, loaded.allowedEmails);
 
   const primaryItem = loaded.items[0]!;
   const snapshot = parseSnapshot(primaryItem);
   const key = botShareImportKey(loaded.id);
   const digest = requestDigest({ shareLinkId: loaded.id });
 
+  const request = snapshotImportRequest(services, actor, snapshot, key, digest);
+  request.beforeWrite = async (tx, botId) => {
+    await runAsSystemInTransaction(tx, "bot share claim", async () => {
+      const existing = await tx.botShareClaim.findUnique({
+        where: {
+          shareLinkId_recipientUserId: {
+            shareLinkId: loaded.id,
+            recipientUserId: actor.userId,
+          },
+        },
+        select: { id: true, importedBotIds: true, recipientSpaceId: true },
+      });
+      if (existing) {
+        throw new AlreadyClaimedSignal(existing.importedBotIds, existing.recipientSpaceId);
+      }
+
+      // Re-verify allowlist on the live row before atomically claiming a slot.
+      const currentLink = await tx.botShareLink.findUnique({
+        where: { id: loaded.id },
+        select: { allowedEmails: true },
+      });
+      if (!currentLink) throw botShareNotFoundError();
+      await verifyRecipient(tx, actor, currentLink.allowedEmails);
+
+      const updated = await tx.$queryRaw<Array<{ id: string }>>`
+          UPDATE "bot_share_links"
+          SET "importedCount" = "importedCount" + 1, "updatedAt" = NOW()
+          WHERE "id" = ${loaded.id}
+            AND "revokedAt" IS NULL
+            AND ("expiresAt" IS NULL OR "expiresAt" > NOW())
+            AND "importedCount" < "maxRecipients"
+          RETURNING "id"
+        `;
+      if (updated.length === 0) {
+        const latest = await tx.botShareLink.findUnique({
+          where: { id: loaded.id },
+          select: { revokedAt: true, expiresAt: true },
+        });
+        if (!latest) throw botShareNotFoundError();
+        if (latest.revokedAt) throw botShareRevokedError();
+        if (latest.expiresAt && latest.expiresAt.getTime() <= Date.now()) {
+          throw botShareExpiredError();
+        }
+        throw botShareFullError();
+      }
+
+      await tx.botShareClaim.create({
+        data: {
+          shareLinkId: loaded.id,
+          recipientUserId: actor.userId,
+          recipientSpaceId: actor.spaceId,
+          importedBotIds: [botId],
+        },
+      });
+    });
+  };
+
+  let written: { bot: Bot; created: boolean };
+  try {
+    written = await writeImportedBot(services, actor, request, signal);
+  } catch (error) {
+    if (error instanceof AlreadyClaimedSignal) {
+      const bot = await loadClaimedBot(
+        services,
+        actor,
+        error.importedBotIds,
+        error.recipientSpaceId,
+      );
+      return { bot, bots: [bot], created: false };
+    }
+    if (isUniqueViolation(error)) {
+      const claim = await runAsSystem("bot share duplicate claim lookup", () =>
+        deps.prisma.botShareClaim.findUnique({
+          where: {
+            shareLinkId_recipientUserId: {
+              shareLinkId: loaded.id,
+              recipientUserId: actor.userId,
+            },
+          },
+          select: { importedBotIds: true, recipientSpaceId: true },
+        }),
+      );
+      if (claim) {
+        const bot = await loadClaimedBot(
+          services,
+          actor,
+          claim.importedBotIds,
+          claim.recipientSpaceId,
+        );
+        return { bot, bots: [bot], created: false };
+      }
+    }
+    throw error;
+  }
+
+  if (written.created) {
+    await signalBotSharesChanged(deps.events, loaded.ownerUserId);
+  }
+  return { bot: written.bot, bots: [written.bot], created: written.created };
+}
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function snapshotImportRequest<PreparedKey>(
+  services: AgentImportServices<PreparedKey>,
+  actor: Actor,
+  snapshot: BotShareSnapshot,
+  key: string,
+  digest: string,
+) {
   const request: Parameters<typeof writeImportedBot>[2] = {
     importKey: key,
     digest,
@@ -693,109 +829,23 @@ export async function importBotShare<PreparedKey>(
       }
       return built;
     },
-    beforeWrite: async (tx, botId) => {
-      await runAsSystemInTransaction(tx, "bot share claim", async () => {
-        const existing = await tx.botShareClaim.findUnique({
-          where: {
-            shareLinkId_recipientUserId: {
-              shareLinkId: loaded.id,
-              recipientUserId: actor.userId,
-            },
-          },
-          select: { id: true, importedBotIds: true, recipientSpaceId: true },
-        });
-        if (existing) {
-          throw new AlreadyClaimedSignal(existing.importedBotIds, existing.recipientSpaceId);
-        }
-
-        // Re-verify allowlist on the live row before atomically claiming a slot.
-        const currentLink = await tx.botShareLink.findUnique({
-          where: { id: loaded.id },
-          select: { allowedEmails: true },
-        });
-        if (!currentLink) throw botShareNotFoundError();
-        if (!isEmailAllowed(currentLink.allowedEmails, actor.email)) {
-          throw botShareEmailNotAllowedError();
-        }
-
-        const updated = await tx.$queryRaw<Array<{ id: string }>>`
-          UPDATE "bot_share_links"
-          SET "importedCount" = "importedCount" + 1, "updatedAt" = NOW()
-          WHERE "id" = ${loaded.id}
-            AND "revokedAt" IS NULL
-            AND ("expiresAt" IS NULL OR "expiresAt" > NOW())
-            AND "importedCount" < "maxRecipients"
-          RETURNING "id"
-        `;
-        if (updated.length === 0) {
-          const latest = await tx.botShareLink.findUnique({
-            where: { id: loaded.id },
-            select: { revokedAt: true, expiresAt: true },
-          });
-          if (!latest) throw botShareNotFoundError();
-          if (latest.revokedAt) throw botShareRevokedError();
-          if (latest.expiresAt && latest.expiresAt.getTime() <= Date.now()) {
-            throw botShareExpiredError();
-          }
-          throw botShareFullError();
-        }
-
-        await tx.botShareClaim.create({
-          data: {
-            shareLinkId: loaded.id,
-            recipientUserId: actor.userId,
-            recipientSpaceId: actor.spaceId,
-            importedBotIds: [botId],
-          },
-        });
-      });
-    },
   };
-
-  let written: { bot: Bot; created: boolean };
-  try {
-    written = await writeImportedBot(services, actor, request, signal);
-  } catch (error) {
-    if (error instanceof AlreadyClaimedSignal) {
-      const bot = await loadClaimedBot(
-        services,
-        actor,
-        error.importedBotIds,
-        error.recipientSpaceId,
-      );
-      return { bot, bots: [bot], created: false };
-    }
-    if (isUniqueViolation(error)) {
-      const claim = await runAsSystem("bot share duplicate claim lookup", () =>
-        deps.prisma.botShareClaim.findUnique({
-          where: {
-            shareLinkId_recipientUserId: {
-              shareLinkId: loaded.id,
-              recipientUserId: actor.userId,
-            },
-          },
-          select: { importedBotIds: true, recipientSpaceId: true },
-        }),
-      );
-      if (claim) {
-        const bot = await loadClaimedBot(
-          services,
-          actor,
-          claim.importedBotIds,
-          claim.recipientSpaceId,
-        );
-        return { bot, bots: [bot], created: false };
-      }
-    }
-    throw error;
-  }
-
-  if (written.created) {
-    await signalBotSharesChanged(deps.events, loaded.ownerUserId);
-  }
-  return { bot: written.bot, bots: [written.bot], created: written.created };
+  return request;
 }
 
-function escapeRegExp(value: string): string {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+export async function importBotFile<PreparedKey>(
+  services: AgentImportServices<PreparedKey>,
+  actor: Actor,
+  snapshot: BotShareSnapshot,
+  importKey: string,
+  signal?: AbortSignal,
+) {
+  const request = snapshotImportRequest(
+    services,
+    actor,
+    snapshot,
+    botShareImportKey("file:" + importKey),
+    requestDigest(snapshot),
+  );
+  return (await writeImportedBot(services, actor, request, signal)).bot;
 }

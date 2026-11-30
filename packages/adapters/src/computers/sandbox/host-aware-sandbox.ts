@@ -15,6 +15,8 @@ import type {
   WorkspaceDirectoryRequest,
   WorkspaceExportLimits,
 } from "@rakazo/adapter-kit";
+import type { SandboxFallbackReason } from "@rakazo/contracts";
+import { ClientError } from "@rakazo/core";
 import type { PrismaClient } from "@rakazo/db";
 import {
   draftRecordingsOfLease,
@@ -41,12 +43,27 @@ import type { SandboxProviderOptions } from "./sandbox-factory.js";
 import { createSandboxProvider } from "./sandbox-factory.js";
 import { sandboxKindCapabilities } from "./sandbox-kind-capabilities.js";
 
+type ModeOptions = {
+  onChoiceRequested?: (userId: string) => Promise<void>;
+  unavailableReason?: SandboxFallbackReason;
+};
+
+const readinessDetail: Record<SandboxFallbackReason, string> = {
+  "runtime-missing": "Máy chưa cài Docker.",
+  "runtime-permission-denied": "Tài khoản chưa có quyền dùng Docker.",
+  "runtime-stopped": "Ứng dụng đã thử khởi động Docker nhưng dịch vụ chưa chạy.",
+  "low-disk": "Cần khoảng 3 GB ổ trống.",
+  "platform-unavailable": "Phiên bản này chưa hỗ trợ máy bot riêng trên hệ điều hành này.",
+  "supervisor-failed": "Không khởi động được dịch vụ máy bot.",
+};
+
 export async function createRunSandbox(
   kind: string,
-  opts: SandboxProviderOptions & {
-    prisma?: PrismaClient;
-    secrets?: Pick<SecretStore, "load" | "onChange">;
-  },
+  opts: SandboxProviderOptions &
+    ModeOptions & {
+      prisma?: PrismaClient;
+      secrets?: Pick<SecretStore, "load" | "onChange">;
+    },
 ): Promise<SandboxProvider> {
   const base = await createBaseRunSandbox(kind, opts);
   // With the database at hand, Settings can send computers elsewhere: an admin's choice for
@@ -75,7 +92,7 @@ export async function createRunSandbox(
 
 async function createBaseRunSandbox(
   kind: string,
-  opts: SandboxProviderOptions & { prisma?: PrismaClient },
+  opts: SandboxProviderOptions & ModeOptions & { prisma?: PrismaClient },
 ): Promise<SandboxProvider> {
   if (kind === "desktop") {
     assertHostCommandsAllowed();
@@ -145,7 +162,53 @@ async function createBaseRunSandbox(
       loopbackHost?.token ?? opts.hostComputerToken ?? "",
       { enablePageBrowser: Boolean(loopbackHost) },
     ),
-    loopbackHost ? nativeHostEnabled(prisma) : dockerHostEnabled(prisma),
+    loopbackHost || opts.onChoiceRequested ? nativeHostEnabled(prisma) : dockerHostEnabled(prisma),
+    opts.onChoiceRequested
+      ? async (context) => {
+          const settings = await prisma.deploymentSettings.findUnique({
+            where: { id: "default" },
+            select: { computerHost: true },
+          });
+          if (settings?.computerHost === "docker") {
+            if (kind === "none")
+              throw new ClientError(
+                "SERVICE_UNAVAILABLE",
+                "Máy bot chưa sẵn sàng. " +
+                  readinessDetail[opts.unavailableReason ?? "supervisor-failed"],
+                "COMPUTER_HOST_UNAVAILABLE",
+              );
+            return;
+          }
+          const owner =
+            (await machineOwnerUserId(prisma)) === context.userId &&
+            (await isSpaceOrganizationOwner(prisma, context));
+          if (!owner)
+            throw new ClientError(
+              "FORBIDDEN",
+              "Máy bot chưa bật, nhờ chủ máy chọn Bảo mật dữ liệu",
+              "COMPUTER_OWNER_CHOICE_REQUIRED",
+            );
+          if (settings?.computerHost === "this-mac") return;
+          // A concurrent choice must win over the first-use marker.
+          await runAsSystem("record the first local computer request", async () => {
+            await prisma.deploymentSettings.upsert({
+              where: { id: "default" },
+              create: { id: "default", computerHost: "requested" },
+              update: {},
+            });
+            await prisma.deploymentSettings.updateMany({
+              where: { id: "default", computerHost: null },
+              data: { computerHost: "requested" },
+            });
+          });
+          await opts.onChoiceRequested!(context.userId);
+          throw new ClientError(
+            "CONFLICT",
+            "Chọn nơi bot làm việc để dùng máy bot.",
+            "COMPUTER_HOST_CHOICE_REQUIRED",
+          );
+        }
+      : undefined,
   );
 }
 
@@ -178,6 +241,7 @@ export class HostAwareSandbox implements SandboxProvider {
     private readonly isolated: SandboxProvider,
     private readonly host: SandboxProvider,
     private readonly hostEnabled: (context?: AdapterContext) => Promise<boolean>,
+    private readonly checkMode?: (context: AdapterContext) => Promise<void>,
   ) {
     if (isolated.pageBrowser || host.pageBrowser) {
       this.pageBrowser = (computer, request, context) => {
@@ -199,7 +263,10 @@ export class HostAwareSandbox implements SandboxProvider {
   }
 
   describe() {
-    return this.isolated.describe();
+    const descriptor = this.isolated.describe();
+    return this.checkMode
+      ? { ...descriptor, capabilities: { ...descriptor.capabilities, localModeBrowser: true } }
+      : descriptor;
   }
 
   private route(computer: Pick<ComputerRef, "kind">) {
@@ -219,6 +286,10 @@ export class HostAwareSandbox implements SandboxProvider {
     return this.route(computer);
   }
 
+  async assertProvisionAllowed(_homeKey: string, context: AdapterContext) {
+    await this.checkMode?.(context);
+  }
+
   async provisionKind() {
     const provider = (await this.hostEnabled()) ? this.host : this.isolated;
     return provider.describe().id;
@@ -234,6 +305,7 @@ export class HostAwareSandbox implements SandboxProvider {
     context: AdapterContext,
   ) {
     const provider = (await this.hostEnabled(context)) ? this.host : this.isolated;
+    await this.checkMode?.(context);
     const providerKind = provider.describe().id;
     return provider.provision(
       {

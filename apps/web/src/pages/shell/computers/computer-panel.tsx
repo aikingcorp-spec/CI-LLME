@@ -5,6 +5,7 @@ import { computerPreviewPlaceholder } from "@rakazo/i18n/computer-preview";
 import { BotAvatar, Button } from "@rakazo/ui-web";
 import { HardDrive, Maximize2, X } from "lucide-react";
 import type { ReactNode } from "react";
+import { BackupWarning } from "../../../components/computers/BackupWarning";
 import { ComputersUnavailableHint } from "../../../components/computers/ComputersUnavailableHint";
 import { runsOnUserMachine } from "../../../lib/computers/computer-sandbox";
 import { screenFrames, screenIframeSandbox } from "../../../lib/computers/computer-screen";
@@ -40,12 +41,14 @@ export function ComputerPanel({
   onDismissDiskWarning,
   ...props
 }: ComputerPanelProps) {
+  const backup = props.computer?.backupWarning;
   const percent = props.computer?.diskFullPercent;
   const warn = percent !== undefined && onCleanUpDisk && onDismissDiskWarning;
   // The preview keeps its place either way, so the warning never remounts the live screen.
   return (
     <>
       <ComputerPreview {...props} />
+      {backup && <BackupWarning backup={backup} />}
       {warn && (
         <div
           data-testid="computer-disk-warning"

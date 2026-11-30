@@ -74,15 +74,29 @@ export interface AgentHomeRecords {
    * Moves the current revision from `from` to `to` and keeps `to` as a version; false when another
    * save got there first.
    */
-  advance(homeKey: string, storageId: string, from: string | null, to: string): Promise<boolean>;
+  advance(
+    homeKey: string,
+    storageId: string,
+    from: string | null,
+    to: string,
+    archiveBytes: number,
+  ): Promise<boolean>;
   /** Forgets the versions no longer kept and returns their revisions, never the current one. */
   prune(homeKey: string, storageId: string, now: Date): Promise<string[]>;
   /** The kept versions, current included. Undefined when the home is not stored. */
   versions(homeKey: string): Promise<HomeVersions | undefined>;
   /** Makes a kept version current, keeping the one it replaces. */
-  restore(homeKey: string, storageId: string, revision: string): Promise<void>;
+  restore(
+    homeKey: string,
+    storageId: string,
+    revision: string,
+    measure?: () => Promise<number>,
+  ): Promise<void>;
   /** The current and kept revisions of each storage id that still belongs to a home. */
-  revisions(storageIds: readonly string[]): Promise<Map<string, Set<string>>>;
+  revisions(
+    storageIds: readonly string[],
+    measure?: (storageId: string, revision: string) => Promise<number>,
+  ): Promise<Map<string, Set<string>>>;
   /** The computer kind of each home that still has a computer. */
   kinds(homeKeys: readonly string[]): Promise<Map<string, string>>;
 }
@@ -428,13 +442,20 @@ export class ObjectAgentHomeStore extends LocalAgentHomeStore {
     const digest = createHash("sha256");
     const home = options.source ?? this.pathFor(botId);
     await mkdir(home, { recursive: true });
+    let archiveBytes = 0;
+    const sealed = sealArtifact(
+      stored.key,
+      sealedId(stored.storageId, revision),
+      tap(packHome(home, this.limits, this.saveLimits), digest),
+    );
     await this.storage.put(
       key,
-      sealArtifact(
-        stored.key,
-        sealedId(stored.storageId, revision),
-        tap(packHome(home, this.limits, this.saveLimits), digest),
-      ),
+      (async function* () {
+        for await (const chunk of sealed) {
+          archiveBytes += chunk.byteLength;
+          yield chunk;
+        }
+      })(),
     );
     const discard = () => this.storage.delete([key]).catch(() => undefined);
     if (options.verify)
@@ -450,7 +471,7 @@ export class ObjectAgentHomeStore extends LocalAgentHomeStore {
     // Only a confirmed refusal discards the upload. An error may hide a committed update, so
     // that object is left for the sweep, which keeps whatever revision the home points at.
     const advanced = await this.records
-      .advance(botId, stored.storageId, base, revision)
+      .advance(botId, stored.storageId, base, revision, archiveBytes)
       .catch(async (error: unknown) => {
         const current = await this.records.load(botId).catch(() => undefined);
         if (current?.storageId === stored.storageId && current.revision === revision) return true;
@@ -500,7 +521,16 @@ export class ObjectAgentHomeStore extends LocalAgentHomeStore {
       !(await this.storedRevisions(listed.storageId)).has(revision)
     )
       throw new HomeVersionNotFoundError();
-    await this.records.restore(botId, listed.storageId, revision);
+    await this.records.restore(botId, listed.storageId, revision, () =>
+      this.measureArchive(listed.storageId, revision),
+    );
+  }
+
+  private async measureArchive(storageId: string, revision: string) {
+    let bytes = 0;
+    for await (const chunk of this.storage.get(objectKey(storageId, revision)))
+      bytes += chunk.byteLength;
+    return bytes;
   }
 
   private async storedRevisions(storageId: string) {
@@ -538,7 +568,9 @@ export class ObjectAgentHomeStore extends LocalAgentHomeStore {
       if (!storageId || !revision || extra !== undefined) continue;
       found.set(storageId, [...(found.get(storageId) ?? []), { ...object, revision }]);
     }
-    const kept = await this.records.revisions([...found.keys()]);
+    const kept = await this.records.revisions([...found.keys()], (id, revision) =>
+      this.measureArchive(id, revision),
+    );
     // A database that knows none of the stored homes is more likely the wrong database (or
     // one this process cannot read) than one whose every home was deleted.
     if (found.size > 0 && kept.size === 0) {
@@ -700,13 +732,19 @@ export class PrismaAgentHomeRecords implements AgentHomeRecords {
     return this.load(homeKey);
   }
 
-  async advance(homeKey: string, storageId: string, from: string | null, to: string) {
+  async advance(
+    homeKey: string,
+    storageId: string,
+    from: string | null,
+    to: string,
+    archiveBytes = 0,
+  ) {
     const row = await this.updateKeepingClaim(
       "record an agent home's saved revision",
       homeKey,
       { homeStorageId: storageId, homeStorageRevision: from },
-      { homeStorageRevision: to },
-      (tx, before) => recordHomeVersion(tx, before, storageId, from, to),
+      { homeStorageRevision: to, homeArchiveBytes: BigInt(archiveBytes) },
+      (tx, before) => recordHomeVersion(tx, before, storageId, from, to, archiveBytes),
     );
     return row !== undefined;
   }
@@ -719,8 +757,8 @@ export class PrismaAgentHomeRecords implements AgentHomeRecords {
     return loadHomeVersions(this.prisma, homeKey);
   }
 
-  restore(homeKey: string, storageId: string, revision: string) {
-    return restoreHomeVersion(this.prisma, homeKey, storageId, revision);
+  restore(homeKey: string, storageId: string, revision: string, measure?: () => Promise<number>) {
+    return restoreHomeVersion(this.prisma, homeKey, storageId, revision, measure);
   }
 
   async kinds(homeKeys: readonly string[]) {
@@ -737,7 +775,10 @@ export class PrismaAgentHomeRecords implements AgentHomeRecords {
     return kinds;
   }
 
-  async revisions(storageIds: readonly string[]) {
+  async revisions(
+    storageIds: readonly string[],
+    measure?: (storageId: string, revision: string) => Promise<number>,
+  ) {
     const kept = new Map<string, Set<string>>();
     for (let start = 0; start < storageIds.length; start += 1000) {
       const batch = storageIds.slice(start, start + 1000);
@@ -745,6 +786,8 @@ export class PrismaAgentHomeRecords implements AgentHomeRecords {
         this.prisma.computer.findMany({
           where: { homeStorageId: { in: batch } },
           select: {
+            homeKey: true,
+            homeArchiveBytes: true,
             homeStorageId: true,
             homeStorageRevision: true,
             homeVersions: {
@@ -756,6 +799,29 @@ export class PrismaAgentHomeRecords implements AgentHomeRecords {
       );
       for (const row of rows) {
         if (!row.homeStorageId) continue;
+        if (measure && row.homeStorageRevision && row.homeArchiveBytes === 0n) {
+          const revision = row.homeStorageRevision;
+          const bytes = await bestEffort(
+            "measure legacy home archive",
+            measure(row.homeStorageId, revision),
+          );
+          if (bytes)
+            await this.updateKeepingClaim(
+              "account for a previously unmeasured home",
+              row.homeKey,
+              {
+                homeStorageId: row.homeStorageId,
+                homeStorageRevision: revision,
+                homeArchiveBytes: 0n,
+              },
+              { homeArchiveBytes: BigInt(bytes) },
+              (tx) =>
+                tx.computerHomeVersion.updateMany({
+                  where: { storageId: row.homeStorageId!, revision },
+                  data: { archiveBytes: BigInt(bytes) },
+                }),
+            );
+        }
         const revisions = new Set(row.homeStorageRevision ? [row.homeStorageRevision] : []);
         for (const version of row.homeVersions)
           if (version.storageId === row.homeStorageId) revisions.add(version.revision);

@@ -1,6 +1,6 @@
 import * as z from "zod";
-import type { ComputerSize } from "../computers/computer.js";
-import { ComputerSizeSchema } from "../computers/computer.js";
+import type { ComputerSize, PaidComputerSize } from "../computers/computer.js";
+import { PaidComputerSizeSchema } from "../computers/computer.js";
 
 export const MODEL_CREDIT_AMOUNTS = [2000, 3000, 5000, 10000, 20000] as const;
 /** Amounts no longer offered that existing purchases and subscriptions may still carry. */
@@ -14,12 +14,13 @@ export const SANDBOX_SIZE_HOURLY_COST_MICROS = {
   standard: 50_000,
   large: 100_000,
   xlarge: SANDBOX_HOURLY_COST_MICROS,
-} satisfies Record<ComputerSize, number>;
+} satisfies Record<PaidComputerSize, number>;
 
-export function computerSizesUpTo(max: ComputerSize): ComputerSize[] {
-  return ComputerSizeSchema.options.slice(0, ComputerSizeSchema.options.indexOf(max) + 1);
+export function computerSizesUpTo(max: PaidComputerSize): ComputerSize[] {
+  return PaidComputerSizeSchema.options.slice(0, PaidComputerSizeSchema.options.indexOf(max) + 1);
 }
 /** What a trial may spend on computers, in cents; ending the trial early starts the full allowance. */
+export const PREPAID_TRIAL_COMPUTER_CENTS = 18;
 export const TRIAL_SANDBOX_ALLOWANCE_CENTS = 300;
 /** The share of a monthly credit plan an organization may also spend on computers. */
 export const CREDITS_SANDBOX_ALLOWANCE_PERCENT = 20;
@@ -40,6 +41,7 @@ export const ByokTierSchema = z.enum(["standard", "pro", "max", "ultra"]);
 export type ByokTier = z.infer<typeof ByokTierSchema>;
 
 export interface ByokTierTerms {
+  storageLimitBytes: number | null;
   name: string;
   /** Monthly price in cents; `null` on Standard makes the own-model plan free, and hides any other tier. */
   monthlyPriceCents: number | null;
@@ -47,7 +49,7 @@ export interface ByokTierTerms {
   annualPriceCents: number | null;
   /** What the organization may spend on computers each month, in cents. */
   computerAllowanceCents: number;
-  computerSize: ComputerSize;
+  computerSize: PaidComputerSize;
 }
 
 /**
@@ -62,20 +64,23 @@ export const PLAN_CURRENCY = "usd";
  */
 export const BYOK_TIERS: Record<ByokTier, ByokTierTerms> = {
   standard: {
-    name: "Standard",
+    storageLimitBytes: 10_000_000_000,
+    name: "Starter",
     monthlyPriceCents: 1500,
     annualPriceCents: 14400,
     computerAllowanceCents: 500,
     computerSize: "standard",
   },
   pro: {
-    name: "Pro",
+    storageLimitBytes: 30_000_000_000,
+    name: "Team",
     monthlyPriceCents: 4900,
     annualPriceCents: 46800,
     computerAllowanceCents: 2000,
     computerSize: "large",
   },
   max: {
+    storageLimitBytes: null,
     name: "Max",
     monthlyPriceCents: 9900,
     annualPriceCents: 94800,
@@ -83,6 +88,7 @@ export const BYOK_TIERS: Record<ByokTier, ByokTierTerms> = {
     computerSize: "xlarge",
   },
   ultra: {
+    storageLimitBytes: null,
     name: "Ultra",
     monthlyPriceCents: 19900,
     annualPriceCents: 190800,
@@ -90,6 +96,22 @@ export const BYOK_TIERS: Record<ByokTier, ByokTierTerms> = {
     computerSize: "xlarge",
   },
 };
+
+/** Prepaid plans share the existing tier ids and storage and size entitlements. */
+export const PREPAID_TIERS = {
+  standard: { ...BYOK_TIERS.standard, memberLimit: 5 },
+  pro: { ...BYOK_TIERS.pro, memberLimit: 20, computerAllowanceCents: 1500 },
+};
+export function prepaidTierTerms(tier: string | null | undefined) {
+  return tier === "standard" || tier === "pro" ? PREPAID_TIERS[tier] : null;
+}
+export const PREPAID_HOSTED_MEDIA = {
+  status: "coming_soon",
+  speech: 0,
+  image: 0,
+  video: 0,
+} as const;
+export const PLAN_MEMBER_LIMIT = "PLAN_MEMBER_LIMIT";
 
 /** The tier's price for new subscriptions billed every `interval`; null when it is not offered. */
 export function byokTierPriceCents(tier: ByokTier, interval: ByokInterval): number | null {
@@ -161,8 +183,11 @@ export const BillingStatusSchema = z.object({
         name: z.string(),
         monthlyPriceCents: z.number().int().positive(),
         annualPriceCents: z.number().int().positive().nullable(),
-        computerSize: ComputerSizeSchema,
+        computerSize: PaidComputerSizeSchema,
         computerHours: z.number().nonnegative(),
+        hoursAtPlanSize: z.number().nonnegative().optional(),
+        memberLimit: z.number().int().positive().optional(),
+        storageLimitBytes: z.number().nonnegative().nullable().optional(),
         /** The advertised size is a maximum and hours are measured at Standard. */
         computerSizeChoice: z.literal(true).optional(),
       }),
@@ -173,6 +198,7 @@ export const BillingStatusSchema = z.object({
   access: z.boolean(),
   /** Only organization owners start checkout or open the billing portal. */
   canManage: z.boolean(),
+  canPay: z.boolean().optional(),
   trialAvailable: z.boolean(),
   trialDays: z.number().int().nonnegative(),
   state: z.enum([
@@ -193,6 +219,20 @@ export const BillingStatusSchema = z.object({
       intervalCount: z.number().int().positive(),
     })
     .nullable(),
+  memberUsagePercent: z.number().nonnegative().optional(),
+  computerUsagePercent: z.number().nonnegative().optional(),
+  computerUsageMicros: z.object({ used: z.number(), limit: z.number() }).optional(),
+  hostedMedia: z
+    .object({
+      status: z.literal("coming_soon"),
+      speech: z.literal(0),
+      image: z.literal(0),
+      video: z.literal(0),
+    })
+    .optional(),
+  contactPlan: z
+    .object({ name: z.literal("Business"), price: z.null(), checkout: z.literal(false) })
+    .optional(),
   seats: z.number().int().nonnegative(),
   trialEndsAt: z.string().nullable(),
   currentPeriodEndsAt: z.string().nullable(),
@@ -237,6 +277,7 @@ export const BillingOrderSchema = z.object({
   interval: ByokIntervalSchema,
   amount: z.number().int().positive(),
   receivedAmount: z.number().int().nonnegative(),
+  overpaidAmount: z.number().int().positive().optional(),
   currency: z.string(),
   status: BillingOrderStatusSchema,
   expiresAt: z.string(),
@@ -317,9 +358,12 @@ export function byokYearlySavingsPercent(monthlyCents: number, annualCents: numb
  * What switching a paid monthly own-key plan to yearly saves, in percent, or null when the switch
  * is not offered: not the owner, no live monthly plan, or a yearly price that saves nothing.
  */
-export function byokYearlySwitchSavings(status: BillingStatus): number | null {
+export function byokYearlySwitchSavings(
+  status: BillingStatus,
+  canSwitch = status.canManage,
+): number | null {
   if (
-    !status.canManage ||
+    !canSwitch ||
     status.funding !== "byok" ||
     status.byokInterval === "year" ||
     status.byokFreeUntil ||
@@ -338,9 +382,12 @@ export function byokYearlySwitchSavings(status: BillingStatus): number | null {
  * Whether an owner can move the own-key plan to another tier: a paid-up plan with no monthly
  * credits that is not cancelling, and another tier to move to.
  */
-export function byokTierChangeOffered(status: BillingStatus): boolean {
+export function byokTierChangeOffered(
+  status: BillingStatus,
+  canSwitch = status.canManage,
+): boolean {
   return Boolean(
-    status.canManage &&
+    canSwitch &&
       status.funding === "byok" &&
       !status.byokFreeUntil &&
       !status.monthlyAmountCents &&

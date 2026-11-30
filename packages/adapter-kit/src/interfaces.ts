@@ -113,6 +113,8 @@ import type {
 } from "./types.js";
 
 export interface SandboxProvider {
+  /** Check the machine owner’s mode before changing any runtime or workspace state. */
+  assertProvisionAllowed?(homeKey: string, context: AdapterContext): Promise<void>;
   /** Providers tied to one external desktop reject references belonging to another connection. */
   ownsReference?(computer: Pick<ComputerRef, "kind" | "providerRef">): boolean;
   /** True when every running minute is billed, so the active-lifetime cap applies. */
@@ -614,8 +616,8 @@ export interface NotificationProvider {
 
 /** Outbound account and security email. Product code owns content; adapters own delivery. */
 export interface TransactionalEmailProvider {
-  describe(): AdapterDescriptor<{ transactional: boolean }>;
-  send(message: TransactionalEmail): Promise<void>;
+  describe(): AdapterDescriptor<{ transactional: boolean; idempotentSend?: boolean }>;
+  send(message: TransactionalEmail, idempotencyKey?: string): Promise<void>;
   /** Wait for accepted in-flight deliveries before a graceful shutdown completes. */
   drain?(): Promise<void>;
 }
@@ -631,6 +633,14 @@ export interface PhoneVerificationSender {
  * prepaid order ledgers; adapters own vendor APIs, payment instructions, and webhook parsing.
  */
 export interface BillingProvider {
+  /** A deployment-configured feed. Commit its opaque cursor only after every transfer settles. */
+  readonly incomingTransfers?: {
+    key: string;
+    read(
+      input: { cursor: string | null; since: Date; signal: AbortSignal },
+      consume: (transfer: BillingPrepaidTransfer) => Promise<void>,
+    ): Promise<string | null>;
+  };
   /** Optional prepaid model usage capabilities; product code owns the balance ledger. */
   createCreditCheckout?(input: BillingCreditCheckoutRequest): Promise<{ id: string; url: string }>;
   listCreditPurchases?(customerId: string): Promise<BillingCreditPurchase[]>;

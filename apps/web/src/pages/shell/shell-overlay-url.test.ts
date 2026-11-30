@@ -40,6 +40,14 @@ describe("readShellOverlay", () => {
     expect(read("?mcp=srv_1")).toEqual({ kind: "mcp", serverId: "srv_1" });
   });
 
+  it("opens the specific Mẫu bot from its update notice", () => {
+    const search = withShellOverlay(new URLSearchParams("skills"), {
+      kind: "templates",
+      templateId: "topic-watch",
+    });
+    expect(readShellOverlay(search)).toEqual({ kind: "templates", templateId: "topic-watch" });
+    expect(shellOverlaySearch(search)).toBe("?templates=topic-watch");
+  });
   it("opens Messaging settings from the old messaging link", () => {
     expect(read("?messaging")).toEqual({ kind: "settings", section: "messaging", spaceId: null });
   });

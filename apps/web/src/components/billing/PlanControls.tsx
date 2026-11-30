@@ -23,11 +23,13 @@ export type CreditAmount = (typeof MODEL_CREDIT_AMOUNTS)[number];
 /** Monthly or yearly own-key plan, with what the yearly plan saves. */
 export function ByokIntervalToggle({
   monthlyCents,
+  prepaid = false,
   annualCents,
   value,
   onChange,
 }: {
   monthlyCents: number;
+  prepaid?: boolean;
   annualCents: number;
   value: ByokInterval;
   onChange: (interval: ByokInterval) => void;
@@ -46,11 +48,16 @@ export function ByokIntervalToggle({
       className="shrink-0 rounded-lg bg-foreground/5 p-1"
     >
       <ToggleGroupItem value="month" className={segment}>
-        <Trans>Monthly</Trans>
+        {prepaid ? <Trans>Tháng</Trans> : <Trans>Monthly</Trans>}
       </ToggleGroupItem>
       <ToggleGroupItem value="year" className={segment}>
-        <Trans>Yearly</Trans>
-        {savings > 0 ? <span className="text-success">−{savings}%</span> : null}
+        {prepaid ? <Trans>Năm</Trans> : <Trans>Yearly</Trans>}
+        {prepaid ? (
+          <span className="text-success">
+            <Trans>tặng 2 tháng</Trans>
+          </span>
+        ) : null}
+        {!prepaid && savings > 0 ? <span className="text-success">−{savings}%</span> : null}
       </ToggleGroupItem>
     </ToggleGroup>
   );

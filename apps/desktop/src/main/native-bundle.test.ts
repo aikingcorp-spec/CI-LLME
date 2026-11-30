@@ -22,8 +22,8 @@ import {
   vendorWindowsRuntimeDlls,
 } from "../../scripts/build-native.mjs";
 import {
-  LINUX_COMPUTER_IMAGE_CONTEXT_FILES,
-  LINUX_SUPERVISOR_ENTRY,
+  COMPUTER_IMAGE_CONTEXT_FILES,
+  SUPERVISOR_ENTRY,
 } from "../../scripts/native-bundle-contract.mjs";
 import { nativeBundleFiles, nativeBundleManifest } from "./this-computer/native-stack.js";
 
@@ -125,7 +125,7 @@ async function fixtureRepo() {
     `${JSON.stringify({ name: "@rakazo/sandbox-supervisor", type: "module" })}\n`,
   );
   await mkdir(path.join(repo, "infra/sandboxes/computer"), { recursive: true });
-  for (const file of LINUX_COMPUTER_IMAGE_CONTEXT_FILES) {
+  for (const file of COMPUTER_IMAGE_CONTEXT_FILES) {
     await writeFile(path.join(repo, "infra/sandboxes/computer", file), `# ${file}\n`);
   }
   return { root, repo, output, node, postgres };
@@ -401,19 +401,15 @@ it("vendors MSVC runtime DLLs case-insensitively into pg/bin and pg/lib for Wind
   }
 });
 
-it("lists the sandbox supervisor and computer image build context in the Linux bundle contract only", () => {
-  const linuxFiles = nativeBundleFiles("linux");
-  expect(linuxFiles).toContain(LINUX_SUPERVISOR_ENTRY);
-  for (const file of LINUX_COMPUTER_IMAGE_CONTEXT_FILES) {
-    expect(linuxFiles).toContain(`infra/sandboxes/computer/${file}`);
-  }
-
-  for (const other of ["win32", "darwin"] as const) {
-    const files = nativeBundleFiles(other);
-    expect(files).not.toContain(LINUX_SUPERVISOR_ENTRY);
-    expect(files.some((file) => file.startsWith("infra/sandboxes/"))).toBe(false);
-  }
-});
+it.each(["linux", "darwin", "win32"] as const)(
+  "requires the supervisor and computer build context on %s",
+  (platform) => {
+    const files = nativeBundleFiles(platform);
+    expect(files).toContain(SUPERVISOR_ENTRY);
+    for (const file of COMPUTER_IMAGE_CONTEXT_FILES)
+      expect(files).toContain(`infra/sandboxes/computer/${file}`);
+  },
+);
 
 it("ships a package that a bundled CommonJS module reaches through esbuild's require shim", () => {
   // A CommonJS dependency loads its own optional packages this way; a missing one stops the server.

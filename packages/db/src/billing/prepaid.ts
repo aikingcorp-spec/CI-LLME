@@ -8,7 +8,8 @@ import { runAsSystem, runAsSystemInTransaction } from "../database/row-security.
 import { boundLockWaits, markOwnersTrialUsed } from "./billing.js";
 
 /** Suggested window shown on the payment screen; late verified transfers still grant access. */
-export const PREPAID_ORDER_TTL_MS = 30 * 60 * 1000;
+/** How long a payment QR keeps its quoted amount, the upgrade credit included. */
+export const PREPAID_ORDER_TTL_MS = 24 * 60 * 60 * 1000;
 const ORDER_CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
 const ORDER_CODE_SUFFIX_LENGTH = 8;
 
@@ -113,19 +114,68 @@ export async function prepaidRemainingValue(
   const orders = await runAsSystem("read remaining prepaid plan value", () =>
     db.billingOrder.findMany({
       where: { organizationId, status: "paid", supersededAt: null, periodEndsAt: { gt: now } },
-      select: { amountMinor: true, creditMinor: true, periodStartsAt: true, periodEndsAt: true },
+      select: {
+        amountMinor: true,
+        receivedMinor: true,
+        creditMinor: true,
+        interval: true,
+        periodStartsAt: true,
+        periodEndsAt: true,
+      },
     }),
   );
   let value = 0;
   for (const order of orders) {
     if (!order.periodStartsAt || !order.periodEndsAt) continue;
-    const length = order.periodEndsAt.getTime() - order.periodStartsAt.getTime();
+    // Bonus minutes carry the same price per minute as the regular period.
+    const regularEnd =
+      order.receivedMinor > order.amountMinor
+        ? addBillingPeriod(order.periodStartsAt, planInterval(order.interval))
+        : order.periodEndsAt;
+    const length = regularEnd.getTime() - order.periodStartsAt.getTime();
     if (length <= 0) continue;
     const left =
       order.periodEndsAt.getTime() - Math.max(now.getTime(), order.periodStartsAt.getTime());
     value += ((order.amountMinor + order.creditMinor) * left) / length;
   }
   return Math.floor(value / 1000) * 1000;
+}
+
+/** Receiving accounts typed by hand may differ only in spaces or letter case. */
+function sameAccount(expected: string, received: string | null | undefined): boolean {
+  const plain = (value: string) => value.replace(/\s+/g, "").toUpperCase();
+  return plain(expected) === plain(received ?? "");
+}
+
+async function lastPrepaidSpend(tx: Prisma.TransactionClient, organizationId: string) {
+  const row = await tx.billingOrder.findFirst({
+    where: { organizationId, supersededAt: { not: null } },
+    orderBy: { supersededAt: "desc" },
+    select: { supersededAt: true },
+  });
+  return row?.supersededAt?.getTime() ?? 0;
+}
+
+/** Read a quote after any transfer currently settling on this account. */
+export async function quotePrepaidPlan(
+  prisma: PrismaClient,
+  organizationId: string,
+  next: PrepaidPlan,
+) {
+  return prisma.$transaction((tx) =>
+    runAsSystemInTransaction(tx, "quote prepaid plan", async () => {
+      await boundLockWaits(tx);
+      await tx.$queryRaw(Prisma.sql`SELECT "organizationId" FROM billing_accounts
+      WHERE "organizationId" = ${organizationId} FOR SHARE`);
+      const account = await tx.billingAccount.findUniqueOrThrow({ where: { organizationId } });
+      // Keep sequential quotes and spends distinguishable at millisecond precision.
+      const now = new Date(Math.max(Date.now(), (await lastPrepaidSpend(tx, organizationId)) + 1));
+      const change = prepaidPlanChange(runningPrepaidPlan(account, now), next);
+      const creditMinor =
+        change === "upgrade" ? await prepaidRemainingValue(tx, organizationId, now) : 0;
+      return { now, change, creditMinor };
+    }),
+  );
 }
 
 export async function createPrepaidOrder(
@@ -149,6 +199,24 @@ export async function createPrepaidOrder(
 ): Promise<BillingOrder> {
   const now = input.now ?? new Date();
   const expiresAt = new Date(now.getTime() + PREPAID_ORDER_TTL_MS);
+  // Checkout holds the organization lease across this lookup and creation.
+  const pending = await runAsSystem("reuse payable order", () =>
+    prisma.billingOrder.findFirst({
+      where: {
+        organizationId: input.organizationId,
+        tier: input.tier,
+        interval: input.interval,
+        amountMinor: input.amountMinor,
+        creditMinor: input.creditMinor ?? 0,
+        currency: input.currency.toLowerCase(),
+        status: { in: ["pending", "underpaid"] },
+        expiresAt: { gt: now },
+        transferContent: { not: null },
+      },
+      orderBy: { createdAt: "desc" },
+    }),
+  );
+  if (pending) return pending;
 
   for (let round = 0; round < 5; round += 1) {
     const orderCode = generatePrepaidOrderCode(input.prefix);
@@ -199,10 +267,13 @@ export async function createPrepaidOrder(
 export async function findPrepaidOrderForOrganization(
   prisma: PrismaClient,
   input: { organizationId: string; orderId: string },
-): Promise<BillingOrder | null> {
+) {
   return runAsSystem("read organization prepaid billing order", () =>
     prisma.billingOrder.findFirst({
       where: { id: input.orderId, organizationId: input.organizationId },
+      include: {
+        payments: { where: { outcome: "duplicate_order" }, select: { amountMinor: true } },
+      },
     }),
   );
 }
@@ -247,6 +318,7 @@ export type RecordPrepaidTransferResult =
     }
   | {
       outcome: "underpaid";
+      remainingMinor: number;
       granted: false;
       orderId: string;
       organizationId: string;
@@ -283,6 +355,10 @@ export async function recordPrepaidTransfer(
      * Queues, in the settling transaction, the switch to a paid plan that starts later (a renewal
      * or a downgrade). See applyPrepaidOrderPeriod.
      */
+    schedulePeriodDeadlines?: (
+      tx: Prisma.TransactionClient,
+      period: { organizationId: string; orderId: string; endsAt: Date },
+    ) => Promise<void>;
     scheduleOrderStart?: (
       tx: Prisma.TransactionClient,
       start: { organizationId: string; orderId: string; startsAt: Date },
@@ -314,14 +390,16 @@ export async function recordPrepaidTransfer(
           }
         }
 
-        const existingEvent = await tx.billingPayment.findUnique({
+        const existingEvent = await tx.billingPayment.findFirst({
           where: {
-            provider_providerEventId: {
-              provider,
-              providerEventId: transfer.providerEventId,
-            },
+            OR: [
+              { provider, providerEventId: transfer.providerEventId },
+              ...(order && transfer.referenceCode
+                ? [{ orderId: order.id, referenceCode: transfer.referenceCode }]
+                : []),
+            ],
           },
-          select: { id: true, orderId: true },
+          select: { orderId: true },
         });
         if (existingEvent) {
           return {
@@ -347,7 +425,11 @@ export async function recordPrepaidTransfer(
           receivedAt: now,
         };
 
-        if (!order || transfer.direction !== "in") {
+        if (
+          !order ||
+          transfer.direction !== "in" ||
+          (order.accountNumber && !sameAccount(order.accountNumber, transfer.accountNumber))
+        ) {
           await tx.billingPayment.create({
             data: {
               ...paymentBase,
@@ -399,14 +481,30 @@ export async function recordPrepaidTransfer(
         const interval = planInterval(order.interval);
         const running = runningPrepaidPlan(account, now);
         const change = prepaidPlanChange(running, { tier, interval });
-        // An upgrade's deduction holds only while it is still an upgrade: paid after the running
-        // plan lapsed or changed, the full price is due.
-        let amountMinor = order.amountMinor;
+        // Keep the quoted gross price when a partial payment changes the credit and balance.
+        const planPrice = order.amountMinor + order.creditMinor;
+        const lastSpend =
+          change === "upgrade" || order.creditMinor > 0
+            ? await lastPrepaidSpend(tx, order.organizationId)
+            : 0;
+        // The QR amount holds while the QR is valid. A credit another upgrade already spent, or
+        // one whose running plan is gone, no longer applies; after the QR expires the credit is
+        // what is left of the running plan at payment time.
         let creditMinor = order.creditMinor;
-        if (creditMinor > 0 && change !== "upgrade") {
-          amountMinor += creditMinor;
-          creditMinor = 0;
+        if (creditMinor > 0) {
+          if (
+            lastSpend >= order.createdAt.getTime() ||
+            (change !== "upgrade" && change !== "start")
+          ) {
+            creditMinor = 0;
+          } else if (now.getTime() - order.createdAt.getTime() > PREPAID_ORDER_TTL_MS) {
+            creditMinor = Math.min(
+              creditMinor,
+              await prepaidRemainingValue(tx, order.organizationId, now),
+            );
+          }
         }
+        const amountMinor = planPrice - creditMinor;
 
         const newReceivedMinor = order.receivedMinor + transfer.amountMinor;
         if (newReceivedMinor < amountMinor) {
@@ -428,6 +526,7 @@ export async function recordPrepaidTransfer(
           });
           return {
             outcome: "underpaid" as const,
+            remainingMinor: amountMinor - newReceivedMinor,
             granted: false as const,
             orderId: order.id,
             organizationId: order.organizationId,
@@ -440,19 +539,27 @@ export async function recordPrepaidTransfer(
         // a higher monthly tier start when everything already paid for ends.
         const startsNow = change === "start" || change === "upgrade";
         const orderPeriodStart = startsNow ? now : (account.currentPeriodEndsAt ?? now);
-        const orderPeriodEnd = addBillingPeriod(orderPeriodStart, interval);
-        const planPrice = amountMinor + creditMinor;
+        const regularEnd = addBillingPeriod(orderPeriodStart, interval);
+        const periodMinutes = (regularEnd.getTime() - orderPeriodStart.getTime()) / 60_000;
+        const extraMinutes = Math.floor(
+          ((newReceivedMinor - amountMinor) * periodMinutes) / planPrice,
+        );
+        const orderPeriodEnd = new Date(regularEnd.getTime() + extraMinutes * 60_000);
 
-        if (change === "upgrade") {
-          // Their remaining value paid for part of this plan, so they no longer apply.
+        if (change === "upgrade" || creditMinor > 0) {
+          // Their remaining value paid for part of this plan, so they no longer apply. A plan that
+          // lapsed after the quote still gave its credit, so it is marked spent as well.
           await tx.billingOrder.updateMany({
             where: {
               organizationId: order.organizationId,
               status: "paid",
               supersededAt: null,
-              periodEndsAt: { gt: now },
+              periodEndsAt: { gt: change === "upgrade" ? now : order.createdAt },
             },
-            data: { supersededAt: now },
+            // Stamp the spend under the exclusive account lock, after any earlier quote.
+            data: {
+              supersededAt: new Date(Math.max(input.now?.getTime() ?? Date.now(), lastSpend + 1)),
+            },
           });
         }
 
@@ -510,6 +617,11 @@ export async function recordPrepaidTransfer(
           },
         });
 
+        await input.schedulePeriodDeadlines?.(tx, {
+          organizationId: order.organizationId,
+          orderId: order.id,
+          endsAt: orderPeriodEnd,
+        });
         // The plan this order pays for takes over when its period starts.
         if (!startsNow) {
           await input.scheduleOrderStart?.(tx, {
@@ -553,7 +665,14 @@ export async function recordPrepaidTransfer(
  */
 export async function applyPrepaidOrderPeriod(
   prisma: PrismaClient,
-  input: { orderId: string; now?: Date },
+  input: {
+    orderId: string;
+    now?: Date;
+    scheduleComputerChecks?: (
+      tx: Prisma.TransactionClient,
+      organizationId: string,
+    ) => Promise<void>;
+  },
 ): Promise<"applied" | "not_started" | "skipped"> {
   const now = input.now ?? new Date();
   return prisma.$transaction((tx) =>
@@ -594,6 +713,7 @@ export async function applyPrepaidOrderPeriod(
           syncedAt: now,
         },
       });
+      await input.scheduleComputerChecks?.(tx, order.organizationId);
       return "applied" as const;
     }),
   );

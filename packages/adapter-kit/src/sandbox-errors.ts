@@ -34,8 +34,8 @@ export class SandboxRequestRejectedError extends Error {
 /** The organization spent this month's computer allowance, so no computer that bills starts. */
 export class SandboxAllowanceUsedError extends Error {
   readonly code = "SANDBOX_ALLOWANCE_USED";
-  constructor() {
-    super(COMPUTER_ALLOWANCE_USED_ERROR);
+  constructor(reason = COMPUTER_ALLOWANCE_USED_ERROR) {
+    super(reason);
     this.name = "SandboxAllowanceUsedError";
   }
 }
@@ -45,9 +45,11 @@ export class SandboxAllowanceUsedError extends Error {
  * answer. It is not resent; background work skips this attempt and tries again later.
  */
 export class SandboxUnresponsiveError extends Error {
-  constructor(message: string, options?: { cause?: unknown }) {
+  readonly reason?: "timeout" | "memory";
+  constructor(message: string, options?: { cause?: unknown; reason?: "timeout" | "memory" }) {
     super(message, options);
     this.name = "SandboxUnresponsiveError";
+    if (options?.reason) this.reason = options.reason;
   }
 }
 
@@ -88,7 +90,10 @@ export function isSandboxProviderOutage(error: unknown): error is Error {
 /** A computer's workspace is over the size or file count a save allows, so it is not saved. */
 export class WorkspaceTooLargeError extends Error {
   readonly code = "WORKSPACE_TOO_LARGE";
-  constructor(readonly limit: "bytes" | "files") {
+  constructor(
+    readonly limit: "bytes" | "files",
+    readonly measuredSize?: number,
+  ) {
     super(
       limit === "bytes"
         ? "The computer's files are too large to save"

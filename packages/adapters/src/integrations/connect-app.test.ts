@@ -2,6 +2,9 @@ import type { AdapterContext, ManagedConnectorProvider } from "@rakazo/adapter-k
 import type { ConnectionCatalogItem, MessageBlock } from "@rakazo/contracts";
 import type * as db from "@rakazo/db";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { RunContext } from "../runs/assembly/run-context.js";
+import type { ToolCall } from "../runs/tools/run-tool-gate.js";
+import { integrationTools } from "../runs/tools/run-tools-integrations.js";
 import { connectApp } from "./connect-app.js";
 
 const stored = vi.hoisted(() => [] as { blocks: MessageBlock[]; clientNonce: string }[]);
@@ -174,4 +177,26 @@ describe("connected apps that need reconnecting", () => {
     expect(stored).toHaveLength(1);
     expect(stored[0]?.blocks[0]).toMatchObject({ status: "pending" });
   });
+});
+
+it("E03 finishes the run's tool call while Drive authorization is outstanding", async () => {
+  const f = fixture([{ ...entry, name: "Drive", slug: "drive" }]);
+  const pauseRunForInput = vi.fn();
+  const ctx = {
+    deps: {
+      ...f.deps,
+      connectors: { managedProviders: () => f.providers },
+      events: { ...f.deps.events, pauseRunForInput },
+    },
+    context: f.context,
+    run: { ...f.target, trigger: "user" },
+    runId: f.target.id,
+    secrets: [],
+    state: { reply: { messageSegments: [], currentTextSegment: "", narrationSoFar: "" } },
+  } as unknown as RunContext;
+  const finish = vi.fn(async (result) => result);
+  const call = { args: { app: "Drive" }, executionId: "connect", finish } as unknown as ToolCall;
+  await integrationTools.connect_app!(ctx, call);
+  expect(finish).toHaveBeenCalledWith(expect.objectContaining({ status: "pending" }));
+  expect(pauseRunForInput).not.toHaveBeenCalled();
 });

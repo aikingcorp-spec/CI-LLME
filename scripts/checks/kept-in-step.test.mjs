@@ -94,13 +94,13 @@ test("Depot's pull request test workflow is the one GitHub runs on main", () => 
   );
 });
 
-test("Linux native bundle computer context matches the supervisor's COMPUTER_IMAGE_CONTEXT_FILES", () => {
+test("Native bundle computer context matches the supervisor's COMPUTER_IMAGE_CONTEXT_FILES", () => {
   const list = (body) => [...body.matchAll(/"([^"]+)"/g)].map((match) => match[1]);
   assert.deepEqual(
     list(
       capture(
         "apps/desktop/scripts/native-bundle-contract.mjs",
-        /export const LINUX_COMPUTER_IMAGE_CONTEXT_FILES = \[([\s\S]*?)\];/,
+        /export const COMPUTER_IMAGE_CONTEXT_FILES = \[([\s\S]*?)\];/,
       ),
     ),
     list(

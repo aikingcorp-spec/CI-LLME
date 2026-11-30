@@ -15,6 +15,10 @@ const BOT_CHAT_PATH = /^\/app\/[A-Za-z0-9_-]{1,200}$/;
 // A shared bot snapshot link.
 const BOT_SHARE_PATH = /^\/share\/bot\/[A-Za-z0-9_-]{1,200}$/;
 
+export function botShareDestination(value: string | null) {
+  return value && BOT_SHARE_PATH.test(value) ? value : null;
+}
+
 /** The page sign-in or sign-up may return to; anything else is ignored, so `next` can't redirect off the app. */
 export function signInNext(next: string | null): string | null {
   if (!next) return null;

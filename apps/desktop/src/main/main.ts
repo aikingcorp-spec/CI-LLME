@@ -5,12 +5,7 @@ import path from "node:path";
 import type { HostScreen } from "@rakazo/adapters/host-screen";
 import { startUserDeviceClient } from "@rakazo/adapters/user-device-client";
 import { parseNativeIssuerPin } from "@rakazo/auth/identity-exchange-config";
-import type {
-  DesktopLocalStackState,
-  DesktopReachability,
-  DesktopSetup,
-  RakazoDesktopDevice,
-} from "@rakazo/contracts";
+import type { DesktopLocalStackState, DesktopSetup, RakazoDesktopDevice } from "@rakazo/contracts";
 import { bestEffort } from "@rakazo/logging";
 import type { Session } from "electron";
 import {
@@ -19,6 +14,7 @@ import {
   clipboard,
   desktopCapturer,
   dialog,
+  Notification,
   nativeImage,
   net,
   powerMonitor,
@@ -39,16 +35,12 @@ import type { IpcCaller } from "./ipc/ipc.js";
 import { handleIpc, sentFrom } from "./ipc/ipc.js";
 import { ensureSmokeUserData, runNativeSmoke, smokeLog } from "./native-smoke.js";
 import { stagingUserDataDir } from "./public-distribution.js";
+import { probeManagedStack, probeServer } from "./server-probe.js";
 import { installServerHeaders } from "./setup/server-request-headers.js";
 import {
   DEFAULT_LOCAL_WEB_URL,
-  desktopStackImageTag,
-  isRakazoHealth,
   managedLocalOpenUrl,
-  maySendDesktopStackToken,
-  normalizeServerUrl,
   probeFailureMessage,
-  readProbeJson,
   resolveStartupTarget,
 } from "./setup/setup-config.js";
 import {
@@ -59,7 +51,7 @@ import {
   writeUiLocale,
 } from "./setup/setup-store.js";
 import { destroySetupWindow, registerSetupIpc, showSetupWindow } from "./setup/setup-window.js";
-import { createSplash } from "./splash.js";
+import { createSplash, setSplashProgress } from "./splash.js";
 import { createBadgeHandler } from "./system/badge.js";
 import { createClipboardHandler } from "./system/clipboard.js";
 import {
@@ -120,7 +112,6 @@ import {
   developmentIcon,
   installBundledRenderer,
   markOnce,
-  PROBE_TIMEOUT_MS,
   probeDocument,
   remoteServerOrigin,
   resolveSessionForTarget,
@@ -137,8 +128,6 @@ smokeLog("RAKAZO_DESKTOP_SMOKE stage=main");
 const PERFORMANCE_USER_DATA = process.env.RAKAZO_PERFORMANCE_USER_DATA;
 /** Test hook: where the app-managed stack answers. Mode `new` still requires loopback. */
 const LOCAL_WEB_URL = process.env.RAKAZO_LOCAL_WEB_URL?.trim() || DEFAULT_LOCAL_WEB_URL;
-const DESKTOP_STACK_PROBE_PATH = "/.well-known/rakazo-desktop-stack";
-const DESKTOP_STACK_TOKEN_HEADER = "x-rakazo-desktop-stack-token";
 let monitoringSession: Session | undefined;
 let monitoringTargetUrl: string | undefined;
 let stopMonitoringSession: (() => void) | undefined;
@@ -210,84 +199,6 @@ const installApplicationMenu = applicationMenuInstaller({
   revokeLocalComputerAccess,
   updaterEnvironment,
 });
-async function probeServer(
-  rawUrl: string,
-  signal?: AbortSignal,
-  headers: Record<string, string> = {},
-): Promise<DesktopReachability> {
-  const url = normalizeServerUrl(rawUrl);
-  if (url === null) return { ok: false, error: t("Enter a valid http:// or https:// address.") };
-  const timeout = AbortSignal.timeout(PROBE_TIMEOUT_MS);
-
-  try {
-    const response = await net.fetch(`${url}/rpc/health`, {
-      method: "POST",
-      headers: { ...headers, "content-type": "application/json" },
-      body: JSON.stringify({ json: {} }),
-      cache: "no-store",
-      credentials: "omit",
-      redirect: "manual",
-      signal: signal ? AbortSignal.any([timeout, signal]) : timeout,
-    });
-    if (response.status >= 300 && response.status < 400) {
-      return {
-        ok: false,
-        status: response.status,
-        url,
-        error: t("That address redirects elsewhere. Enter the final VNBot server address."),
-      };
-    }
-    if (!response.ok) {
-      return {
-        ok: false,
-        status: response.status,
-        url,
-        error: t("The server answered with HTTP {status}.", { status: response.status }),
-      };
-    }
-    const health = await readProbeJson(response);
-    if (!isRakazoHealth(health)) {
-      return {
-        ok: false,
-        status: response.status,
-        url,
-        error: t("That address did not respond like a VNBot server."),
-      };
-    }
-    return {
-      ok: true,
-      status: response.status,
-      url,
-    };
-  } catch (error) {
-    return { ok: false, url, error: probeFailureMessage(error) };
-  }
-}
-/** A public health response is not enough: another checkout may own the same fixed port. */
-async function probeManagedStack(
-  rawUrl: string,
-  token: string,
-  signal?: AbortSignal,
-): Promise<string | null> {
-  const url = normalizeServerUrl(rawUrl);
-  // Never put the private stack token on a cleartext LAN or .local hop.
-  if (url === null || !maySendDesktopStackToken(url)) return null;
-  const timeout = AbortSignal.timeout(PROBE_TIMEOUT_MS);
-  try {
-    const response = await net.fetch(`${url}${DESKTOP_STACK_PROBE_PATH}`, {
-      method: "GET",
-      headers: { [DESKTOP_STACK_TOKEN_HEADER]: token },
-      cache: "no-store",
-      credentials: "omit",
-      redirect: "manual",
-      signal: signal ? AbortSignal.any([timeout, signal]) : timeout,
-    });
-    if (!response.ok) return null;
-    return desktopStackImageTag(await readProbeJson(response));
-  } catch {
-    return null;
-  }
-}
 /**
  * Failures raised here carry their translated detail; any other is a network error. Their
  * messages stay English for error reports.
@@ -668,6 +579,7 @@ app.whenReady().then(async () => {
   // Must exist before the stack controller: its lifecycle transitions refresh the stop item.
   const stopStackMenu = new StackStopMenuAvailability(() => installApplicationMenu());
   const publishStackState = (state: DesktopLocalStackState) => {
+    setSplashProgress(state.phase === "preparing" ? state.message : null);
     if (desktop.setupWindow !== null && !desktop.setupWindow.isDestroyed()) {
       desktop.setupWindow.webContents.send("desktop.setup.stack.changed", state);
     }
@@ -679,6 +591,9 @@ app.whenReady().then(async () => {
     stackKind === "native"
       ? new NativeStackController({
           profile: userDataDir,
+          notify: (body) => {
+            if (Notification.isSupported()) new Notification({ title: "VNBot", body }).show();
+          },
           bundle: nativeBundle,
           env: process.env,
           issuerPin: process.env.RAKAZO_IDENTITY_PIN,
@@ -771,8 +686,16 @@ app.whenReady().then(async () => {
       prepareAccess: prepareComputerAccess,
     }),
   );
-  handleIpc("desktop.computer.revokeAccess", async (event) => {
-    if (isManagedComputerRequest(event)) await revokeLocalComputerAccess();
+  handleIpc("desktop.computer.retryIsolation", (event) => {
+    if (!isManagedComputerRequest(event)) return;
+    desktop.quitting = true;
+    app.relaunch();
+    app.quit();
+  });
+  handleIpc("desktop.computer.revokeAccess", async (event, intent) => {
+    if (!isManagedComputerRequest(event)) return;
+    if (intent === "switch-mode") await localComputerChoice.switchToIsolation();
+    else await revokeLocalComputerAccess();
   });
   /** The remote server the app window shows; null for the local stack, or once the window moved on. */
   const remoteDeviceOrigin = (event: IpcCaller) =>
@@ -816,8 +739,8 @@ app.whenReady().then(async () => {
   );
   handleIpc("desktop.passkeys.rpIds", () => passkeyRpIds);
   handleIpc("desktop.monitoring.enabled", () => reportsErrors);
-  handleIpc("desktop.server.change", () => {
-    showSetupWindow();
+  handleIpc("desktop.server.change", (event, destination) => {
+    showSetupWindow(null, destination === "cloud" && isManagedComputerRequest(event));
   });
   registerWindowControls();
   const updateState = () => desktop.desktopUpdater.state();

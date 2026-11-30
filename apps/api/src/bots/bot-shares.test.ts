@@ -337,7 +337,11 @@ function createFakeBotShareStore() {
       findMany: vi.fn(async () => ownerRoutines),
     },
     user: {
-      findUnique: vi.fn(async () => ({ timezone: "Asia/Ho_Chi_Minh" })),
+      findUnique: vi.fn(async () => ({
+        timezone: "Asia/Ho_Chi_Minh",
+        email: recipientA.email,
+        emailVerified: true,
+      })),
     },
     agentImport: {
       findFirst: vi.fn(
@@ -586,7 +590,11 @@ describe("bot-shares service", () => {
     expect(preview.sharedByName).toBe("Expert Owner");
     expect(preview.alreadyImportedBotId).toBeNull();
     expect(preview.items[0]!.skills).toEqual([
-      { name: "Lead Intake", description: "Qualify inbound leads" },
+      {
+        name: "Lead Intake",
+        description: "Qualify inbound leads",
+        content: "---\nname: Lead Intake\ndescription: Qualify inbound leads\n---\nAsk budget.",
+      },
     ]);
     expect(preview.items[0]!.routines).toHaveLength(1);
 
@@ -734,6 +742,8 @@ describe("bot-shares service", () => {
     const router = createRouter({
       prisma: store.prisma,
       events: store.events,
+      localDeviceId: "fixture",
+      remoteRegistry: { list: async () => ({ portal: { edition: "team" } }) },
       env: { webOrigin: "https://app.vnbot.test" },
     } as unknown as RouterDeps);
 

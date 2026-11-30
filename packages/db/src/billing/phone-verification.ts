@@ -11,12 +11,25 @@ import {
 
 export const PHONE_CODE_LENGTH = 6;
 export const PHONE_CODE_TTL_MS = 10 * 60 * 1000;
-export const PHONE_CODE_MAX_WRONG_CHECKS = 5;
+export const PHONE_CODE_MAX_WRONG_CHECKS = 3;
 export const PHONE_CODE_RESEND_COOLDOWN_MS = 60 * 1000;
-export const PHONE_CODE_MAX_PER_PHONE_24H = 5;
+export const PHONE_CODE_MAX_PER_PHONE_HOUR = 5;
 export const PHONE_CODE_MAX_PER_ACCOUNT_24H = 8;
 
 const ONE_DAY_MS = 24 * 60 * 60 * 1000;
+const ONE_HOUR_MS = 60 * 60_000;
+const LOCKOUT_MS = 10 * 60_000;
+
+// The insert handles first use. Each issuer and verifier then holds the same lock until commit.
+async function lockPhone(tx: Prisma.TransactionClient, phoneNumber: string) {
+  await tx.$executeRaw`INSERT INTO phone_code_limits ("phoneNumber") VALUES (${phoneNumber}) ON CONFLICT DO NOTHING`;
+  await tx.$queryRaw`SELECT "phoneNumber" FROM phone_code_limits WHERE "phoneNumber" = ${phoneNumber} FOR UPDATE`;
+  return tx.phoneCodeLimit.findUniqueOrThrow({ where: { phoneNumber } });
+}
+
+function retryIn(until: number, now: Date) {
+  return Math.max(1, Math.ceil((until - now.getTime()) / 1000));
+}
 const VN_MOBILE_BODY = /^[35789]\d{8}$/;
 
 /**
@@ -66,20 +79,15 @@ export type IssuePhoneChallengeResult =
       expiresAt: Date;
       expiresInMinutes: number;
     }
+  | { ok: false; reason: "invalid_phone" }
   | {
       ok: false;
-      reason:
-        | "invalid_phone"
-        | "phone_already_used"
-        | "owner_trial_used"
-        | "cooldown"
-        | "phone_rate_limited"
-        | "account_rate_limited";
-      retryAfterSeconds?: number;
+      reason: "too_many_checks" | "cooldown" | "phone_rate_limited" | "account_rate_limited";
+      retryAfterSeconds: number;
     };
 
 /**
- * Validates eligibility and rate limits, then persists a new salted/hashed one-time verification
+ * Enforces rate limits without checking eligibility, then persists a new salted/hashed one-time verification
  * code challenge. The caller delivers `code` via `PhoneVerificationSender` after commit.
  */
 export async function issuePhoneVerificationChallenge(
@@ -97,46 +105,41 @@ export async function issuePhoneVerificationChallenge(
   const now = input.now ?? new Date();
   const windowStart = new Date(now.getTime() - ONE_DAY_MS);
 
-  const ownerHadTrial = await organizationOwnerHadTrial(prisma, input.organizationId, "byok");
-  if (ownerHadTrial) return { ok: false, reason: "owner_trial_used" };
-
   return prisma.$transaction((tx) =>
     runAsSystemInTransaction(tx, "issue phone verification challenge", async () => {
       await boundLockWaits(tx);
 
-      const [account, credits, existingGrant] = await Promise.all([
-        tx.billingAccount.findUnique({
-          where: { organizationId: input.organizationId },
-          select: { subscribedAt: true },
-        }),
-        tx.modelCreditAccount.findUnique({
-          where: { organizationId: input.organizationId },
-          select: { byokFreeUntil: true },
-        }),
-        tx.phoneTrialGrant.findUnique({
-          where: { phoneNumber },
-          select: { phoneNumber: true },
-        }),
-      ]);
-
-      if (account?.subscribedAt || (credits && byokFreeUntil(credits, now) !== null)) {
-        return { ok: false as const, reason: "owner_trial_used" as const };
-      }
-      if (existingGrant) {
-        return { ok: false as const, reason: "phone_already_used" as const };
-      }
-
-      const [latestForPair, phoneCount24h, accountCount24h] = await Promise.all([
+      const limit = await lockPhone(tx, phoneNumber);
+      if (limit.lockedUntil && limit.lockedUntil > now)
+        return {
+          ok: false as const,
+          reason: "too_many_checks" as const,
+          retryAfterSeconds: retryIn(limit.lockedUntil.getTime(), now),
+        };
+      const issuedAt = limit.issuedAt.filter(
+        (date) => date.getTime() > now.getTime() - ONE_HOUR_MS,
+      );
+      if (issuedAt.length >= PHONE_CODE_MAX_PER_PHONE_HOUR)
+        return {
+          ok: false as const,
+          reason: "phone_rate_limited" as const,
+          retryAfterSeconds: retryIn(
+            issuedAt[issuedAt.length - PHONE_CODE_MAX_PER_PHONE_HOUR]!.getTime() + ONE_HOUR_MS,
+            now,
+          ),
+        };
+      await tx.$queryRaw`SELECT id FROM "user" WHERE id = ${input.userId} FOR UPDATE`;
+      const [latestForPair, accountCodes] = await Promise.all([
         tx.phoneVerificationChallenge.findFirst({
           where: { userId: input.userId, phoneNumber },
           orderBy: { createdAt: "desc" },
           select: { createdAt: true },
         }),
-        tx.phoneVerificationChallenge.count({
-          where: { phoneNumber, createdAt: { gte: windowStart } },
-        }),
-        tx.phoneVerificationChallenge.count({
-          where: { userId: input.userId, createdAt: { gte: windowStart } },
+        tx.phoneVerificationChallenge.findMany({
+          where: { userId: input.userId, createdAt: { gt: windowStart } },
+          orderBy: { createdAt: "desc" },
+          take: PHONE_CODE_MAX_PER_ACCOUNT_24H,
+          select: { createdAt: true },
         }),
       ]);
 
@@ -154,13 +157,16 @@ export async function issuePhoneVerificationChallenge(
         }
       }
 
-      if (phoneCount24h >= PHONE_CODE_MAX_PER_PHONE_24H) {
-        return { ok: false as const, reason: "phone_rate_limited" as const };
-      }
-      if (accountCount24h >= PHONE_CODE_MAX_PER_ACCOUNT_24H) {
-        return { ok: false as const, reason: "account_rate_limited" as const };
-      }
-
+      if (accountCodes.length === PHONE_CODE_MAX_PER_ACCOUNT_24H)
+        return {
+          ok: false as const,
+          reason: "account_rate_limited" as const,
+          retryAfterSeconds: retryIn(accountCodes.at(-1)!.createdAt.getTime() + ONE_DAY_MS, now),
+        };
+      await tx.phoneCodeLimit.update({
+        where: { phoneNumber },
+        data: { issuedAt: [...issuedAt, now].sort((a, b) => a.getTime() - b.getTime()) },
+      });
       const code = String(randomInt(0, 10 ** PHONE_CODE_LENGTH)).padStart(PHONE_CODE_LENGTH, "0");
       const codeSalt = randomBytes(16).toString("hex");
       const codeHash = hashPhoneVerificationCode(code, codeSalt);
@@ -215,11 +221,10 @@ export type VerifyPhoneTrialResult =
         | "invalid_code"
         | "challenge_missing"
         | "challenge_expired"
-        | "too_many_checks"
-        | "phone_already_used"
-        | "owner_trial_used";
+        | "trial_unavailable";
       remainingChecks?: number;
-    };
+    }
+  | { ok: false; reason: "too_many_checks"; retryAfterSeconds: number; remainingChecks?: number };
 
 /**
  * Verifies a one-time phone code in constant time and atomically unlocks a cardless prepaid trial.
@@ -241,16 +246,19 @@ export async function verifyPhoneAndGrantTrial(
   if (!phoneNumber) return { ok: false, reason: "invalid_phone" };
 
   const submittedCode = input.code.trim().replace(/\s+/g, "");
-  if (!/^\d{6}$/.test(submittedCode)) return { ok: false, reason: "invalid_code" };
 
   const now = input.now ?? new Date();
-  const ownerHadTrial = await organizationOwnerHadTrial(prisma, input.organizationId, "byok");
-  if (ownerHadTrial) return { ok: false, reason: "owner_trial_used" };
-
   return prisma.$transaction((tx) =>
     runAsSystemInTransaction(tx, "verify phone code and grant trial", async () => {
       await boundLockWaits(tx);
 
+      const limit = await lockPhone(tx, phoneNumber);
+      if (limit.lockedUntil && limit.lockedUntil > now)
+        return {
+          ok: false as const,
+          reason: "too_many_checks" as const,
+          retryAfterSeconds: retryIn(limit.lockedUntil.getTime(), now),
+        };
       const locked = await tx.$queryRaw<Array<{ id: string }>>(Prisma.sql`
         SELECT id
         FROM phone_verification_challenges
@@ -274,9 +282,6 @@ export async function verifyPhoneAndGrantTrial(
       if (challenge.expiresAt <= now) {
         return { ok: false as const, reason: "challenge_expired" as const };
       }
-      if (challenge.failedChecks >= PHONE_CODE_MAX_WRONG_CHECKS) {
-        return { ok: false as const, reason: "too_many_checks" as const, remainingChecks: 0 };
-      }
 
       const valid = verifyPhoneVerificationCodeHash(
         submittedCode,
@@ -284,20 +289,30 @@ export async function verifyPhoneAndGrantTrial(
         challenge.codeHash,
       );
       if (!valid) {
-        const nextFailed = challenge.failedChecks + 1;
-        await tx.phoneVerificationChallenge.update({
-          where: { id: challenge.id },
-          data: { failedChecks: nextFailed },
+        const nextFailed = limit.lockedUntil ? 1 : limit.failedChecks + 1;
+        const lockedUntil =
+          nextFailed >= PHONE_CODE_MAX_WRONG_CHECKS ? new Date(now.getTime() + LOCKOUT_MS) : null;
+        await tx.phoneCodeLimit.update({
+          where: { phoneNumber },
+          data: { failedChecks: nextFailed, lockedUntil },
         });
         const remainingChecks = Math.max(0, PHONE_CODE_MAX_WRONG_CHECKS - nextFailed);
-        return {
-          ok: false as const,
-          reason: remainingChecks === 0 ? ("too_many_checks" as const) : ("invalid_code" as const),
-          remainingChecks,
-        };
+        return lockedUntil
+          ? {
+              ok: false as const,
+              reason: "too_many_checks" as const,
+              remainingChecks,
+              retryAfterSeconds: LOCKOUT_MS / 1000,
+            }
+          : { ok: false as const, reason: "invalid_code" as const, remainingChecks };
       }
 
-      const [account, credits] = await Promise.all([
+      if (limit.failedChecks)
+        await tx.phoneCodeLimit.update({
+          where: { phoneNumber },
+          data: { failedChecks: 0, lockedUntil: null },
+        });
+      const [account, credits, ownerHadTrial] = await Promise.all([
         tx.billingAccount.findUnique({
           where: { organizationId: input.organizationId },
           select: { subscribedAt: true },
@@ -306,20 +321,37 @@ export async function verifyPhoneAndGrantTrial(
           where: { organizationId: input.organizationId },
           select: { byokFreeUntil: true },
         }),
+        organizationOwnerHadTrial(tx, input.organizationId, "byok"),
       ]);
-      if (account?.subscribedAt || (credits && byokFreeUntil(credits, now) !== null)) {
-        return { ok: false as const, reason: "owner_trial_used" as const };
+      if (
+        ownerHadTrial ||
+        account?.subscribedAt ||
+        (credits && byokFreeUntil(credits, now) !== null)
+      ) {
+        return { ok: false as const, reason: "trial_unavailable" as const };
       }
 
-      // Atomic one-trial-per-phone-number guard: only the winning concurrent insert returns a row.
+      const [identity] = await tx.$queryRaw<{ email: string }[]>`
+        SELECT trial_email_key(email) AS email FROM "user" WHERE id=${input.userId} FOR UPDATE
+      `;
+      if (!identity) return { ok: false as const, reason: "trial_unavailable" as const };
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${"trial-email:" + identity.email}, 0))`;
+      if (
+        await tx.phoneTrialGrant.findFirst({
+          where: { normalizedEmail: identity.email },
+          select: { phoneNumber: true },
+        })
+      )
+        return { ok: false as const, reason: "trial_unavailable" as const };
+
       const inserted = await tx.$queryRaw<Array<{ phoneNumber: string }>>(Prisma.sql`
         INSERT INTO phone_trial_grants ("phoneNumber", "userId", "organizationId", "grantedAt")
         VALUES (${phoneNumber}, ${input.userId}, ${input.organizationId}, ${now})
-        ON CONFLICT ("phoneNumber") DO NOTHING
+        ON CONFLICT DO NOTHING
         RETURNING "phoneNumber"
       `);
       if (inserted.length === 0) {
-        return { ok: false as const, reason: "phone_already_used" as const };
+        return { ok: false as const, reason: "trial_unavailable" as const };
       }
 
       const trialEndsAt = new Date(now.getTime() + input.trialDays * ONE_DAY_MS);

@@ -9,6 +9,7 @@
       "development": "./src/index.ts",
       "default": "./src/index.ts"
     },
+    "./plan-expiry-email": "./src/plan-expiry-email.tsx",
     "./email-copy": {
       "types": "./src/email-copy/deployment-copy.ts",
       "development": "./src/email-copy/deployment-copy.ts",

@@ -13,6 +13,7 @@ import {
 import { describe, expect, it, vi } from "vitest";
 import type * as AutoReviewModule from "../../approvals/auto-review.js";
 import type * as ComputerLifecycleModule from "../../computers/computer-lifecycle.js";
+import { MEDIA_CONNECTION_GUIDANCE } from "../../media/media-connection.prompt.js";
 import { FakeMediaGenerationProvider } from "../../media/media-generation-provider.js";
 import { createRunExecutor } from "./executor.js";
 
@@ -52,7 +53,7 @@ type ToolCall = {
   executionId: string;
 };
 
-function fixture(runId = "run-1") {
+function fixture(runId = "run-1", mediaConnection?: string | null) {
   const effects: Effect[] = [];
   const results: unknown[] = [];
   const media = new FakeMediaGenerationProvider();
@@ -206,7 +207,12 @@ function fixture(runId = "run-1") {
     connection: { findMany: vi.fn(async () => []) },
     userModelPreference: { findFirst: vi.fn(async () => null) },
     userModelRoleChoice: { findMany: vi.fn(async () => []) },
-    userModelCredential: { findFirst: vi.fn(async () => null), findMany: vi.fn(async () => []) },
+    userModelCredential: {
+      findFirst: vi.fn(async () => null),
+      findMany: vi.fn(async () =>
+        mediaConnection ? [{ id: "key", provider: mediaConnection, label: "test" }] : [],
+      ),
+    },
     deploymentSettings: {
       findUnique: vi.fn(async () => ({
         defaultModelProvider: "openrouter",
@@ -271,7 +277,7 @@ function fixture(runId = "run-1") {
       ...prisma,
       $transaction: async (work: (tx: typeof prisma) => Promise<unknown>) => work(prisma),
     },
-    mediaGeneration: media,
+    mediaGeneration: mediaConnection === undefined ? media : undefined,
     artifacts: { put: artifactPut, get: vi.fn() },
     runtime: { describe: () => ({ capabilities: { scripted: false } }), run: runtimeRun },
     connector: {
@@ -302,6 +308,7 @@ function fixture(runId = "run-1") {
   } as unknown as Parameters<typeof createRunExecutor>[0]);
 
   return {
+    runtimeRun,
     effects,
     enqueue,
     media,
@@ -326,6 +333,22 @@ function fixture(runId = "run-1") {
 }
 
 describe("mutating tool effect idempotency keys", () => {
+  it.each([
+    ["openai-codex", false, false],
+    ["openai", true, false],
+    ["openrouter", true, true],
+    [null, false, false],
+  ] as const)(
+    "assembles image tools and guidance for %s",
+    async (connection, hasImage, hasVideo) => {
+      const f = fixture("run-image-source", connection);
+      await f.run();
+      const request = f.runtimeRun.mock.calls[0]![0];
+      expect(request.tools.some((tool) => tool.name === "generate_image")).toBe(hasImage);
+      expect(request.tools.some((tool) => tool.name === "generate_video")).toBe(hasVideo);
+      expect(request.instructions.includes(MEDIA_CONNECTION_GUIDANCE)).toBe(!hasImage);
+    },
+  );
   it.each(["generate_image", "generate_video"] as const)(
     "recovers interrupted %s through the executor with a changed tool-call ID",
     async (name) => {

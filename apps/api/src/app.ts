@@ -47,6 +47,7 @@ import {
   createRunRuntime,
   createRunSandbox,
   createTicketChangeNotifier,
+  deliverStorageWarning,
   drainRuns,
   GraphileJobPublisher,
   InMemoryJobQueue,
@@ -88,9 +89,11 @@ import {
   isBlockedAuthPath,
   issueRemoteEnterTicket,
   lookupEdition,
+  planExpiryEmail,
 } from "@rakazo/auth";
 import type { ModelCredential } from "@rakazo/contracts";
 import {
+  BYOK_TIERS,
   isLocalhostOrLoopbackIp,
   PLUGIN_SUBMISSIONS_PATH,
   SERVER_BUILD_HEADER,
@@ -105,11 +108,13 @@ import {
 import { encryptionKeyWarning } from "@rakazo/core/node/secrets-guard";
 import type { Pool, PrismaClient } from "@rakazo/db";
 import {
+  accountPreferencesChangesScope,
   configureProviderTransactionPool,
   createBoardEvents,
   createDb,
   createPool,
   enrollRemoteDeviceKey,
+  LeaseHeldError,
   listRemoteHosts,
   parsePositiveInteger,
   remoteDeviceKeyFor,
@@ -376,6 +381,15 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
   const sandbox: SandboxProvider =
     sandboxOverride ??
     (await createRunSandbox(env.sandboxProvider, {
+      unavailableReason: env.sandboxFallbackReason,
+      onChoiceRequested: !env.desktopStackToken
+        ? undefined
+        : async (userId) => {
+            await events.publishSpaceChange?.(
+              accountPreferencesChangesScope(userId),
+              "preferences",
+            );
+          },
       ...env.sandboxOptions,
       supervisorUrl: env.sandboxSupervisorUrl,
       supervisorToken: env.sandboxSupervisorToken,
@@ -477,13 +491,21 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
       })
     : undefined;
   const modelCreditsEnabled = billing?.modelCreditsEnabled ?? false;
+  const prepaidPlansEnabled = billingProvider?.describe().capabilities.prepaid === true;
+  const storageLimits = billing
+    ? Object.fromEntries(
+        Object.entries(BYOK_TIERS).map(([tier, terms]) => [tier, terms.storageLimitBytes]),
+      )
+    : {};
   await prisma.deploymentSettings.upsert({
     where: { id: "default" },
     create: {
       id: "default",
       modelCreditsEnabled,
+      prepaidPlansEnabled,
+      storageLimits,
     },
-    update: { modelCreditsEnabled },
+    update: { modelCreditsEnabled, prepaidPlansEnabled, storageLimits },
   });
   const hostedCentralPortal = Boolean(
     billingProvider || env.identityExchange?.kind === "issuer" || env.remoteAccess,
@@ -656,6 +678,7 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
     createRunRuntime(runtimeEnv, connectors, {
       billingEnabled: modelCreditsEnabled,
       mediaGeneration,
+      storageWarning: (id) => deliverStorageWarning({ prisma, email, events }, id),
       meetingWork: meetingProvider && meetings.work.bind(meetings),
       meetingCalendarSync:
         meetingCalendar && (({ connectionId }) => meetingCalendar.sync(connectionId)),
@@ -680,6 +703,8 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
       lifecycleEmail:
         email && lifecycleEmailKinds.length > 0
           ? createLifecycleEmailSender({
+              renderExpiry: (user, activity) =>
+                planExpiryEmail(user, { webOrigin: env.webOrigin }, "vi", { activity }),
               kinds: lifecycleEmailKinds,
               prisma,
               email,
@@ -717,13 +742,44 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
           userCloudAgents,
           paymentWallet,
           mediaGeneration,
-          billingEnabled: modelCreditsEnabled,
+          billingEnabled: modelCreditsEnabled || prepaidPlansEnabled,
         },
         {},
         { messagingDelivery, teamChat },
       )
     : undefined;
   reconciler?.start();
+  const sendStorageWarning = async (id: string) => {
+    try {
+      await deliverStorageWarning({ prisma, email, events }, id);
+      await jobs.cancel(`storage.warning:${id}`);
+    } catch (error) {
+      if (error instanceof LeaseHeldError) return;
+      await jobs.enqueue({
+        name: "storage.warning",
+        payload: { id },
+        replaceKey: `storage.warning:${id}`,
+      });
+      throw error;
+    }
+  };
+  const stopStorageWarnings = billing
+    ? await realtime.subscribe("storage.warning", (id) => {
+        if (id) void bestEffort("deliver storage warning", sendStorageWarning(id));
+        else
+          void bestEffort(
+            "recover pending storage warnings",
+            runAsSystem("read pending storage warnings", async () => {
+              const pending = await prisma.storageWarning.findMany({ select: { id: true } });
+              await Promise.all(
+                pending.map((row) =>
+                  bestEffort("recover storage warning", sendStorageWarning(row.id)),
+                ),
+              );
+            }),
+          );
+      })
+    : undefined;
   const stopReferralEmails =
     email && billing?.referralsEnabled && emailCopyAvailable("referral")
       ? startHourlySweep(
@@ -876,7 +932,7 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
       runtime: meetingRuntime,
       resolveModel: executor.resolveModel,
       config: meetingMediaConfig,
-      billingEnabled: modelCreditsEnabled,
+      billingEnabled: modelCreditsEnabled || prepaidPlansEnabled,
       providerId: meetingProvider.describe().id,
       enabled: (spaceId) => meetings.enabled(spaceId),
     });
@@ -893,7 +949,7 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
       runtime: meetingRuntime,
       resolveModel: executor.resolveModel,
       offline: meetingProvider?.describe().capabilities.offline === true,
-      billingEnabled: modelCreditsEnabled,
+      billingEnabled: modelCreditsEnabled || prepaidPlansEnabled,
     }),
     speechSummary:
       env.voiceSummaryMinChars === undefined
@@ -1165,6 +1221,20 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
     sandboxProvider: env.sandboxProvider,
     nativeHostBridge,
     prisma,
+    onChanged: async () => {
+      const accounts = await runAsSystem("notify signed-in accounts of the computer mode", () =>
+        prisma.session.findMany({
+          where: { expiresAt: { gt: new Date() } },
+          distinct: ["userId"],
+          select: { userId: true },
+        }),
+      );
+      await Promise.all(
+        accounts.map(({ userId }) =>
+          events.publishSpaceChange?.(accountPreferencesChangesScope(userId), "preferences"),
+        ),
+      );
+    },
   });
   if (userDeviceHub && userDevices) {
     mountUserDeviceRoutes(app, {
@@ -1328,6 +1398,7 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
         auth.disposeOidcDiscovery();
         await userDeviceHub?.close();
         await oauthLogins.abortAll();
+        await stopStorageWarnings?.();
         await stopReferralEmails?.();
         await stopHomeRetention?.();
         await stopOrganizationDeletions();

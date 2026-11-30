@@ -1,12 +1,12 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import type { RemotePortal } from "@rakazo/contracts";
 import { Button, Label, Switch } from "@rakazo/ui-web";
-import { useEffect, useId, useState } from "react";
-import { CHOOSE_PLACE_PATH, useAppPlace } from "../lib/app-place";
+import { useEffect, useState } from "react";
+import { useAppPlace } from "../lib/app-place";
 import { desktopBridge } from "../lib/platform/desktop";
 import { rpc } from "../lib/query/rpc";
 import { errorText } from "../lib/query/user-error";
-import { isInsideRemoteFrame, requestRemoteHostSwitch } from "../lib/remote-frame";
+import { isInsideRemoteFrame } from "../lib/remote-frame";
 import { REMOTE_PORTAL_HOST } from "../lib/remote-portal-host";
 import { SettingsGroup, SettingsRow } from "./settings/SettingsRows";
 
@@ -34,6 +34,9 @@ export function RemoteHostControls({
   if (portal.devices.length === 0) return null;
   return (
     <SettingsGroup title={<Trans>Kết nối từ xa</Trans>} data-testid="remote-settings">
+      <p className="px-4 py-2 text-body-sm text-muted-foreground">
+        <Trans>Dữ liệu của mỗi máy là riêng, không tự đồng bộ giữa các máy.</Trans>
+      </p>
       {portal.devices.map((device) => (
         <SettingsRow
           key={device.deviceId}
@@ -97,18 +100,13 @@ export function RemoteHostControls({
   );
 }
 
-/** Opening another computer is separate from allowing remote access to this one. */
 export function RemoteSettings() {
+  const onPortalSite = useAppPlace()?.portal;
   const { t } = useLingui();
-  const connectLabelId = useId();
   const [portal, setPortal] = useState<Portal | null>(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
-  const changeServer = desktopBridge()?.server?.change;
-  const inRemoteFrame = isInsideRemoteFrame();
-  // The hosted app on a portal site lists the same computers on its own chooser.
-  const onPortalSite = useAppPlace()?.portal === true;
   useEffect(() => {
     let active = true;
     void rpc.remoteHosts
@@ -145,58 +143,22 @@ export function RemoteSettings() {
           }}
         />
       ) : null}
-      <SettingsGroup>
-        <SettingsRow
-          label={
-            <span id={connectLabelId}>
-              <Trans>Kết nối tới máy khác</Trans>
-            </span>
-          }
-          control={
-            changeServer ? (
+      {!onPortalSite && !desktopBridge()?.server?.change && !isInsideRemoteFrame() && (
+        <SettingsGroup>
+          <SettingsRow
+            label={<Trans>Kết nối tới máy khác</Trans>}
+            control={
               <Button
-                aria-labelledby={connectLabelId}
-                variant="outline"
-                size="touch"
-                onClick={() => {
-                  void changeServer().catch((cause: unknown) => setError(errorText(cause)));
-                }}
-              >
-                <Trans>Mở</Trans>
-              </Button>
-            ) : inRemoteFrame ? (
-              <Button
-                aria-labelledby={connectLabelId}
-                variant="outline"
-                size="touch"
-                onClick={() => {
-                  void requestRemoteHostSwitch();
-                }}
-              >
-                <Trans>Đổi máy chủ</Trans>
-              </Button>
-            ) : onPortalSite ? (
-              <Button
-                aria-labelledby={connectLabelId}
-                variant="outline"
-                size="touch"
-                render={<a href={CHOOSE_PLACE_PATH} />}
-              >
-                <Trans>Mở</Trans>
-              </Button>
-            ) : (
-              <Button
-                aria-labelledby={connectLabelId}
                 variant="outline"
                 size="touch"
                 render={<a href={`https://${REMOTE_PORTAL_HOST}`} />}
               >
                 <Trans>Mở bản web</Trans>
               </Button>
-            )
-          }
-        />
-      </SettingsGroup>
+            }
+          />
+        </SettingsGroup>
+      )}
       {error ? (
         <div role="alert" className="space-y-2 text-body text-destructive">
           <p>{error}</p>

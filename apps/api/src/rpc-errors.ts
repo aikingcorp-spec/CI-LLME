@@ -11,7 +11,7 @@ import {
 } from "@rakazo/adapter-kit";
 import { ComputerRecoveryRequiredError } from "@rakazo/adapters";
 import { ConnectionSetupError } from "@rakazo/contracts";
-import { ClientError } from "@rakazo/core";
+import { ClientError, RetryAfterError } from "@rakazo/core";
 import { databaseOutage, IsolationError, ProviderTransactionBusyError } from "@rakazo/db";
 import { enrichLogContext, getLogContext, getLogger, wasReportedError } from "@rakazo/logging";
 import { markExpectedFailure } from "@rakazo/logging/hono";
@@ -81,6 +81,9 @@ export function handleRpcError(
   if (error instanceof ClientError) {
     const answer = new ORPCError(error.code, {
       status: clientErrorStatus(error.kind),
+      ...(error instanceof RetryAfterError && {
+        data: { retryAfterSeconds: error.retryAfterSeconds },
+      }),
       message: error.message,
       cause: error,
     });
@@ -91,7 +94,11 @@ export function handleRpcError(
   }
   // What the person entered for a connection, or how their server answered its check.
   if (error instanceof ConnectionSetupError) {
-    throw new ORPCError("BAD_REQUEST", { message: error.message, cause: error });
+    throw new ORPCError("BAD_REQUEST", {
+      ...(error.code && { data: { kind: error.code } }),
+      message: error.message,
+      cause: error,
+    });
   }
   if (error instanceof ConnectorAuthUnavailableError) {
     throw new ORPCError(error.code, { status: 400, message: error.message, cause: error });

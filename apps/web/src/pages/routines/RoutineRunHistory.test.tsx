@@ -255,7 +255,7 @@ it("opens a group run in its group thread", async () => {
   }
 });
 
-it("shows a silent failed run summary with diagnostics behind Details", async () => {
+it("shows a silent failed run summary without raw provider diagnostics", async () => {
   i18n.loadAndActivate({ locale: "en", messages: {} });
   const error = "504: request timed out";
   routines.history.mockResolvedValue(page([{ ...run, status: "failed", messageId: null, error }]));
@@ -265,10 +265,7 @@ it("shows a silent failed run summary with diagnostics behind Details", async ()
     expect(view.container.textContent).toContain(
       "Your model provider took too long to respond. Try again.",
     );
-    const details = view.container.querySelector("details");
-    expect(details?.open).toBe(false);
-    expect(details?.querySelector("summary")?.textContent).toBe("Details");
-    expect(details?.querySelector("pre")?.textContent).toBe(error);
+    expect(view.container.querySelector("details")).toBeNull();
     expect(view.container.querySelector("a")).toBeNull();
   } finally {
     await view.close();
@@ -374,9 +371,7 @@ it("keeps credential values out of opened routine diagnostics", async () => {
   const view = await mounted();
   try {
     await view.settled(() => expect(view.rows()).toHaveLength(1));
-    const detail = view.container.querySelector("details");
-    expect(detail?.open).toBe(false);
-    expect(detail?.querySelector("pre")?.textContent).toContain("[redacted]");
+    expect(view.container.querySelector("details")).toBeNull();
     expect(view.container.textContent).not.toContain(key);
   } finally {
     await view.close();

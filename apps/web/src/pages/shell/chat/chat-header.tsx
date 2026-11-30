@@ -2,6 +2,7 @@ import { useLingui } from "@lingui/react/macro";
 import type { Bot, Group, ThreadSnapshot } from "@rakazo/contracts";
 import { MEETING_CALENDAR_RETURN_PARAM } from "@rakazo/contracts";
 import { BotAvatar, Button, GroupAvatar } from "@rakazo/ui-web";
+import { useQuery } from "@tanstack/react-query";
 import { Gift, Menu, Phone, Video } from "lucide-react";
 import { lazy, Suspense, useEffect, useState } from "react";
 import { useParams, useSearchParams } from "react-router-dom";
@@ -10,6 +11,7 @@ import { IconTooltip } from "../../../components/IconTooltip";
 import { InviteDialog } from "../../../components/spaces/InviteDialog";
 import { WindowChrome } from "../../../components/WindowChrome";
 import { desktopBridge, windowChromeKind } from "../../../lib/platform/desktop";
+import { useSpaceQueries } from "../../../lib/query/query";
 
 const MeetingsDialog = lazy(() => import("../meetings/meetings-dialog"));
 
@@ -24,6 +26,7 @@ export function ChatHeader({
   voiceReady,
   inCall,
   panelOpen,
+  onTemplateUpdate,
   onOpenNavigation,
   onTogglePanel,
   onCall,
@@ -38,6 +41,7 @@ export function ChatHeader({
   voiceReady: boolean;
   inCall: boolean;
   panelOpen: boolean;
+  onTemplateUpdate?: (id: string) => void;
   onOpenNavigation: () => void;
   onTogglePanel: () => void;
   onCall: (bot: Bot) => void;
@@ -91,6 +95,9 @@ export function ChatHeader({
         </span>
       </Button>
       <div className="flex items-center justify-self-end gap-2">
+        {active?.fromTemplate && !inGroup && onTemplateUpdate ? (
+          <TemplateUpdate key={active.id} botId={active.id} onOpen={onTemplateUpdate} />
+        ) : null}
         {phoneCallsEnabled && !inGroup && active ? (
           <IconTooltip label={inCall ? t`Open call` : t`Call`}>
             <Button
@@ -131,6 +138,18 @@ export function ChatHeader({
   );
 }
 
+function TemplateUpdate({ botId, onOpen }: { botId: string; onOpen: (id: string) => void }) {
+  const { t } = useLingui();
+  const catalog = useQuery({
+    ...useSpaceQueries().bots.templates.queryOptions(),
+    refetchOnMount: true,
+    staleTime: 60_000,
+  });
+  const newer = catalog.data?.find((item) => item.botId === botId && item.previous);
+  return newer ? (
+    <Button variant="floating" size="sm" onClick={() => onOpen(newer.id)}>{t`Có bản mới`}</Button>
+  ) : null;
+}
 function MeetingsControl({ botId }: { botId: string }) {
   const { t } = useLingui();
   const { botId: routeBotId } = useParams();

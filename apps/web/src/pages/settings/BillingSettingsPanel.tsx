@@ -76,6 +76,7 @@ export function BillingSettingsPanel({ client }: { client: RpcClient }) {
                 number: item.code,
                 issuedAt: item.paidAt ?? item.createdAt,
                 amountMinor: item.amount,
+                receivedAmount: item.receivedAmount,
                 currency: item.currency,
                 status: item.status,
               }))

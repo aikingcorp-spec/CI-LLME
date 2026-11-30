@@ -32,6 +32,7 @@ export const BotShareErrorCodeSchema = z.enum([
   "BOT_SHARE_REVOKED",
   "BOT_SHARE_EXPIRED",
   "BOT_SHARE_FULL",
+  "BOT_SHARE_EMAIL_UNVERIFIED",
   "BOT_SHARE_EMAIL_NOT_ALLOWED",
   "BOT_SHARE_ALREADY_CLAIMED",
 ]);
@@ -68,6 +69,14 @@ export const BotShareSnapshotSchema = z.strictObject({
   routines: z.array(BotShareRoutineSnapshotSchema).max(BOT_SHARE_MAX_ROUTINES),
 });
 export type BotShareSnapshot = z.infer<typeof BotShareSnapshotSchema>;
+
+export const BotFileSchema = z.strictObject({
+  format: z.literal("vnbot.bot"),
+  snapshot: BotShareSnapshotSchema,
+});
+export type BotFile = z.infer<typeof BotFileSchema>;
+// Bounds the read before parsing, including UTF-8 and JSON escapes for a full snapshot.
+export const BOT_FILE_MAX_BYTES = 36 * 1024 * 1024;
 
 const allowedEmailSchema = z.string().trim().toLowerCase().max(254).email();
 
@@ -110,6 +119,7 @@ export const BotSharePreviewItemSchema = z.object({
     z.object({
       name: z.string(),
       description: z.string(),
+      content: z.string(),
     }),
   ),
   routines: z.array(
@@ -124,6 +134,7 @@ export const BotSharePreviewItemSchema = z.object({
 export type BotSharePreviewItem = z.infer<typeof BotSharePreviewItemSchema>;
 
 export const BotSharePreviewSchema = z.object({
+  requiresPlan: z.boolean().optional(),
   shareId: Id,
   title: z.string(),
   sharedByName: z.string(),

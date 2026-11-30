@@ -39,6 +39,12 @@ async function startSupervisor() {
     await logger.flush({ timeoutMs: 2_000 });
     process.exit(0);
   };
+  if (process.send) {
+    process.on("message", (value) => {
+      if (value === "shutdown") void shutdown();
+    });
+    process.once("disconnect", () => void shutdown());
+  }
   process.once("SIGTERM", () => void shutdown());
   process.once("SIGINT", () => void shutdown());
   return server;

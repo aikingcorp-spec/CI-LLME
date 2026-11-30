@@ -58,7 +58,13 @@ describe("dockerAppFor", () => {
   });
 
   it("leaves CLIs without a desktop app alone", () => {
-    expect(dockerAppFor("darwin", "/opt/homebrew/Cellar/docker/27.1.1/bin/docker")).toBeNull();
+    const binary = "/opt/homebrew/Cellar/docker/27.1.1/bin/docker";
+    expect(dockerAppFor("darwin", binary, () => false)).toBeNull();
+    expect(dockerAppFor("darwin", binary, (file) => file === "/Applications/Docker.app")).toEqual({
+      name: "Docker Desktop",
+      command: "/usr/bin/open",
+      args: ["-b", "com.docker.docker"],
+    });
     expect(dockerAppFor("linux", "/usr/bin/docker")).toBeNull();
   });
 });

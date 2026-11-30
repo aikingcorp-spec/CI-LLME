@@ -24,6 +24,7 @@ vi.mock("@lingui/react/macro", () => ({
 }));
 
 vi.mock("@rakazo/ui-web", () => ({
+  SectionHeading: ({ children }: { children?: ReactNode }) => <h2>{children}</h2>,
   Button: ({
     children,
     render: renderEl,

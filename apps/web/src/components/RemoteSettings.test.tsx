@@ -93,6 +93,9 @@ it("asks before moving remote onto a computer that is already in use", async () 
     });
     expect(container.textContent).toContain("Kết nối từ xa");
     expect(container.textContent).toContain("Chưa bật");
+    expect(container.textContent).toContain(
+      "Dữ liệu của mỗi máy là riêng, không tự đồng bộ giữa các máy.",
+    );
     expect(container.textContent).not.toMatch(/tunnel/i);
     const toggle = container.querySelector<HTMLButtonElement>(
       '[data-testid="remote-toggle-computer-a"]',
@@ -117,6 +120,7 @@ it("asks before moving remote onto a computer that is already in use", async () 
 it("shows the translated error banner when loading computers fails and retries", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   remoteHosts.list.mockReset();
+  vi.stubGlobal("parent", {});
   remoteHosts.list.mockRejectedValueOnce(new Error("offline"));
   remoteHosts.list.mockResolvedValueOnce(portal);
   const container = document.createElement("div");
@@ -135,6 +139,7 @@ it("shows the translated error banner when loading computers fails and retries",
     await act(async () => retry.click());
     await act(flush);
     expect(remoteHosts.list).toHaveBeenCalledTimes(2);
+    expect(container.textContent).not.toContain("Đổi máy chủ");
     expect(container.querySelector('[role="alert"]')).toBeNull();
     expect(container.querySelector('[data-testid="remote-settings"]')).not.toBeNull();
   } finally {

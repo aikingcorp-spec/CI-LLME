@@ -35,3 +35,7 @@ export const VNBOT_DOWNLOAD_URL = httpsUrl(
 
 export const VNBOT_TERMS_URL = "https://vnbot.run/dieu-khoan";
 export const VNBOT_PRIVACY_URL = "https://vnbot.run/quyen-rieng-tu";
+
+export const VNBOT_CATALOG_URL = "https://vnbot.run/kho-bot";
+
+export const VNBOT_PRICING_URL = "https://vnbot.run/pricing/";

@@ -627,7 +627,11 @@ export function createGroupRepos(prisma: PrismaClient) {
       );
     },
 
-    async removeGroup(actor: Actor, groupId: string) {
+    async removeGroup(
+      actor: Actor,
+      groupId: string,
+      backup?: (tx: Prisma.TransactionClient, botId: string, keys: string[]) => Promise<void>,
+    ) {
       return prisma.$transaction(async (tx) => {
         await lockSpaceGroup(tx, actor, groupId);
         // Wait out the thread's writers before taking the group row exclusively: their
@@ -673,6 +677,8 @@ export function createGroupRepos(prisma: PrismaClient) {
             })
           : [];
         const pageShareSecrets = await deletePageShareSecrets(tx, { groupId });
+        const keys = group.artifacts.map((artifact) => artifact.storageKey);
+        if (keys.length) await backup?.(tx, contextBotId, keys);
         await tx.chatGroup.delete({ where: { id: groupId } });
         return {
           contextBotId,
@@ -685,7 +691,7 @@ export function createGroupRepos(prisma: PrismaClient) {
                 ],
               }
             : undefined,
-          artifactStorageKeys: group.artifacts.map((artifact) => artifact.storageKey),
+          artifactStorageKeys: keys,
           cancelledRunIds: runIds,
           computers: targets,
           pageShareSecrets,

@@ -749,6 +749,7 @@ it.each([
 });
 
 it.each([
+  "Máy bot dùng thử có cấu hình nhỏ. Hãy nâng gói để chạy tác vụ nặng.",
   COMPUTER_RATE_LIMIT_ERROR,
   COMPUTER_PROVIDER_UNAVAILABLE_ERROR,
   COMPUTER_UNRESPONSIVE_ERROR,

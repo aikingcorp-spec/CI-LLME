@@ -557,6 +557,8 @@ it("keeps an upgraded 0.5.1 Linux owner's host bots and files working when SANDB
   const prisma = {
     deploymentSettings: {
       findUnique: vi.fn(async () => ({ computerHost })),
+      upsert: vi.fn(),
+      updateMany: vi.fn(),
     },
     space: {
       findUnique: vi.fn(async () => ({ organizationId: "org-1" })),
@@ -584,6 +586,7 @@ it("keeps an upgraded 0.5.1 Linux owner's host bots and files working when SANDB
 
   try {
     const sandbox = await createRunSandbox("docker", {
+      onChoiceRequested: async () => {},
       prisma,
       dataDir: root,
       supervisorUrl: "http://supervisor.test",
@@ -608,8 +611,12 @@ it("keeps an upgraded 0.5.1 Linux owner's host bots and files working when SANDB
     expect(new TextDecoder().decode(bytes)).toBe("kept from 0.5.1");
     expect(typeof sandbox.pageBrowser).toBe("function");
 
-    // Non-owner account cannot touch the host machine; their bot is provisioned in isolated Docker.
+    // A07 denies all runtime access until the machine owner enables isolation.
     const guestCtx = { ...ctx, userId: guestId, spaceId: "space-guest" };
+    await expect(
+      sandbox.provision({ botId: "bot-guest", homePath: root }, guestCtx),
+    ).rejects.toMatchObject({ kind: "FORBIDDEN", code: "COMPUTER_OWNER_CHOICE_REQUIRED" });
+    computerHost = "docker";
     const guestRef = await sandbox.provision(
       { botId: "bot-guest", homePath: path.join(root, "homes", "bot-guest") },
       guestCtx,
@@ -617,13 +624,11 @@ it("keeps an upgraded 0.5.1 Linux owner's host bots and files working when SANDB
     expect(guestRef.kind).toBe("docker");
     expect(guestRef.id).toBe("docker-ctr-guest");
 
-    // Fresh 0.6.0 Linux install (computerHost=null) defaults to Docker even for the owner.
+    // The persisted first-use marker still requires an explicit choice.
     computerHost = null;
-    const freshOwnerRef = await sandbox.provision(
-      { botId: "bot-fresh", homePath: path.join(root, "homes", "bot-fresh") },
-      ownerCtx,
-    );
-    expect(freshOwnerRef.kind).toBe("docker");
+    await expect(
+      sandbox.provision({ botId: "bot-fresh", homePath: root }, ownerCtx),
+    ).rejects.toMatchObject({ kind: "CONFLICT", code: "COMPUTER_HOST_CHOICE_REQUIRED" });
   } finally {
     vi.unstubAllGlobals();
     server.setEnabled(false);

@@ -185,6 +185,54 @@ describePostgres("organization members and invitations (PostgreSQL)", () => {
     await db.pool.end();
   });
 
+  it("B19 serializes acceptance of the last Starter seat and still admits a Space guest", async () => {
+    const owner = await person("Starter owner");
+    const organizationId = owner.organizationId;
+    await system.billingAccount.create({
+      data: {
+        organizationId,
+        customerId: owner.id,
+        prepaid: true,
+        byokTier: "standard",
+        byokPriceCents: 199000,
+        status: "active",
+        currentPeriodEndsAt: new Date(Date.now() + 86400000),
+      },
+    });
+    for (let i = 0; i < 3; i++) await join(owner, await person(`member${i}`));
+    const candidates = await Promise.all([person("first"), person("second")]);
+    const invited = await Promise.all(
+      candidates.map((p) => invite(owner, organizationId, p.email)),
+    );
+    const results = await Promise.all(
+      candidates.map((p, i) =>
+        call(p.actor, "organizations/invitations/accept", { invitationId: invited[i] }),
+      ),
+    );
+    expect(results.map((r) => r.status).sort()).toEqual([200, 409]);
+    const guest = await person("guest");
+    expect(
+      await call(owner.actor, "organizations/invitations/create", {
+        organizationId,
+        email: guest.email,
+      }),
+    ).toMatchObject({
+      status: 409,
+      json: {
+        code: "PLAN_MEMBER_LIMIT",
+        message:
+          "Gói Starter dành cho tối đa 5 người. Lên gói Team để làm việc cùng tối đa 20 người.",
+      },
+    });
+    const spaceId = await sharedSpace(owner, "Guest space");
+    const link = await call({ ...owner.actor, spaceId }, "spaces/invites/create", { spaceId });
+    const token = new URL(link.json.url as string).pathname.split("/").at(-1);
+    expect((await call(guest.actor, "spaces/invites/accept", { token })).status).toBe(200);
+    expect(await role(organizationId, guest.id)).toEqual({ role: "guest" });
+    expect(await system.member.count({ where: { organizationId, role: { not: "guest" } } })).toBe(
+      5,
+    );
+  });
   it("emails an invitation the invited address alone can accept, once", async () => {
     const owner = await person("owner");
     const invitee = await person("invitee");
@@ -681,7 +729,7 @@ describePostgres("organization members and invitations (PostgreSQL)", () => {
     for (const emailed of [true, true, true, false]) {
       const again = await call(ownerIn, "spaces/invites/create", {
         spaceId: clients,
-        email: "later@example.test",
+        email: `later-${owner.id}@example.test`,
       });
       expect(again).toMatchObject({ status: 200, json: { emailed } });
     }

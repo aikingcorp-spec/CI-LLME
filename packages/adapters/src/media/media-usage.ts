@@ -86,15 +86,17 @@ export async function hostedMediaWithinAllowance(
   prisma: Pick<PrismaClient, "deploymentSettings">,
   provider: MediaGenerationProvider | undefined,
 ): Promise<MediaGenerationProvider | undefined> {
-  const fits = provider && mediaWithinAllowance(provider);
-  const images = provider?.capabilities.images && !fits?.images;
-  const video = provider?.capabilities.video && !fits?.video;
-  if (!provider || !(images || video)) return provider;
+  if (!provider) return undefined;
+  const fits = mediaWithinAllowance(provider);
+  const images = provider.capabilities.images && !fits.images;
+  const video = provider.capabilities.video && !fits.video;
+
   const settings = await prisma.deploymentSettings.findUnique({
     where: { id: "default" },
-    select: { modelCreditsEnabled: true },
+    select: { modelCreditsEnabled: true, prepaidPlansEnabled: true },
   });
-  if (!settings?.modelCreditsEnabled) return provider;
+  if (settings?.prepaidPlansEnabled) return undefined;
+  if (!settings?.modelCreditsEnabled || !(images || video)) return provider;
   // The same provider, read through its prototype chain, with only these capabilities changed.
   return Object.create(provider, {
     capabilities: {

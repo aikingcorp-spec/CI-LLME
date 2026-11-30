@@ -82,6 +82,8 @@ export const ipcChannels = {
   "desktop.badge.set": appPage<Desktop["badge"]["set"]>(false),
   "desktop.clipboard.write": appPage<Desktop["clipboard"]["writeText"]>(false),
   "desktop.computer.requestAccess": appPage<Desktop["computer"]["requestAccess"]>(REJECTS),
+  "desktop.computer.retryIsolation":
+    appPage<NonNullable<Desktop["computer"]["retryIsolation"]>>(undefined),
   "desktop.computer.revokeAccess": appPage<Desktop["computer"]["revokeAccess"]>(undefined),
   "desktop.device.setAllowed": appPage<Desktop["device"]["setAllowed"]>(null),
   "desktop.device.state": appPage<Desktop["device"]["state"]>(null),

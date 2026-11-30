@@ -125,7 +125,7 @@ it.each([
   },
 );
 
-it("loads the board chunk only after bootstrap enables the route", async () => {
+it("loads the board chunk with Labs disabled", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const container = document.createElement("div");
   const root = createRoot(container);
@@ -136,14 +136,6 @@ it("loads the board chunk only after bootstrap enables the route", async () => {
   );
   try {
     await act(async () => root.render(render()));
-    expect(container.textContent).toBe("Shell");
-    expect(capability.screen).toHaveBeenCalledExactlyOnceWith({ screen: "board", surface: "web" });
-    expect(capability.boardLoaded).not.toHaveBeenCalled();
-    capability.enabled = true;
-    await act(async () => {
-      root.render(render());
-      await flush();
-    });
     expect(capability.boardLoaded).toHaveBeenCalledOnce();
     expect(container.textContent).toBe("Board page");
   } finally {

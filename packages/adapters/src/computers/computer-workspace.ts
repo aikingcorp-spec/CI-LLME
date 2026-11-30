@@ -425,7 +425,7 @@ export async function checkpointComputerWorkspace(
   const lifecycle = () =>
     record?.prisma.computer.findFirst({
       where: { id: record.computer.id },
-      select: { state: true, restorePending: true, screenGeneration: true },
+      select: { state: true, restorePending: true, screenGeneration: true, updatedAt: true },
     });
   const before = await lifecycle();
   if (before?.restorePending || before?.state === "booting") return undefined;
@@ -440,8 +440,9 @@ export async function checkpointComputerWorkspace(
     home instanceof LocalAgentHomeStore
       ? await home.createStaging()
       : await createStagingDirectory();
+  let limits = saveLimits;
   try {
-    const limits = await withinFreeDisk(saveLimits, staging.path);
+    limits = await withinFreeDisk(saveLimits, staging.path);
     const copied = { bytes: 0, files: 0, unchecked: 0 };
     // Other saves share the volume, so free space is checked again as the disk use grows.
     const use = async (diskBytes: number) => {
@@ -469,6 +470,24 @@ export async function checkpointComputerWorkspace(
       await rm(path.join(staging.path, folder), { recursive: true, force: true });
     }
     return await home.commit(homeKey, staging.path, context);
+  } catch (error) {
+    if (record && before && error instanceof WorkspaceTooLargeError) {
+      await record.prisma.computer.updateMany({
+        where: { id: record.computer.id, updatedAt: before.updatedAt },
+        data: {
+          backupSkippedReason: error.limit,
+          backupSkippedLimit: BigInt(error.limit === "files" ? limits.maxFiles : limits.maxBytes),
+          backupSkippedSize:
+            error.measuredSize !== undefined &&
+            Number.isSafeInteger(error.measuredSize) &&
+            error.measuredSize > 0
+              ? BigInt(error.measuredSize)
+              : null,
+          updatedAt: before.updatedAt,
+        },
+      });
+    }
+    throw error;
   } finally {
     await staging.remove();
   }
@@ -557,7 +576,13 @@ export async function checkpointAndRecordComputerWorkspace(
   if (revision === undefined) return undefined;
   await deps.prisma.computer.updateMany({
     where: { id: computerRecord.id },
-    data: { homeRevision: revision, homeRevisionAt: checkpointedAt },
+    data: {
+      homeRevision: revision,
+      backupSkippedReason: null,
+      backupSkippedLimit: null,
+      backupSkippedSize: null,
+      homeRevisionAt: checkpointedAt,
+    },
   });
   return revision;
 }

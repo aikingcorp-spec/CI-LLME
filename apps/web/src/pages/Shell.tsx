@@ -1,6 +1,5 @@
 import { Trans } from "@lingui/react/macro";
 import type { Bot } from "@rakazo/contracts";
-import { DEFAULT_NEW_BOT_AVATAR_SET, hasLab } from "@rakazo/contracts";
 import { chatWoke } from "@rakazo/core";
 import { bestEffort } from "@rakazo/logging/best-effort";
 import { Button } from "@rakazo/ui-web";
@@ -8,14 +7,11 @@ import { useIsMobile } from "@rakazo/ui-web/hooks/use-mobile";
 import { useQuery } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
 import { Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { useParams } from "react-router-dom";
 import { CallCard } from "../components/call/CallCard";
 import { IncomingCall } from "../components/call/IncomingCall";
 import { ComputerUpdateProgress } from "../components/computers/ComputerUpdateProgress";
 import { PageLoading } from "../components/PageLoading";
 import { PageViewHost } from "../components/pages/PageViewHost";
-import { authClient } from "../lib/auth/auth";
-import { peekBootstrapSeed } from "../lib/bootstrap";
 import { toolActivityPreference } from "../lib/chat/tool-activity-preference";
 import { composerEnterToSendPreference } from "../lib/composer/composer-enter-to-send-pref";
 import { PagesProvider, usePagesForChat } from "../lib/pages/pages";
@@ -23,15 +19,9 @@ import { desktopBridge } from "../lib/platform/desktop";
 import { usePreloadRecoveryState } from "../lib/platform/preload-recovery";
 import { botsSidebarDensityPreference } from "../lib/preferences/bots-sidebar-density-pref";
 import { chatPreferencesQuery, useChatPreferences } from "../lib/preferences/chat-preferences";
-import {
-  lastChatKey,
-  lastChatOf,
-  queryClient,
-  spaceQueries,
-  spaceSeedKey,
-} from "../lib/query/query";
+import { queryClient, spaceQueries } from "../lib/query/query";
 import type { RpcClient } from "../lib/query/rpc";
-import { createSpaceRpc, selectedSpaceId } from "../lib/query/rpc";
+import { selectedSpaceId } from "../lib/query/rpc";
 import { SpaceRpcProvider } from "../lib/query/space-rpc";
 import { InboundOriginProvider } from "../lib/routines/inbound-url";
 import type { CreateBotDialogInput } from "./shell/bots/create-bot-dialog";
@@ -54,7 +44,7 @@ import { useComposerModelShortcuts } from "./shell/composer/use-composer-model-s
 import { ComputerOverlay } from "./shell/computers/computer-overlay";
 import { ComputerPanel } from "./shell/computers/computer-panel";
 import { useComputerControls, useComputerState } from "./shell/computers/use-computer";
-import { HostComputerPrompt } from "./shell/host-computer-prompt";
+import { ComputerModeNotice, HostComputerPrompt } from "./shell/host-computer-prompt";
 import { KeyboardShortcutsDialog } from "./shell/keyboard-shortcuts-dialog";
 import { rightPanelStorageKey } from "./shell/right-panel-state";
 import { ShellDialogs, useShellDialogs } from "./shell/shell-dialogs";
@@ -91,28 +81,18 @@ import { useShellStatus } from "./shell/use-shell-status";
 import { useSpaceActions } from "./shell/use-space-actions";
 import { useOpenSpaceChat } from "./shell/use-space-switch";
 
+import { useShellBootstrap } from "./use-shell-bootstrap";
+
 export function ShellPage() {
   const spaceEpoch = useSpaceEpoch();
   return <SpaceShell key={spaceEpoch} />;
 }
 
 function SpaceShell() {
-  const { botId, groupId } = useParams();
-  const [shellSpaceId] = useState(selectedSpaceId);
-  const [rpc] = useState(() => createSpaceRpc(shellSpaceId));
-  const session = authClient.useSession();
-  const userId = session.data?.user.id;
+  const { botId, groupId, shellSpaceId, rpc, session, userId, seed, startChat } =
+    useShellBootstrap();
   // Held from the first render, so Cmd/Ctrl+N works before the sidebar has data.
   const [createMenuOpen, setCreateMenuOpen] = useState(false);
-  // A revisited space, or the shell reopened from another page, starts from what it showed
-  // last time while its fresh bootstrap loads.
-  const [{ seed, startChat }] = useState(() => {
-    const primed = peekBootstrapSeed(botId);
-    if (primed) return { seed: primed, startChat: undefined };
-    const cached = queryClient.getQueryData(spaceSeedKey(userId ?? null, shellSpaceId));
-    const lastChat = queryClient.getQueryData(lastChatKey(userId ?? null, shellSpaceId));
-    return { seed: cached, startChat: botId || groupId ? undefined : lastChatOf(cached, lastChat) };
-  });
   const {
     navigate,
     navigationRevision,
@@ -646,7 +626,13 @@ function SpaceShell() {
         }}
       />
       {bootstrapMe !== undefined ? (
-        <HostComputerPrompt initialMe={bootstrapMe ?? undefined} onMeUpdated={setBootstrapMe} />
+        <HostComputerPrompt
+          initialMe={me ?? bootstrapMe ?? undefined}
+          onMeUpdated={(next) => {
+            setBootstrapMe(next);
+            queryClient.setQueryData(queries.me.queryOptions().queryKey, next);
+          }}
+        />
       ) : null}
       {userId && bootstrapMe ? (
         <TimezonePrompt
@@ -729,7 +715,6 @@ function SpaceShell() {
         }
         footerLogos={footerLogos}
         user={session.data?.user}
-        boardEnabled={hasLab(bootstrapMe?.labs, "board")}
         navLinks={desktopBridge() ? [] : (bootstrapMe?.navLinks ?? [])}
         openSettings={openSettings}
         openIntegrations={() => setOverlay({ kind: "integrations" })}
@@ -748,6 +733,7 @@ function SpaceShell() {
         }}
         header={
           <ChatHeader
+            onTemplateUpdate={(templateId) => setOverlay({ kind: "templates", templateId })}
             inGroup={inGroup}
             active={active}
             activeGroup={activeGroup}
@@ -870,19 +856,22 @@ function SpaceShell() {
         computerOpen={computerOpen}
         computerPanel={
           active ? (
-            <ComputerPanel
-              {...computerControls.panelProps(active)}
-              sandboxProvider={bootstrapMe?.sandboxProvider}
-              onRecovered={(sandboxProvider) => {
-                setBootstrapMe((prev) => (prev ? { ...prev, sandboxProvider } : prev));
-                computerControls.holdComputerRecovery();
-              }}
-              onOpenComputerSettings={
-                bootstrapMe?.computerSettingsEnabled === true
-                  ? () => openSettings("computer")
-                  : undefined
-              }
-            />
+            <>
+              <ComputerModeNotice me={me} />
+              <ComputerPanel
+                {...computerControls.panelProps(active)}
+                sandboxProvider={me?.sandboxProvider ?? bootstrapMe?.sandboxProvider}
+                onRecovered={(sandboxProvider) => {
+                  setBootstrapMe((prev) => (prev ? { ...prev, sandboxProvider } : prev));
+                  computerControls.holdComputerRecovery();
+                }}
+                onOpenComputerSettings={
+                  bootstrapMe?.computerSettingsEnabled === true
+                    ? () => openSettings("computer")
+                    : undefined
+                }
+              />
+            </>
           ) : null
         }
         routineList={routineList}

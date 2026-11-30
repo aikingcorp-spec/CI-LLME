@@ -6,6 +6,7 @@ import {
   SandboxRateLimitError,
   TransientModelError,
 } from "@rakazo/adapter-kit";
+import { TRIAL_COMPUTER_OVERLOADED } from "@rakazo/contracts";
 import {
   BACKGROUND_HELPER_TRIGGER,
   containsSecret,
@@ -121,6 +122,7 @@ export async function failRun(
       ...(computerError instanceof AggregateError ? computerError.errors : []),
     ].find(
       (cause) =>
+        (cause instanceof Error && cause.message === TRIAL_COMPUTER_OVERLOADED) ||
         cause instanceof SandboxRateLimitError ||
         cause instanceof SandboxAllowanceUsedError ||
         cause instanceof SandboxProviderAccountError,

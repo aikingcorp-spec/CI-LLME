@@ -5,6 +5,7 @@ import {
   COMPUTER_RUNNING_ERROR,
   CONNECTOR_AUTH_UNAVAILABLE,
   EMAIL_NOT_INVITED,
+  HOST_COMPUTER_PERMISSION_DENIED,
   isVoiceAccountErrorCode,
   MCP_OAUTH_CLIENT_REQUIRED,
 } from "@rakazo/contracts";
@@ -21,13 +22,18 @@ import {
 import { translateRunError } from "@rakazo/i18n/run-error";
 
 /** Text for a failure: human messages pass through; network and implementation detail become copy. */
-export function errorText(error: unknown, fallback = t`Something went wrong. Try again.`): string {
+export function errorText(error: unknown, fallback?: string, source?: "provider"): string {
   const message =
     typeof error === "string"
       ? error
       : error && typeof error === "object" && "message" in error
         ? error.message
         : undefined;
+  const code =
+    errorCode(error) ??
+    (error && typeof error === "object" && "kind" in error ? error.kind : undefined);
+  if (code === HOST_COMPUTER_PERMISSION_DENIED)
+    return t`Máy này chưa cho phép bot sử dụng. Trong ứng dụng máy tính, mở Cài đặt → Máy bot và bật “Cho phép bot dùng máy tính này”.`;
   if (typeof message === "string" && message.trim() === MODEL_IMAGE_INPUT_ERROR)
     return t`This model cannot read images. Choose a model that supports images.`;
   if (typeof message === "string" && message.trim() === MODEL_IMAGE_INPUT_UNKNOWN)
@@ -40,18 +46,31 @@ export function errorText(error: unknown, fallback = t`Something went wrong. Try
     return t`This app needs its own sign-in setup to connect.`;
   if (errorCode(error) === MCP_OAUTH_CLIENT_REQUIRED) return t`Needs an OAuth client ID`;
   if (errorCode(error) === COMPUTER_RUNNING_ERROR) return t`Stop the computer first.`;
+  const data = error && typeof error === "object" && "data" in error ? error.data : undefined;
+  const kind =
+    code === "BAD_REQUEST" && data && typeof data === "object" && "kind" in data ? data.kind : code;
+  switch (kind) {
+    case "credit":
+      return t`Dịch vụ đã hết hạn mức.`;
+    case "rate":
+    case "TOO_MANY_REQUESTS":
+      return t`Có quá nhiều yêu cầu. Vui lòng thử lại sau.`;
+    case "key":
+      return t`Khóa API không hợp lệ. Hãy kiểm tra lại kết nối.`;
+    case "timeout":
+      return t`Dịch vụ phản hồi quá chậm. Vui lòng thử lại.`;
+    case "access":
+      return t`Bạn chưa cấp đủ quyền cho kết nối này.`;
+  }
+  if (source === "provider") return fallback ?? t`Đã xảy ra lỗi. Vui lòng thử lại.`;
+  const generic = fallback ?? t`Something went wrong. Try again.`;
   const shown =
     voiceAccountErrorText(error) ??
-    userErrorMessage(error, { fallback, offline: t`Could not reach the server` });
-  return serverSentence(error, shown) ? `${fallback} (${shown})` : shown;
+    userErrorMessage(error, { fallback: generic, offline: t`Could not reach the server` });
+  return serverSentence(error, shown) ? `${generic} (${shown})` : shown;
 }
 
-/**
- * True when `shown` is a sentence the server wrote, which is always English. Outside English the
- * caller's own copy leads and the sentence follows in brackets, so the reader knows what failed
- * and support still sees the exact cause. A server answer carries its HTTP status; text the app
- * wrote itself does not.
- */
+/** A server-authored sentence that reached the fallback path outside the English locale. */
 function serverSentence(error: unknown, shown: string): boolean {
   const locale = i18n.locale || "en";
   if (locale === "en" || locale.startsWith("en-")) return false;

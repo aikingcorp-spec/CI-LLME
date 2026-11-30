@@ -1,13 +1,12 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import type { BotShareErrorCode } from "@rakazo/contracts";
 import { botShareErrorCode } from "@rakazo/contracts";
-import { formatCron } from "@rakazo/core";
-import { cronLabels } from "@rakazo/i18n/cron";
-import { BotAvatar, Button, SectionHeading, Spinner } from "@rakazo/ui-web";
+import { BotAvatar, Button, Spinner } from "@rakazo/ui-web";
 import { useQuery } from "@tanstack/react-query";
-import { Clock, ScrollText, ShieldCheck } from "lucide-react";
+import { ShieldCheck } from "lucide-react";
 import { useEffect } from "react";
 import { useNavigate, useParams } from "react-router-dom";
+import { SnapshotContent } from "../../components/bot-shares/snapshot-content";
 import { PageAccountMenu } from "../../components/PageAccountMenu";
 import { signInNext } from "../../lib/auth/sign-in-next";
 import { useSave, useSpaceQueries } from "../../lib/query/query";
@@ -35,9 +34,10 @@ function BotShareContent({ token }: { token: string }) {
 
   const shareErrors: Record<BotShareErrorCode, string> = {
     BOT_SHARE_NOT_FOUND: t`This share link does not exist.`,
-    BOT_SHARE_REVOKED: t`This share link has been revoked by its owner.`,
+    BOT_SHARE_REVOKED: t`Link này đã bị thu hồi.`,
     BOT_SHARE_EXPIRED: t`This share link has expired.`,
-    BOT_SHARE_FULL: t`This share link has reached its recipient limit.`,
+    BOT_SHARE_EMAIL_UNVERIFIED: t`Bạn cần xác minh email để nhận bot từ link này.`,
+    BOT_SHARE_FULL: t`Link này đã hết lượt nhận.`,
     BOT_SHARE_EMAIL_NOT_ALLOWED: t`Your account email is not allowed to use this share link.`,
     BOT_SHARE_ALREADY_CLAIMED: t`You have already imported a bot from this share link.`,
   };
@@ -108,8 +108,6 @@ function BotShareContent({ token }: { token: string }) {
     );
   }
 
-  const schedule = (crons: string[]) =>
-    crons.map((cron) => formatCron(cron, cronLabels(i18n.locale))).join(", ");
   const remaining = Math.max(0, data.maxRecipients - data.claimedCount);
   const expiry = data.expiresAt
     ? i18n.date(new Date(data.expiresAt), {
@@ -154,62 +152,7 @@ function BotShareContent({ token }: { token: string }) {
         </div>
       </div>
 
-      {primary.instructions.trim() ? (
-        <section className="space-y-2">
-          <SectionHeading>
-            <Trans>Instructions</Trans>
-          </SectionHeading>
-          <div className="max-h-48 overflow-y-auto rounded-xl border border-border/70 bg-muted/20 px-4 py-3 text-body-sm whitespace-pre-wrap text-foreground">
-            {primary.instructions}
-          </div>
-        </section>
-      ) : null}
-
-      {primary.skills.length > 0 ? (
-        <section className="space-y-2">
-          <SectionHeading>
-            <Trans>Skills ({primary.skills.length})</Trans>
-          </SectionHeading>
-          <ul className="divide-y divide-border/60 rounded-xl border border-border/70">
-            {primary.skills.map((skill) => (
-              <li key={skill.name} className="flex items-start gap-2.5 px-3.5 py-2.5">
-                <ScrollText className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-                <div className="min-w-0">
-                  <div className="text-body-sm font-medium text-foreground">{skill.name}</div>
-                  {skill.description ? (
-                    <div className="text-label text-muted-foreground">{skill.description}</div>
-                  ) : null}
-                </div>
-              </li>
-            ))}
-          </ul>
-        </section>
-      ) : null}
-
-      {primary.routines.length > 0 ? (
-        <section className="space-y-2">
-          <SectionHeading>
-            <Trans>Routines ({primary.routines.length})</Trans>
-          </SectionHeading>
-          <ul className="divide-y divide-border/60 rounded-xl border border-border/70">
-            {primary.routines.map((routine, index) => (
-              <li
-                key={`${routine.name}-${index}`}
-                className="flex items-start gap-2.5 px-3.5 py-2.5"
-              >
-                <Clock className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-                <div className="min-w-0">
-                  <div className="text-body-sm font-medium text-foreground">{routine.name}</div>
-                  <div className="text-label text-muted-foreground">
-                    <Trans>{schedule(routine.crons)}, paused until you turn it on</Trans>
-                  </div>
-                </div>
-              </li>
-            ))}
-          </ul>
-        </section>
-      ) : null}
-
+      <SnapshotContent primary={primary} />
       <p className="flex items-start gap-2 rounded-xl border border-border/60 bg-muted/40 px-3.5 py-2.5 text-body-sm text-muted-foreground">
         <ShieldCheck className="mt-0.5 size-4 shrink-0 text-foreground/70" />
         <span>
@@ -231,9 +174,19 @@ function BotShareContent({ token }: { token: string }) {
           type="button"
           size="lg"
           disabled={accept.pending}
-          onClick={() => accept.run(undefined)}
+          onClick={() =>
+            data.requiresPlan
+              ? navigate("/app?plans&next=" + encodeURIComponent("/share/bot/" + token))
+              : accept.run(undefined)
+          }
         >
-          {accept.pending ? <Trans>Importing…</Trans> : <Trans>Import bot</Trans>}
+          {data.requiresPlan ? (
+            <Trans>Chọn gói Starter hoặc gói Team</Trans>
+          ) : accept.pending ? (
+            <Trans>Importing…</Trans>
+          ) : (
+            <Trans>Import bot</Trans>
+          )}
         </Button>
         <Button
           type="button"

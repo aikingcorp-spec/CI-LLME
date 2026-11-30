@@ -131,12 +131,14 @@ export default function ComputersSettings() {
     return (
       <MenuView
         key={computer.id}
-        actions={ComputerSizeSchema.options.map((option) => ({
-          id: option,
-          title: computerSizeLabel(option),
-          state: option === size ? ("on" as const) : ("off" as const),
-          attributes: { disabled: resize.pending },
-        }))}
+        actions={ComputerSizeSchema.options
+          .filter((size) => size !== "small" || cloud.available.includes(size))
+          .map((option) => ({
+            id: option,
+            title: computerSizeLabel(option),
+            state: option === size ? ("on" as const) : ("off" as const),
+            attributes: { disabled: resize.pending },
+          }))}
         onPressAction={({ nativeEvent }) => {
           const chosen = ComputerSizeSchema.safeParse(nativeEvent.event);
           if (chosen.success) chooseSize(computer, chosen.data);

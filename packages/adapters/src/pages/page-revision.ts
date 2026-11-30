@@ -12,6 +12,7 @@ import type { Prisma, PrismaClient, ThreadEvents } from "@rakazo/db";
 import {
   assertLeaseHeld,
   canPageRequestRevision,
+  deploymentRequiresModelPlan,
   lockPage,
   memberHasModelAccess,
   pageRevisionBotSelect,
@@ -26,7 +27,6 @@ import {
 import { bestEffort, getLogger } from "@rakazo/logging";
 import { checkPageSource } from "@rakazo/page-kit/validate";
 import { aiRecipient } from "../models/ai-consent.js";
-import { modelCreditBillingEnabled } from "../runs/turn/run-model.js";
 import { PAGE_REVISION_INSTRUCTIONS, pageRevisionPrompt } from "./page-revision.prompt.js";
 
 const MODEL_TIMEOUT = 90_000;
@@ -272,7 +272,7 @@ async function generateDraft(
 ) {
   const signal = deadlineSignal(MODEL_TIMEOUT, parentSignal);
   if (
-    (await modelCreditBillingEnabled({ prisma: deps.prisma })) &&
+    (await deploymentRequiresModelPlan(deps.prisma)) &&
     !(await memberHasModelAccess(deps.prisma, scope))
   )
     return;

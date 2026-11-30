@@ -39,15 +39,7 @@ test("a failed run is visible once without returning after reload", async ({ pag
   const error = page.getByTestId("composer-error");
   await expect(error).toBeVisible({ timeout: 30_000 });
   await expect(error).toContainText("Something went wrong. Try again.");
-  const details = error.locator("summary");
-  await details.focus();
-  await expect(details).toBeFocused();
-  await details.press("Enter");
-  await expect(error.locator("pre")).toBeVisible();
-  await expect(error.locator("pre")).toHaveText("Scripted run failure");
-  await captureScreenshot(page, testInfo, "run-error-details-expanded");
-  await details.click();
-  await expect(error.locator("pre")).toBeHidden();
+  await expect(error).not.toContainText("Scripted run failure");
   await captureScreenshot(page, testInfo, "new-run-error-visible");
 
   await page.reload();

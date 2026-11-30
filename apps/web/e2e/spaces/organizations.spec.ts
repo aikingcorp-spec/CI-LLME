@@ -12,6 +12,12 @@ type OrganizationList = {
   organizations: Array<{ id: string; name: string; defaultSpaceId: string }>;
 };
 
+test.beforeEach(async ({ page }) => {
+  await page.route(/\/rpc\/remoteHosts\/list(?:\?|$)/, (route) =>
+    route.fulfill({ json: { json: { kind: "unavailable", edition: "team", devices: [] } } }),
+  );
+});
+
 test.afterEach(async ({ page }) => {
   // Not "wait": a handler whose fulfill() lost a race to the route teardown never settles,
   // and "wait" would then hang the test to its timeout.

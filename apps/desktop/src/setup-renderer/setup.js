@@ -91,6 +91,7 @@
 
   let defaultLocalUrl = "";
   let firstRun = false;
+  let cloudDestination = null;
   /** Bumped on user edits, mode switches, and new async runs; a run left behind is stale. */
   let requestGeneration = 0;
   /** Generation of the check in flight; an edit or mode switch retires it and releases its lock. */
@@ -232,7 +233,9 @@
     }
     const waitingForDocker = isDockerPhase(phase);
     stackPhase.textContent =
-      (waitingForDocker || phase === "failed" ? stack.message : PHASE_LABELS[phase]) ?? "";
+      (waitingForDocker || phase === "failed" || (phase === "preparing" && stack.message)
+        ? stack.message
+        : PHASE_LABELS[phase]) ?? "";
     // Waiting for Docker is a step the person takes, not an error.
     if (phase === "failed") stackPhase.setAttribute("data-tone", "error");
     else if (phase === "ready") stackPhase.setAttribute("data-tone", "ok");
@@ -519,7 +522,8 @@
       choices.hidden = firstRun;
       syncPanels();
       setStatus("");
-      if (firstRun) await runStack();
+      if (cloudDestination) await save("existing", cloudDestination);
+      else if (firstRun) await runStack();
       else continueButton.focus();
     } catch {
       setStatus(t("Could not reach that address."), "error");
@@ -582,6 +586,8 @@
       const state = await bridge.state();
       if (state === null) throw new Error("Setup is not active");
       defaultLocalUrl = state.defaultLocalUrl;
+      cloudDestination =
+        state.selectCloud && state.saved?.mode === "existing" ? state.saved.serverUrl : null;
       firstRun = state.firstRun === true;
       if (firstRun) {
         choices.hidden = true;
@@ -605,7 +611,7 @@
       // A relaunch with the stack down starts it before this window opens; show that
       // attempt instead of the saved mode, and follow it while it is still running.
       const stack = await bridge.stack.state();
-      const attached = stack !== null && stack.phase !== "idle";
+      const attached = !state.selectCloud && stack !== null && stack.phase !== "idle";
       if (attached) document.getElementById("mode-new").checked = true;
       syncPanels();
       if (emailGate && emailPhase !== "done") {
@@ -621,6 +627,7 @@
           void followStack();
       }
       if (emailGate && emailPhase !== "done") setupEmail.focus();
+      else if (cloudDestination) await save("existing", cloudDestination);
       else if (!attached && selectedMode() === "existing") serverUrl.focus();
       else if (!attached && firstRun) void runStack();
       else if (!attached) continueButton.focus();

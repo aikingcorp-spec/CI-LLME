@@ -170,7 +170,7 @@ export async function verifyCatalogProviderApiKey(
   const rejected = await check.rejected(response);
   void response.body?.cancel().catch(() => undefined);
   if (rejected) {
-    throw new ConnectionSetupError(MODEL_KEY_REJECTED_ERROR);
+    throw new ConnectionSetupError(MODEL_KEY_REJECTED_ERROR, { code: "key" });
   }
   if (signal?.aborted) throw new ConnectionSetupError(KEY_CHECK_CANCELLED);
 }

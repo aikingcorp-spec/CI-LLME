@@ -290,3 +290,14 @@ it("preserves a configured organization label when linking", async () => {
   await click("Link Company Login");
   expect(authClient.linkSocial).toHaveBeenCalledWith(expect.objectContaining({ provider: "oidc" }));
 });
+
+it("keeps server switching out of General for a remote owner", async () => {
+  vi.stubGlobal("parent", {});
+  try {
+    await render();
+    expect(host.textContent).not.toContain("Đổi máy chủ");
+    expect(host.querySelector('[data-testid="delete-account"]')).toBeNull();
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});

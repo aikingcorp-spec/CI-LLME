@@ -7,7 +7,7 @@ import type {
   ProductAnalytics,
   RealtimeFanout,
 } from "@rakazo/adapter-kit";
-import { prepaidPeriodJob } from "@rakazo/adapter-kit";
+import { settleIncomingTransfer } from "@rakazo/adapters";
 import type {
   Actor,
   BillingInvoice,
@@ -16,8 +16,14 @@ import type {
   ByokInterval,
   ByokTier,
 } from "@rakazo/contracts";
-import { BYOK_TIERS, ByokTierSchema, PREPAID_PLAN_WORTH_MORE } from "@rakazo/contracts";
-import { ClientError } from "@rakazo/core";
+import {
+  BYOK_TIERS,
+  ByokTierSchema,
+  PLAN_MEMBER_LIMIT,
+  PREPAID_PLAN_WORTH_MORE,
+  prepaidTierTerms,
+} from "@rakazo/contracts";
+import { ClientError, RetryAfterError } from "@rakazo/core";
 import type {
   BillingAccount,
   BillingOrder as DbBillingOrder,
@@ -31,17 +37,16 @@ import {
   effectiveOrderStatus,
   findPrepaidOrderForOrganization,
   issuePhoneVerificationChallenge,
-  LeaseHeldError,
   listPrepaidOrdersForOrganization,
+  organizationRole,
+  organizationSeatCount,
   PHONE_CODE_RESEND_COOLDOWN_MS,
   PHONE_CODE_TTL_MS,
   prepaidPlanChange,
-  prepaidRemainingValue,
   publishOrganizationChange,
-  recordPrepaidTransfer,
+  quotePrepaidPlan,
   runningPrepaidPlan,
   verifyPhoneAndGrantTrial,
-  withLease,
 } from "@rakazo/db";
 import { bestEffort, getLogger } from "@rakazo/logging";
 import type { ScheduleLifecycleEmail } from "../email/lifecycle-email.js";
@@ -71,6 +76,7 @@ export interface PrepaidBillingMethods {
 }
 
 export interface PrepaidBillingHandlers extends PrepaidBillingMethods {
+  invoiceOrganization(actor: Actor): Promise<{ organizationId: string; isOwner: boolean }>;
   createPrepaidOrderForOrganization(
     actor: Actor,
     organizationId: string,
@@ -127,6 +133,24 @@ export function createPrepaidBilling(deps: {
   readStatus: (actor: Actor) => Promise<BillingStatus>;
 }): PrepaidBillingHandlers {
   const { prisma, provider, prepaid, fallbackCurrency } = deps;
+
+  async function invoiceOrganization(actor: Actor) {
+    const org = await deps.organization(actor);
+    if (org.isOwner) return deps.managedOrganization(actor);
+    const member = await prisma.member.findUnique({
+      where: {
+        organizationId_userId: { organizationId: org.organizationId, userId: actor.userId },
+      },
+      select: { role: true },
+    });
+    if (!member || organizationRole(member.role) !== "admin") {
+      throw new ClientError(
+        "FORBIDDEN",
+        "Chỉ chủ sở hữu và quản trị viên được xem thông tin thanh toán.",
+      );
+    }
+    return org;
+  }
 
   async function toOrderDto(order: DbBillingOrder): Promise<BillingOrder> {
     const tier = orderTier(order.tier);
@@ -212,7 +236,8 @@ export function createPrepaidBilling(deps: {
     }
     const catalog = await deps.loadByokCatalog();
     const amountMinor = catalogTierPrice(tier, interval, catalog);
-    if (amountMinor === null) {
+    const plan = prepaidTierTerms(tier);
+    if (!plan || amountMinor === null) {
       throw new ClientError("NOT_FOUND", "Plan option is unavailable");
     }
     const orderCurrency = catalog?.currency ?? fallbackCurrency;
@@ -220,16 +245,24 @@ export function createPrepaidBilling(deps: {
       if (await deps.organizationBeingDeleted(organizationId)) {
         throw new ClientError("CONFLICT", "Organization is being deleted");
       }
-      const account = await deps.billingAccountFor(actor, organizationId);
-      const now = new Date();
-      const change = prepaidPlanChange(runningPrepaidPlan(account, now), { tier, interval });
+      await deps.billingAccountFor(actor, organizationId);
+      const { now, change, creditMinor } = await quotePrepaidPlan(prisma, organizationId, {
+        tier,
+        interval,
+      });
+      if (change === "downgrade") {
+        const excess = (await organizationSeatCount(prisma, organizationId)) - plan.memberLimit;
+        if (excess > 0)
+          throw new ClientError(
+            "CONFLICT",
+            `Cần bớt ${excess} người trước khi chuyển sang gói ${plan.name}.`,
+            PLAN_MEMBER_LIMIT,
+          );
+      }
       // A plan that starts later switches by a queued job; a renewal keeps the same plan.
       if ((change === "downgrade" || change === "after_current") && !deps.jobs) {
         throw new ClientError("CONFLICT", "Plan changes are not available on this server");
       }
-      // An upgrade starts now and deducts what is left of the running plan.
-      const creditMinor =
-        change === "upgrade" ? await prepaidRemainingValue(prisma, organizationId, now) : 0;
       if (creditMinor >= amountMinor) {
         throw new ClientError(
           "CONFLICT",
@@ -244,6 +277,7 @@ export function createPrepaidBilling(deps: {
         interval,
         amountMinor: amountMinor - creditMinor,
         creditMinor,
+        now,
         currency: orderCurrency,
         ...(provider.prepaidOrderCodePrefix ? { prefix: provider.prepaidOrderCodePrefix } : {}),
         buildInstruction: ({ orderId, orderCode }) =>
@@ -268,10 +302,11 @@ export function createPrepaidBilling(deps: {
   }
 
   return {
+    invoiceOrganization,
     createPrepaidOrderForOrganization,
 
     async createOrder(actor, input) {
-      const { organizationId } = await deps.managedOrganization(actor);
+      const { organizationId } = await invoiceOrganization(actor);
       return createPrepaidOrderForOrganization(actor, organizationId, input.tier, input.interval);
     },
 
@@ -279,36 +314,21 @@ export function createPrepaidBilling(deps: {
       if (!prepaid || !provider.createPrepaidPayment) {
         throw new ClientError("NOT_FOUND", "Prepaid billing is not enabled");
       }
-      const { organizationId } = await deps.organization(actor);
+      const { organizationId } = await invoiceOrganization(actor);
       const order = await findPrepaidOrderForOrganization(prisma, { organizationId, orderId });
       if (!order) throw new ClientError("NOT_FOUND", "Order not found");
-      return toOrderDto(order);
+      const overpaidAmount = order.payments.reduce((sum, payment) => sum + payment.amountMinor, 0);
+      return { ...(await toOrderDto(order)), ...(overpaidAmount ? { overpaidAmount } : {}) };
     },
 
     async listInvoices(actor) {
-      const { organizationId } = await deps.organization(actor);
+      const { organizationId } = await invoiceOrganization(actor);
       const orders = await listPrepaidOrdersForOrganization(prisma, organizationId);
       return orders.map(toInvoiceDto);
     },
 
     async settlePrepaidTransfer(transfer) {
-      const jobs = deps.jobs;
-      const result = await recordPrepaidTransfer(prisma, {
-        provider: provider.describe().id,
-        transfer,
-        ...(jobs
-          ? {
-              scheduleOrderStart: (tx, start) =>
-                jobs.enqueueIn(
-                  tx,
-                  prepaidPeriodJob(
-                    { organizationId: start.organizationId, orderId: start.orderId },
-                    start.startsAt,
-                  ),
-                ),
-            }
-          : {}),
-      });
+      const result = await settleIncomingTransfer(deps, transfer);
       // Money arrived that no order took in full: an operator reconciles it from the list.
       if (result.outcome === "unmatched" || result.outcome === "duplicate_order") {
         getLogger().warn("prepaid transfer needs reconciliation", {
@@ -318,18 +338,7 @@ export function createPrepaidBilling(deps: {
           "billing.order_id": result.orderId ?? undefined,
         });
       }
-      if (result.outcome === "applied" || result.outcome === "underpaid") {
-        await publishOrganizationChange(prisma, deps.realtime, result.organizationId);
-      }
       if (result.outcome === "applied") {
-        await schedulePlanExpiryReminder(
-          { schedule: deps.scheduleLifecycleEmail, ownerUserId: deps.ownerUserId },
-          result.organizationId,
-          {
-            expiresAt: result.periodEndsAt,
-            tierName: BYOK_TIERS[result.tier].name,
-          },
-        );
         if (deps.analytics) {
           await bestEffort(
             "prepaid payment analytics",
@@ -365,43 +374,20 @@ export function createPrepaidBilling(deps: {
         where: { id: actor.userId },
         select: { locale: true },
       });
-      let issued: Awaited<ReturnType<typeof issuePhoneVerificationChallenge>>;
-      try {
-        issued = await withLease(prisma, `phone-verify:${actor.userId}`, { ttlMs: 30_000 }, () =>
-          issuePhoneVerificationChallenge(prisma, {
-            userId: actor.userId,
-            organizationId,
-            rawPhone: phone,
-          }),
-        );
-      } catch (error) {
-        if (error instanceof LeaseHeldError) {
-          throw new ClientError("TOO_MANY_REQUESTS", "Please wait before requesting another code");
-        }
-        throw error;
-      }
+      const issued = await issuePhoneVerificationChallenge(prisma, {
+        userId: actor.userId,
+        organizationId,
+        rawPhone: phone,
+      });
       if (!issued.ok) {
         switch (issued.reason) {
           case "invalid_phone":
-            throw new ClientError("BAD_REQUEST", "Invalid Vietnamese phone number");
-          case "phone_already_used":
-            throw new ClientError(
-              "CONFLICT",
-              "This phone number has already been used for a free trial",
-            );
-          case "owner_trial_used":
-            throw new ClientError("CONFLICT", "Free trial is no longer available for this account");
+            throw new ClientError("BAD_REQUEST", "Số điện thoại không hợp lệ.");
+          case "too_many_checks":
           case "cooldown":
-            throw new ClientError(
-              "TOO_MANY_REQUESTS",
-              `Please wait ${issued.retryAfterSeconds ?? 60} seconds before requesting another code`,
-            );
           case "phone_rate_limited":
           case "account_rate_limited":
-            throw new ClientError(
-              "TOO_MANY_REQUESTS",
-              "Too many verification codes requested. Try again later.",
-            );
+            throw new RetryAfterError(issued.retryAfterSeconds);
         }
       }
       try {
@@ -417,10 +403,7 @@ export function createPrepaidBilling(deps: {
           discardPhoneVerificationChallenge(prisma, issued.challengeId),
         );
         getLogger().error("phone verification delivery failed", error);
-        throw new ClientError(
-          "SERVICE_UNAVAILABLE",
-          "Could not send verification code. Please try again.",
-        );
+        throw new ClientError("SERVICE_UNAVAILABLE", "Gửi mã thất bại. Vui lòng thử lại.");
       }
       return {
         ok: true as const,
@@ -458,31 +441,17 @@ export function createPrepaidBilling(deps: {
       if (!result.ok) {
         switch (result.reason) {
           case "invalid_phone":
-            throw new ClientError("BAD_REQUEST", "Invalid Vietnamese phone number");
+            throw new ClientError("BAD_REQUEST", "Số điện thoại không hợp lệ.");
           case "challenge_missing":
-            throw new ClientError(
-              "BAD_REQUEST",
-              "No active verification code. Request a new code.",
-            );
+            throw new ClientError("BAD_REQUEST", "Hãy yêu cầu mã xác minh mới.");
           case "challenge_expired":
-            throw new ClientError("BAD_REQUEST", "Verification code expired. Request a new code.");
+            throw new ClientError("BAD_REQUEST", "Mã đã hết hạn. Hãy yêu cầu mã mới.");
           case "too_many_checks":
-            throw new ClientError(
-              "TOO_MANY_REQUESTS",
-              "Too many incorrect codes. Request a new code.",
-            );
+            throw new RetryAfterError(result.retryAfterSeconds);
           case "invalid_code":
-            throw new ClientError("BAD_REQUEST", "Incorrect verification code.");
-          case "phone_already_used":
-            throw new ClientError(
-              "CONFLICT",
-              "This phone number has already been used for a free trial.",
-            );
-          case "owner_trial_used":
-            throw new ClientError(
-              "CONFLICT",
-              "Free trial is no longer available for this account.",
-            );
+            throw new ClientError("BAD_REQUEST", "Mã xác minh không đúng.");
+          case "trial_unavailable":
+            throw new ClientError("CONFLICT", "Không thể mở gói dùng thử.");
         }
       }
       await publishOrganizationChange(prisma, deps.realtime, organizationId);

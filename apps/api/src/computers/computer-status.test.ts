@@ -3,6 +3,21 @@ import { describe, expect, it } from "vitest";
 import { resolveComputerWork, toComputerStatus } from "./computer-status.js";
 
 describe("toComputerStatus", () => {
+  it("reads the skipped backup through the status contract", () => {
+    const status = toComputerStatus("bot", {
+      kind: "docker",
+      state: "running",
+      scope: "team",
+      controlHolder: "none",
+      homeRevision: "saved",
+      backupSkippedReason: "bytes",
+      backupSkippedLimit: 5368709120n,
+    });
+    expect(ComputerStatusSchema.parse(status).backupWarning).toEqual({
+      reason: "bytes",
+      limit: 5368709120,
+    });
+  });
   it("shows a quarantined computer as an error without making its screen available", () => {
     expect(
       toComputerStatus("bot", {

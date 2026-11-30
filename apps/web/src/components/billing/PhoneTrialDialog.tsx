@@ -15,6 +15,16 @@ import { useSave } from "../../lib/query/query";
 import type { RpcClient } from "../../lib/query/rpc";
 import { errorText } from "../../lib/query/user-error";
 
+function retryAfterSeconds(error: Error | null) {
+  const data = error && "data" in error && error.data;
+  return data &&
+    typeof data === "object" &&
+    "retryAfterSeconds" in data &&
+    typeof data.retryAfterSeconds === "number"
+    ? data.retryAfterSeconds
+    : 0;
+}
+
 export function PhoneTrialDialog({
   open,
   onOpenChange,
@@ -34,11 +44,18 @@ export function PhoneTrialDialog({
   const [code, setCode] = useState("");
   const [resendAt, setResendAt] = useState<number | null>(null);
 
-  const now = useNow(resendAt !== null ? 1000 : null);
+  const [retryAt, setRetryAt] = useState(0);
+  const now = useNow(open && Math.max(retryAt, resendAt ?? 0) > Date.now() ? 1000 : null);
   const secondsLeft = resendAt !== null ? Math.max(0, Math.ceil((resendAt - now) / 1000)) : 0;
 
+  const retrySeconds = Math.max(0, Math.ceil((retryAt - now) / 1000));
+  function waitForRetry(error: Error) {
+    const seconds = retryAfterSeconds(error);
+    if (seconds > 0) setRetryAt(Date.now() + seconds * 1000);
+  }
   const verifySave = useSave({
     save: (input: { phone: string; code: string }) => client.billing.verifyTrialCode(input),
+    onFailed: waitForRetry,
     onSaved: () => {
       onOpenChange(false);
       onGranted();
@@ -47,6 +64,7 @@ export function PhoneTrialDialog({
 
   const requestSave = useSave({
     save: (targetPhone: string) => client.billing.requestTrialCode({ phone: targetPhone }),
+    onFailed: waitForRetry,
     onSaved: (result) => {
       setResendAt(Date.now() + result.resendAfterSeconds * 1000);
       setStep("code");
@@ -56,12 +74,17 @@ export function PhoneTrialDialog({
   });
 
   const pending = requestSave.pending || verifySave.pending;
-  const phoneError = requestSave.error
-    ? errorText(requestSave.error, t`Could not send verification code`)
-    : null;
-  const codeError = verifySave.error
-    ? errorText(verifySave.error, t`Verification code is invalid or expired`)
-    : phoneError;
+  const countdown = retrySeconds > 0 ? t`Vui lòng thử lại sau ${retrySeconds} giây.` : null;
+  const phoneError =
+    countdown ??
+    (requestSave.error && !retryAfterSeconds(requestSave.error)
+      ? errorText(requestSave.error, t`Could not send verification code`)
+      : null);
+  const codeError =
+    countdown ??
+    (verifySave.error && !retryAfterSeconds(verifySave.error)
+      ? errorText(verifySave.error, t`Verification code is invalid or expired`)
+      : phoneError);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -74,8 +97,7 @@ export function PhoneTrialDialog({
           <DialogDescription>
             {step === "phone" ? (
               <Trans>
-                No card required. Enter your Vietnamese phone number to receive a one-time
-                verification code.
+                Dùng thử khoảng 10 giờ trên máy nhỏ. Nhập số điện thoại để nhận mã xác minh.
               </Trans>
             ) : (
               <Trans>Enter the 6-digit code sent to {phone.trim()}.</Trans>
@@ -88,7 +110,7 @@ export function PhoneTrialDialog({
             className="space-y-4"
             onSubmit={(event) => {
               event.preventDefault();
-              requestSave.run(phone.trim());
+              if (!retrySeconds) requestSave.run(phone.trim());
             }}
           >
             <div className="space-y-1.5">
@@ -112,9 +134,6 @@ export function PhoneTrialDialog({
                 }}
                 required
               />
-              <p className="text-body-sm text-muted-foreground">
-                <Trans>Each phone number can be used once for a free trial.</Trans>
-              </p>
             </div>
             {phoneError ? (
               <p role="alert" className="text-body-sm text-destructive">
@@ -130,7 +149,10 @@ export function PhoneTrialDialog({
               >
                 <Trans>Cancel</Trans>
               </Button>
-              <Button type="submit" disabled={pending || phone.trim().length < 9}>
+              <Button
+                type="submit"
+                disabled={pending || retrySeconds > 0 || phone.trim().length < 9}
+              >
                 {requestSave.pending ? <Trans>Sending…</Trans> : <Trans>Send code</Trans>}
               </Button>
             </div>
@@ -140,7 +162,7 @@ export function PhoneTrialDialog({
             className="space-y-4"
             onSubmit={(event) => {
               event.preventDefault();
-              verifySave.run({ phone: phone.trim(), code: code.trim() });
+              if (!retrySeconds) verifySave.run({ phone: phone.trim(), code: code.trim() });
             }}
           >
             <div className="space-y-1.5">
@@ -191,7 +213,7 @@ export function PhoneTrialDialog({
                 type="button"
                 variant="ghost"
                 size="sm"
-                disabled={pending || secondsLeft > 0}
+                disabled={pending || retrySeconds > 0 || secondsLeft > 0}
                 onClick={() => requestSave.run(phone.trim())}
               >
                 {secondsLeft > 0 ? (
@@ -200,7 +222,10 @@ export function PhoneTrialDialog({
                   <Trans>Resend code</Trans>
                 )}
               </Button>
-              <Button type="submit" disabled={pending || code.trim().length !== 6}>
+              <Button
+                type="submit"
+                disabled={pending || retrySeconds > 0 || code.trim().length !== 6}
+              >
                 {verifySave.pending ? <Trans>Verifying…</Trans> : <Trans>Activate trial</Trans>}
               </Button>
             </div>

@@ -1,4 +1,5 @@
 import path from "node:path";
+import { bestEffort } from "@rakazo/logging";
 import type { BrowserWindow as ElectronWindow } from "electron";
 import { desktopLocale } from "./i18n.js";
 
@@ -19,6 +20,12 @@ const SPLASH_COPY = {
     contact: "Contact",
   },
 } as const;
+
+let updateProgress: ((message: string | null) => void) | undefined;
+
+export function setSplashProgress(message: string | null) {
+  updateProgress?.(message);
+}
 
 let splashWindow: ElectronWindow | null = null;
 
@@ -61,13 +68,27 @@ export function createSplash(
     if (!win.isDestroyed()) win.show();
   });
   const locale = desktopLocale() === "en" ? "en" : "vi";
-  void win.loadFile(path.join(directory, "splash.html"), {
-    query: { locale, ...SPLASH_COPY[locale] },
-  });
+  let shown: string | null | undefined;
+  updateProgress = (message) => {
+    if (win.isDestroyed() || shown === message) return;
+    shown = message;
+    void bestEffort(
+      "show desktop startup progress",
+      win
+        .loadFile(path.join(directory, "splash.html"), {
+          query: { locale, ...SPLASH_COPY[locale], ...(message ? { progress: message } : {}) },
+        })
+        .catch((error) => {
+          if (error.code !== "ERR_ABORTED") throw error;
+        }),
+    );
+  };
+  updateProgress(null);
   return win;
 }
 
 export function dismissSplash() {
   if (splashWindow !== null && !splashWindow.isDestroyed()) splashWindow.destroy();
   splashWindow = null;
+  updateProgress = undefined;
 }

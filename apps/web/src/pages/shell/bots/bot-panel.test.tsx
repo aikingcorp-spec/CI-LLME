@@ -15,6 +15,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("../../../lib/query/rpc", () => {
   const rpc = {
     // No earlier versions of the computer's files to restore.
+    botShares: { exportFile: vi.fn(), canCreate: vi.fn(async () => false) },
     computer: { homeVersions: vi.fn(async () => []) },
     bots: {
       get: vi.fn(),
@@ -152,6 +153,10 @@ vi.mock("../../space/KnowledgeSection", () => ({
 }));
 
 import { spaceQueries } from "../../../lib/query/query";
+
+vi.mock("../../../lib/pages/artifact-open", () => ({ downloadArtifactBytes: vi.fn() }));
+
+import { downloadArtifactBytes } from "../../../lib/pages/artifact-open";
 import { rpc } from "../../../lib/query/rpc";
 import { BotSettings } from "./bot-panel";
 import { InstructionSettings } from "./instruction-settings";
@@ -213,6 +218,7 @@ async function render(description = "Billing", overrides: Partial<Bot> = {}, foc
           focusModel={focusModel}
           bot={bot(description, overrides)}
           onSave={onSave}
+          onShare={() => undefined}
           onExport={onExport}
           onClear={() => undefined}
         />
@@ -922,4 +928,32 @@ describe("BotSettings cached data", () => {
     expect(patch).toMatchObject({ description: "Invoices", computerMode: "dedicated" });
     expect(patch).not.toHaveProperty("name");
   });
+});
+
+it("offers file export on Free and hides link sharing", async () => {
+  await render();
+  const file = {
+    format: "vnbot.bot" as const,
+    snapshot: {
+      version: 1 as const,
+      name: "Ada",
+      description: "",
+      instructions: "",
+      color: "#FFFFFF",
+      skills: [],
+      routines: [],
+    },
+  };
+  vi.mocked(rpc.botShares.exportFile).mockResolvedValue(file);
+  const button = [...container.querySelectorAll("button")].find(
+    (item) => item.textContent === "Xuất file bot",
+  );
+  await act(async () => button!.click());
+  expect(rpc.botShares.exportFile).toHaveBeenCalledWith({ botId: "bot-1" });
+  expect(downloadArtifactBytes).toHaveBeenCalledWith(
+    "vnbot.bot.json",
+    "application/json",
+    new TextEncoder().encode(JSON.stringify(file)),
+  );
+  expect(container.textContent).not.toContain("Share bot");
 });

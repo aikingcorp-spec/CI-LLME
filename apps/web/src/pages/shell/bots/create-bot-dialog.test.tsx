@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
 import { ORGANIC_AVATAR_LOOKS } from "@rakazo/core";
+import { deferred } from "@rakazo/core/test-async";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { act } from "react";
@@ -175,3 +176,17 @@ function createRoot(container: Element) {
     unmount: () => root.unmount(),
   };
 }
+
+it("E01 submits one blank bot when Create is clicked twice", async () => {
+  const saving = deferred<void>();
+  const onCreate = vi.fn(() => saving.promise);
+  await render(onCreate);
+  await typeName("Scout");
+  const submit = button("Create");
+  await act(async () => {
+    submit.click();
+    submit.click();
+  });
+  expect(onCreate).toHaveBeenCalledTimes(1);
+  await act(async () => saving.resolve());
+});

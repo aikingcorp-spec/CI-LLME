@@ -1,4 +1,4 @@
-import { ATTACHMENT_MAX_BASE64_LENGTH } from "@rakazo/contracts";
+import { ATTACHMENT_MAX_BASE64_LENGTH, BOT_FILE_MAX_BYTES } from "@rakazo/contracts";
 import { Hono } from "hono";
 import { describe, expect, it, vi } from "vitest";
 import {
@@ -41,6 +41,20 @@ describe("API request body limits", () => {
     expect(await rejected.json()).toEqual({
       error: "Request body is too large. Upload limit: 25 MiB per file.",
     });
+  });
+
+  it("accepts a full bot file and bounds its signed-in RPC envelope", async () => {
+    const { app } = rpcApp(true);
+    const post = (size: number) =>
+      app.request("/rpc/botShares/importFile", {
+        method: "POST",
+        headers: { "content-length": String(size) },
+        body: "{}",
+      });
+    expect((await post(BOT_FILE_MAX_BYTES + 256)).status).toBe(200);
+    const oversized = await post(BOT_FILE_MAX_BYTES + 1025);
+    expect(oversized.status).toBe(413);
+    expect(await oversized.json()).toEqual({ error: "File bot quá lớn." });
   });
 
   it("discards a signed-out RPC body unread", async () => {

@@ -113,6 +113,7 @@ export async function recordHomeVersion(
   storageId: string,
   from: string | null,
   to: string,
+  archiveBytes: number,
 ): Promise<void> {
   await prisma.computerHomeVersion.createMany({
     data: [
@@ -126,7 +127,13 @@ export async function recordHomeVersion(
             },
           ]
         : []),
-      { computerId: computer.id, storageId, revision: to, savedAt: new Date() },
+      {
+        computerId: computer.id,
+        storageId,
+        revision: to,
+        savedAt: new Date(),
+        archiveBytes: BigInt(archiveBytes),
+      },
     ],
     skipDuplicates: true,
   });
@@ -186,9 +193,15 @@ export function restoreHomeVersion(
   homeKey: string,
   storageId: string,
   revision: string,
+  measure?: () => Promise<number>,
 ): Promise<void> {
-  return runAsSystem("restore an earlier version of an agent home", () =>
-    prisma.$transaction(async (tx) => {
+  return runAsSystem("restore an earlier version of an agent home", async () => {
+    const version = await prisma.computerHomeVersion.findUnique({
+      where: { storageId_revision: { storageId, revision } },
+      select: { archiveBytes: true },
+    });
+    const measured = version?.archiveBytes === 0n && measure ? BigInt(await measure()) : undefined;
+    return prisma.$transaction(async (tx) => {
       const computer = await tx.computer.findUnique({
         where: { homeKey },
         select: {
@@ -213,7 +226,7 @@ export function restoreHomeVersion(
       // Writing the row locks it, so a prune deleting it meanwhile commits first or gives up.
       const locked = await tx.computerHomeVersion.updateMany({
         where: { computerId: computer.id, storageId, revision },
-        data: { storageId },
+        data: { storageId, archiveBytes: measured },
       });
       if (locked.count !== 1) throw new HomeVersionNotFoundError();
       if (current)
@@ -226,6 +239,7 @@ export function restoreHomeVersion(
           },
           skipDuplicates: true,
         });
+      if (!version) throw new HomeVersionNotFoundError();
       const moved = await tx.computer.updateMany({
         where: {
           id: computer.id,
@@ -236,6 +250,7 @@ export function restoreHomeVersion(
         },
         data: {
           homeStorageRevision: revision,
+          homeArchiveBytes: measured ?? version.archiveBytes,
           homeRevision: revision,
           // A machine that kept its disk gets the restored files on its next start.
           restorePending: computer.restorePending || computer.providerRef !== null,
@@ -253,6 +268,6 @@ export function restoreHomeVersion(
       if (!IDLE_STATES.includes(now.state) || now.maintenanceId)
         throw new HomeRestoreRunningError();
       throw new HomeRestoreChangedError();
-    }),
-  );
+    });
+  });
 }

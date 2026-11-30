@@ -419,3 +419,21 @@ describe("computer stop", () => {
     expect(updateMany).not.toHaveBeenCalled();
   });
 });
+
+it("answers an inactive mode boot with its conflict code", async () => {
+  lifecycle.provisionComputer.mockImplementation(lifecycle.realProvision!);
+  const prisma = {
+    spaceMember: { count: vi.fn(async () => 1) },
+    bot: { findFirst: vi.fn().mockResolvedValue(stoppedBot) },
+    computer: {
+      findUniqueOrThrow: vi
+        .fn()
+        .mockResolvedValue({ ...stoppedBot.computer, scopeKey: "inactive:docker:bot:test" }),
+    },
+  } as unknown as PrismaClient;
+  const response = await boot(prisma);
+  expect(response?.status).toBe(409);
+  expect(await response?.json()).toMatchObject({
+    json: { code: "COMPUTER_MODE_INACTIVE", message: "Máy bot thuộc chế độ cũ." },
+  });
+});

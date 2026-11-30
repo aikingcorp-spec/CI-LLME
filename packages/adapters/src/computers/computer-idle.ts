@@ -8,6 +8,7 @@ import type {
 import {
   computerSleepJob,
   isSandboxProviderOutage,
+  RetryJobLaterError,
   runJobKey,
   SandboxDiskTooLargeError,
   SandboxRateLimitError,
@@ -32,9 +33,9 @@ import { getLogger } from "@rakazo/logging";
 import { activeCodingAgent } from "../cloud-agents/coding-agent-activity.js";
 import { HomeSaveConflictError } from "../storage/home-object-store.js";
 import { diskUpdate, measureComputerDisk } from "./computer-disk.js";
-import { screenLeaseIdForRun, toComputerRef } from "./computer-lifecycle.js";
+import { EXECUTION_LEASE_MS, screenLeaseIdForRun, toComputerRef } from "./computer-lifecycle.js";
 import { checkpointComputerWorkspace } from "./computer-workspace.js";
-import { sandboxAllowanceUsedUp } from "./sandbox/sandbox-allowance.js";
+import { computerAllowance, scheduleAllowanceDeadlines } from "./sandbox/sandbox-allowance.js";
 import { isSandboxDamagedError, isSandboxGoneError } from "./sandbox/sandbox-errors.js";
 import { sandboxKindCapabilities, sandboxKindsWhere } from "./sandbox/sandbox-kind-capabilities.js";
 import {
@@ -441,18 +442,27 @@ export async function sleepComputerIfIdle(
     events: ThreadEvents;
   },
   computerId: string,
+  allowanceDeadline = false,
 ): Promise<void> {
-  if (!computerIdleSleepEnabled()) return;
+  if (!allowanceDeadline && !computerIdleSleepEnabled()) return;
   let computer = await loadComputer(deps.prisma, computerId);
+  if (allowanceDeadline && computer?.state === "suspending" && !mayNeedSleep(computer))
+    throw new RetryJobLaterError(1000);
   if (!computer?.providerRef || !mayNeedSleep(computer)) return;
   // Native computers have no provisioned runtime to suspend; Electron owns their lifetime.
   if (sandboxKindCapabilities(computer.kind).runsOnUserMachine) return;
 
+  const retryStop = (notAfter?: Date, notBefore?: Date) => {
+    // Paid stops retain the durable job and its backoff even when ordinary idle sleep is off.
+    if (allowanceDeadline)
+      throw new RetryJobLaterError(Math.max(0, (notBefore?.getTime() ?? Date.now()) - Date.now()));
+    scheduleComputerSleep(deps.jobs, computerId, notAfter, notBefore);
+  };
   if (computer.controlBotId && computer.controlLeaseId && !hasActiveComputerControl(computer)) {
     try {
       await expireComputerControl(deps, computer.id, computer.controlLeaseId);
     } catch (error) {
-      scheduleComputerSleep(deps.jobs, computer.id, undefined, rateLimitEnds(error));
+      retryStop(undefined, rateLimitEnds(error));
       if (deferSleep(error, computer)) return;
       throw error;
     }
@@ -460,6 +470,11 @@ export async function sleepComputerIfIdle(
     if (!computer?.providerRef || !mayNeedSleep(computer)) return;
   }
 
+  const allowance = await computerAllowance(deps, computer);
+  if (allowanceDeadline && !allowance?.refusal) {
+    if (allowance?.prepaidEndsAt) await scheduleAllowanceDeadlines(deps, allowance);
+    return;
+  }
   const ref = toComputerRef(computer);
   const ctx: AdapterContext = {
     operationId: "computer.sleep",
@@ -482,7 +497,7 @@ export async function sleepComputerIfIdle(
   // the computer up. A person's control holds an idle computer up, but never past those limits;
   // stopping the computer then ends the control and any recording under it.
   const activeControl = hasActiveComputerControl(computer);
-  const allowanceUsed = await sandboxAllowanceUsedUp(deps, computer);
+  const allowanceUsed = Boolean(allowance?.refusal);
   const limitReached =
     allowanceUsed || activeLimitReached(deps.sandbox, ref, computer.runningSince);
   const runHold = async (): Promise<SleepHold | undefined> => {
@@ -527,7 +542,7 @@ export async function sleepComputerIfIdle(
   if (hold) {
     logHold(hold, "before_checkpoint");
     // Recheck when the takeover grace ends so the computer sleeps on time.
-    scheduleComputerSleep(deps.jobs, computerId, takeoverHeldUntil ?? undefined);
+    retryStop(takeoverHeldUntil ?? undefined);
     await sendHeldHeartbeat(deps.sandbox, ref);
     return;
   }
@@ -540,13 +555,21 @@ export async function sleepComputerIfIdle(
       maintenanceId: null,
       providerRef: computer.providerRef,
       updatedAt: computer.updatedAt,
-      executionLeases: await noBlockingExecutionLease(deps.prisma, computerId, checkpointedAt),
+      ...(allowance?.prepaidEndsAt && allowanceUsed
+        ? {}
+        : {
+            executionLeases: await noBlockingExecutionLease(
+              deps.prisma,
+              computerId,
+              checkpointedAt,
+            ),
+          }),
     },
     data: { state: "suspending", updatedAt: checkpointedAt },
   });
   if (recorded.count !== 1) {
     logHold("suspension_claim_unavailable", "before_checkpoint");
-    scheduleComputerSleep(deps.jobs, computerId);
+    retryStop();
     return;
   }
   const suspensionClaim = {
@@ -555,6 +578,18 @@ export async function sleepComputerIfIdle(
     providerRef: computer.providerRef,
     updatedAt: checkpointedAt,
   };
+  // Writes that do not take the computer, such as a control lease renewal, still move updatedAt
+  // forward. Nothing takes a suspend claim over before its stamp is EXECUTION_LEASE_MS old, so
+  // until then a later stamp is still this claim, and giving the computer back or recording its
+  // stop must match it rather than leave the computer suspending. Half of it leaves room for
+  // clocks that differ between processes.
+  const ownClaim = () => ({
+    ...suspensionClaim,
+    updatedAt:
+      Date.now() - checkpointedAt.getTime() < EXECUTION_LEASE_MS / 2
+        ? { gte: checkpointedAt }
+        : checkpointedAt,
+  });
 
   // Read beside the save so the warning and the next run's note show what the last run left,
   // including when the save fails because build output outgrew it.
@@ -578,6 +613,9 @@ export async function sleepComputerIfIdle(
             where: suspensionClaim,
             data: {
               homeRevision: revision,
+              backupSkippedReason: null,
+              backupSkippedLimit: null,
+              backupSkippedSize: null,
               homeRevisionAt: checkpointedAt,
               updatedAt: checkpointedAt,
             },
@@ -585,10 +623,10 @@ export async function sleepComputerIfIdle(
     if (saved.count !== 1) {
       logHold("suspension_claim_changed", "after_checkpoint");
       await deps.prisma.computer.updateMany({
-        where: suspensionClaim,
+        where: ownClaim(),
         data: { ...(await disk), state: "running" },
       });
-      scheduleComputerSleep(deps.jobs, computerId);
+      retryStop();
       return;
     }
   } catch (error) {
@@ -596,7 +634,7 @@ export async function sleepComputerIfIdle(
       // Nothing is left to checkpoint or stop. Retrying would fail the same way every idle
       // window, so clear the dead ref and let the next use boot from the last saved revision.
       const cleared = await deps.prisma.computer.updateMany({
-        where: suspensionClaim,
+        where: ownClaim(),
         data: {
           state: "stopped",
           providerRef: null,
@@ -641,10 +679,10 @@ export async function sleepComputerIfIdle(
       });
     } else {
       await deps.prisma.computer.updateMany({
-        where: suspensionClaim,
+        where: ownClaim(),
         data: { ...(await disk), state: "running" },
       });
-      scheduleComputerSleep(deps.jobs, computerId, undefined, rateLimitEnds(error));
+      retryStop(undefined, rateLimitEnds(error));
       if (deferSleep(error, computer)) {
         if (error instanceof WorkspaceTooLargeError)
           await announceUnsavedHome(deps, computer, error);
@@ -669,14 +707,10 @@ export async function sleepComputerIfIdle(
   if (holdAfterCheckpoint) {
     logHold(holdAfterCheckpoint, "after_checkpoint");
     await deps.prisma.computer.updateMany({
-      where: suspensionClaim,
+      where: ownClaim(),
       data: { ...(await disk), state: "running" },
     });
-    scheduleComputerSleep(
-      deps.jobs,
-      computerId,
-      activeAfterCheckpoint ? undefined : (takeoverAfterCheckpoint ?? undefined),
-    );
+    retryStop(activeAfterCheckpoint ? undefined : (takeoverAfterCheckpoint ?? undefined));
     if (backgroundAfterCheckpoint) await sendHeldHeartbeat(deps.sandbox, ref);
     return;
   }
@@ -687,10 +721,10 @@ export async function sleepComputerIfIdle(
   ) {
     logHold("suspension_claim_changed", "after_checkpoint");
     await deps.prisma.computer.updateMany({
-      where: suspensionClaim,
+      where: ownClaim(),
       data: { ...(await disk), state: "running" },
     });
-    scheduleComputerSleep(deps.jobs, computerId);
+    retryStop();
     return;
   }
 
@@ -700,10 +734,10 @@ export async function sleepComputerIfIdle(
     await deps.sandbox.stop(ref, ctx, damaged ? { discardUnsaved: true } : undefined);
   } catch (error) {
     await deps.prisma.computer.updateMany({
-      where: suspensionClaim,
+      where: ownClaim(),
       data: { ...(await disk), state: "running" },
     });
-    scheduleComputerSleep(deps.jobs, computerId, undefined, rateLimitEnds(error));
+    retryStop(undefined, rateLimitEnds(error));
     if (deferSleep(error, computer)) {
       if (error instanceof WorkspaceTooLargeError) await announceUnsavedHome(deps, computer, error);
       return;
@@ -711,7 +745,7 @@ export async function sleepComputerIfIdle(
     throw error;
   }
   const suspended = await deps.prisma.computer.updateMany({
-    where: suspensionClaim,
+    where: ownClaim(),
     data: {
       ...(await disk),
       state: "suspended",
@@ -744,7 +778,9 @@ export async function sleepComputerIfIdle(
       deps,
       computer,
       `computer-allowance:${computer.id}:${computer.runningSince?.toISOString() ?? ""}`,
-      `${COMPUTER_ALLOWANCE_USED_ERROR} The computer was saved and stopped.`,
+      allowance?.prepaidEndsAt
+        ? allowance.refusal!
+        : `${COMPUTER_ALLOWANCE_USED_ERROR} The computer was saved and stopped.`,
     );
 }
 

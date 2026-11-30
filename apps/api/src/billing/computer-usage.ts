@@ -15,6 +15,7 @@ import {
   sandboxAllowancePlan,
   sandboxRunHoursByComputer,
 } from "@rakazo/db";
+import { computerBackupWarning } from "../computers/computer-status.js";
 
 const sizedKinds = () => sandboxKindsWhere((capabilities) => capabilities.sizedUsage === true);
 
@@ -42,6 +43,9 @@ export async function readCloudComputers(
         id: true,
         scope: true,
         size: true,
+        backupSkippedReason: true,
+        backupSkippedLimit: true,
+        backupSkippedSize: true,
         bots: {
           where: { archivedAt: null },
           orderBy: { createdAt: "asc" },
@@ -52,16 +56,19 @@ export async function readCloudComputers(
     }),
   ]);
   return {
-    computers: computers.flatMap(({ id, scope, size, bots }): CloudComputers["computers"] => {
-      const shown = {
-        id,
-        size: effectiveComputerSize(size, available),
-        savedSize: ComputerSizeSchema.catch("standard").parse(size),
-      };
-      if (scope !== "dedicated") return [{ ...shown, scope: "team" as const, botName: null }];
-      const botName = bots[0]?.name;
-      return botName ? [{ ...shown, scope: "dedicated" as const, botName }] : [];
-    }),
+    computers: computers.flatMap(
+      ({ id, scope, size, bots, ...backup }): CloudComputers["computers"] => {
+        const shown = {
+          ...computerBackupWarning(backup),
+          id,
+          size: effectiveComputerSize(size, available),
+          savedSize: ComputerSizeSchema.catch("standard").parse(size),
+        };
+        if (scope !== "dedicated") return [{ ...shown, scope: "team" as const, botName: null }];
+        const botName = bots[0]?.name;
+        return botName ? [{ ...shown, scope: "dedicated" as const, botName }] : [];
+      },
+    ),
     available,
     canManage,
   };

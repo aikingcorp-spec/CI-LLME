@@ -29,18 +29,13 @@ import {
   sandboxHoursLeft,
   sandboxKindCapabilities,
 } from "@rakazo/adapters";
-import type {
-  Actor,
-  BillingStatus,
-  ByokInterval,
-  ByokTier,
-  CloudComputers,
-  ComputerSize,
-} from "@rakazo/contracts";
+import type { Actor, BillingStatus, ByokInterval, ByokTier } from "@rakazo/contracts";
 import {
   BYOK_TIERS,
   byokTierPriceCents,
   INVITED_TRIAL_WEEKS,
+  PREPAID_HOSTED_MEDIA,
+  prepaidTierTerms,
   SANDBOX_SIZE_HOURLY_COST_MICROS,
   TRIAL_DAYS,
 } from "@rakazo/contracts";
@@ -61,6 +56,7 @@ import {
   needsBillingPortal,
   organizationForMember,
   organizationOwnerHadTrial,
+  organizationRole,
   organizationSeatCount,
   ownedBillingAccounts,
   personalOrganizationIds,
@@ -77,6 +73,7 @@ import { bestEffort, getLogger } from "@rakazo/logging";
 import { applyAccessGrants } from "../auth/access-grants.js";
 import type { ScheduleLifecycleEmail } from "../email/lifecycle-email.js";
 import { createBillingAnalytics } from "./billing-analytics.js";
+import type { BillingClient, BillingService } from "./billing-service.js";
 import {
   byokTierOffers,
   byokTrialAvailable,
@@ -89,10 +86,10 @@ import { withCheckoutLease } from "./checkout-lease.js";
 import { readCloudComputers, readComputerUsage, saveCloudComputerSize } from "./computer-usage.js";
 import { createPartnerSales } from "./partner-sales.js";
 import { schedulePlanStartEmails } from "./plan-start-emails.js";
-import type { PrepaidBillingMethods } from "./prepaid-billing.js";
 import { createPrepaidBilling } from "./prepaid-billing.js";
 import { createReferrals } from "./referrals.js";
 
+export type { BillingClient, BillingService } from "./billing-service.js";
 export { TRIAL_DAYS };
 /** An invited organization's first trial. */
 export const INVITED_TRIAL_DAYS = INVITED_TRIAL_WEEKS * 7;
@@ -100,62 +97,6 @@ const PRICE_CACHE_MS = 60 * 60 * 1000;
 
 /** Stripe returns here after checkout; served by the API through the web origin. */
 export const BILLING_RETURN_PATH = "/api/v1/billing/return";
-
-/** Where checkout was opened; the mobile app's in-app browser closes on the return. */
-export type BillingClient = "mobile" | undefined;
-
-/** Product-side billing: access rules, checkout, and pull-based sync from the provider. */
-export interface BillingService extends PrepaidBillingMethods {
-  readonly modelCreditsEnabled: boolean;
-  readonly referralsEnabled: boolean;
-  status(actor: Actor): Promise<BillingStatus>;
-  computerUsage(actor: Actor): ReturnType<typeof readComputerUsage>;
-  /** Null where sizes cannot be chosen. */
-  cloudComputers(actor: Actor): Promise<CloudComputers | null>;
-  setComputerSize(actor: Actor, computerId: string, size: ComputerSize): Promise<void>;
-  selectFunding(
-    actor: Actor,
-    funding: "byok" | "credits",
-    client?: BillingClient,
-    interval?: ByokInterval,
-    tier?: ByokTier,
-  ): Promise<{ ok: true; url?: string }>;
-  purchaseCredits(
-    actor: Actor,
-    input: { amountCents: number; monthly: boolean; client?: BillingClient },
-  ): Promise<{ url: string }>;
-  setMonthlyCredits(actor: Actor, amountCents: number): Promise<{ ok: true }>;
-  checkout(
-    actor: Actor,
-    client?: BillingClient,
-    interval?: ByokInterval,
-    tier?: ByokTier,
-  ): Promise<{ url: string }>;
-  portal(actor: Actor, client?: BillingClient): Promise<{ url: string }>;
-  /** Ends the organization's trial and bills the first period now. */
-  endTrial(actor: Actor): Promise<void>;
-  switchToYearly(actor: Actor): Promise<void>;
-  /** Moves the own-key plan to another tier at the same interval, billing the difference now. */
-  changeTier(actor: Actor, tier: ByokTier): Promise<void>;
-  /** Re-fetches the customer's subscription and bills the member count if it drifted. */
-  sync(customerId: string): Promise<void>;
-  /**
-   * Reports the customer's plan payments to the partner program and withdraws reversed ones, also
-   * for a customer whose organization was deleted. Rejects when a withdrawal failed or the
-   * payments could not be read; a failed sale report is left for the next event.
-   */
-  reportPartnerSales(customerId: string): Promise<void>;
-  /** Syncs the actor's organization, e.g. on return from checkout before the webhook lands. */
-  syncForActor(actor: Actor): Promise<void>;
-  /** Pushes the organization's member count to the provider. Call when members change. */
-  syncSeats(organizationId: string): Promise<void>;
-  cancelForDeletedUser(userId: string): Promise<void>;
-  cancelOrganizationSubscriptions(
-    organizationId: string,
-    expectedCustomerId?: string,
-  ): Promise<void>;
-  claimReferral(actor: Actor, code: string): Promise<void>;
-}
 
 export function createBillingService(deps: {
   prisma: PrismaClient;
@@ -182,8 +123,9 @@ export function createBillingService(deps: {
   /** A mobile checkout returns through the API either way, which hands back to the app. */
   const mobileReturnUrl = `${returnUrl}?client=mobile`;
   const capabilities = provider.describe().capabilities;
-  const modelCredits = capabilities.modelCredits === true;
   const prepaid = capabilities.prepaid === true;
+  const modelCredits = capabilities.modelCredits === true && !prepaid;
+  const ownKeyPlans = prepaid || modelCredits;
   const fallbackCurrency = capabilities.currency ?? "usd";
   const phoneTrialRequired = prepaid && Boolean(deps.phoneVerification);
   const referrals = createReferrals(deps);
@@ -591,14 +533,14 @@ export function createBillingService(deps: {
   }
 
   async function readStatus(actor: Actor): Promise<BillingStatus> {
-    if (modelCredits) {
+    if (ownKeyPlans) {
       const { organizationId, isOwner } = await organization(actor);
       if (isOwner)
         await applyAccessGrants(prisma, { ...actor, organizationId }).catch((error) =>
           getLogger().error("access grant failed", error),
         );
       const sized = supportsComputerSizing();
-      const media = deps.mediaGeneration;
+      const media = prepaid ? undefined : deps.mediaGeneration;
       const fits = media && mediaWithinAllowance(media);
       const [credits, account, computerAllowance, mediaLeft, days, hadTrial, catalog] =
         await Promise.all([
@@ -625,20 +567,38 @@ export function createBillingService(deps: {
           : null;
       const subscribed = subscribedByokPrice(account);
       const tier = subscribed?.tier ?? "standard";
-      const hourMicros = deps.sandbox && sandboxDisplayedHourMicros(deps.sandbox);
-      const offers = byokTierOffers(Boolean(sized), hourMicros, catalog);
+      const hourMicros = prepaid
+        ? SANDBOX_SIZE_HOURLY_COST_MICROS.standard
+        : deps.sandbox && sandboxDisplayedHourMicros(deps.sandbox);
+      const offers = byokTierOffers(Boolean(sized), hourMicros, catalog, prepaid);
+      const plan = prepaid && prepaidTierTerms(tier);
+      const seats = prepaid ? await organizationSeatCount(prisma, organizationId) : 1;
+      const member =
+        prepaid && !isOwner
+          ? await prisma.member.findUnique({
+              where: { organizationId_userId: { organizationId, userId: actor.userId } },
+              select: { role: true },
+            })
+          : null;
+      const showRawUsage =
+        isOwner || actor.isDeploymentOwner || (member && organizationRole(member.role) === "admin");
       return {
         access: hasModelAccess(credits, effectiveStatus),
-        funding:
-          credits.mode === "byok"
+        funding: prepaid
+          ? hasBillingAccess(effectiveStatus) || credits.mode === "byok"
+            ? "byok"
+            : null
+          : credits.mode === "byok"
             ? "byok"
             : credits.balanceMicros > 0n || credits.mode === "credits"
               ? "credits"
               : null,
-        balanceUsd: Number(credits.balanceMicros) / MICROS_PER_DOLLAR,
-        monthlyAmountCents: account?.creditAmountCents ?? null,
+        balanceUsd: prepaid ? 0 : Number(credits.balanceMicros) / MICROS_PER_DOLLAR,
+        monthlyAmountCents: prepaid ? null : (account?.creditAmountCents ?? null),
         creditPurchasesEnabled:
-          Boolean(provider.createCreditCheckout) && (deps.managedModelsAvailable ?? true),
+          modelCredits &&
+          Boolean(provider.createCreditCheckout) &&
+          (deps.managedModelsAvailable ?? true),
         byokPriceCents: defaultMonthlyPrice && (subscribed?.cents ?? defaultMonthlyPrice),
         byokInterval: subscribed?.interval ?? "month",
         byokAnnualPriceCents: catalogTierPrice(tier, "year", catalog),
@@ -646,26 +606,48 @@ export function createBillingService(deps: {
         ...(offers.length ? { byokTiers: offers } : {}),
         byokFreeUntil: freeUntil?.toISOString() ?? null,
         canManage: isOwner,
+        ...(prepaid
+          ? { canPay: isOwner || (!!member && organizationRole(member.role) === "admin") }
+          : {}),
         trialAvailable:
           defaultMonthlyPrice !== null && byokTrialAvailable(account, credits, hadTrial),
         trialDays: days,
         state: (effectiveStatus ?? "none") as BillingStatus["state"],
-        price: account?.creditAmountCents
-          ? {
-              amount: account.creditAmountCents,
-              currency: "usd",
-              interval: "month" as const,
-              intervalCount: 1,
-            }
-          : catalog && (subscribed?.cents ?? defaultMonthlyPrice)
+        price:
+          !prepaid && account?.creditAmountCents
             ? {
-                amount: (subscribed?.cents ?? defaultMonthlyPrice)!,
-                currency: catalogCurrency,
-                interval: subscribed?.interval ?? ("month" as const),
+                amount: account.creditAmountCents,
+                currency: "usd",
+                interval: "month" as const,
                 intervalCount: 1,
               }
-            : null,
-        seats: 1,
+            : catalog && (subscribed?.cents ?? defaultMonthlyPrice)
+              ? {
+                  amount: (subscribed?.cents ?? defaultMonthlyPrice)!,
+                  currency: catalogCurrency,
+                  interval: subscribed?.interval ?? ("month" as const),
+                  intervalCount: 1,
+                }
+              : null,
+        seats,
+        ...(plan && { memberUsagePercent: Math.round((seats * 100) / plan.memberLimit) }),
+        ...(prepaid && {
+          contactPlan: { name: "Business" as const, checkout: false as const, price: null },
+          hostedMedia: PREPAID_HOSTED_MEDIA,
+          ...(computerAllowance && {
+            ...(showRawUsage && {
+              computerUsageMicros: {
+                used: computerAllowance.usedMicros,
+                limit: computerAllowance.limitMicros,
+              },
+            }),
+            ...(computerAllowance.limitMicros > 0 && {
+              computerUsagePercent: Math.round(
+                (computerAllowance.usedMicros * 100) / computerAllowance.limitMicros,
+              ),
+            }),
+          }),
+        }),
         trialEndsAt: account?.trialEndsAt?.toISOString() ?? null,
         currentPeriodEndsAt: account?.currentPeriodEndsAt?.toISOString() ?? null,
         cancelAtPeriodEnd: account?.cancelAtPeriodEnd ?? false,
@@ -676,7 +658,7 @@ export function createBillingService(deps: {
             computerAllowance,
             sized ? SANDBOX_SIZE_HOURLY_COST_MICROS.standard : hourMicros,
           ),
-        ...(sized && { standardComputerHours: true as const }),
+        ...((prepaid || sized) && { standardComputerHours: true as const }),
         computerHoursResetAt: computerAllowance?.resetsAt?.toISOString() ?? null,
         ...(mediaLeft?.limitMicros && {
           media: {
@@ -722,8 +704,13 @@ export function createBillingService(deps: {
     modelCreditsEnabled: modelCredits,
     referralsEnabled: referrals.enabled,
     async selectFunding(actor, funding, client, interval, tier) {
-      const { organizationId } = await managedOrganization(actor);
+      const { organizationId, isOwner } =
+        prepaid && funding === "byok"
+          ? await prepaidBilling.invoiceOrganization(actor)
+          : await managedOrganization(actor);
       // Choosing credits must see the balance left after any lapsed monthly credits expire.
+      if (funding === "credits" && prepaid)
+        throw new ClientError("NOT_FOUND", "Gói tín dụng model không khả dụng.");
       if (funding === "credits") await expireModelCredits(prisma, organizationId);
       const account = await creditAccount(prisma, organizationId);
       const subscription = await billingAccountForOrganization(prisma, organizationId);
@@ -740,6 +727,7 @@ export function createBillingService(deps: {
       // An unpaid own-key choice keeps the current funding until checkout completes.
       if (funding === "byok" && !hasModelAccess({ ...account, mode: "byok" }, effectiveStatus))
         return { ok: true, ...(await byokCheckout(actor, organizationId, client, interval, tier)) };
+      if (!isOwner) throw new ORPCError("FORBIDDEN");
       await prisma.modelCreditAccount.update({
         where: { organizationId },
         data: {
@@ -808,19 +796,19 @@ export function createBillingService(deps: {
     async computerUsage(actor) {
       const { organizationId, isOwner } = await organization(actor);
       if (!isOwner) throw new ORPCError("FORBIDDEN");
-      if (!modelCredits || !deps.sandbox) return { computers: [], otherHours: 0 };
+      if (!ownKeyPlans || !deps.sandbox) return { computers: [], otherHours: 0 };
       return readComputerUsage(prisma, deps.sandbox, organizationId, actor.spaceId);
     },
 
     async cloudComputers(actor) {
-      if (!modelCredits || !supportsComputerSizing()) return null;
+      if (!ownKeyPlans || !supportsComputerSizing()) return null;
       const { organizationId, isOwner } = await organization(actor);
       return readCloudComputers(prisma, organizationId, actor.spaceId, isOwner);
     },
 
     async setComputerSize(actor, computerId, size) {
       const { organizationId } = await managedOrganization(actor);
-      if (!modelCredits || !supportsComputerSizing())
+      if (!ownKeyPlans || !supportsComputerSizing())
         throw new ClientError("NOT_FOUND", "Computer size settings are unavailable");
       await saveCloudComputerSize(prisma, organizationId, actor.spaceId, computerId, size);
       await publishOrganizationChange(prisma, deps.realtime, organizationId);
@@ -835,8 +823,11 @@ export function createBillingService(deps: {
     verifyTrialCode: prepaidBilling.verifyTrialCode,
 
     async checkout(actor, client, interval, tier) {
-      const { organizationId } = await managedOrganization(actor);
-      if (modelCredits) return byokCheckout(actor, organizationId, client, interval, tier);
+      const { organizationId } =
+        prepaid && ownKeyPlans
+          ? await prepaidBilling.invoiceOrganization(actor)
+          : await managedOrganization(actor);
+      if (ownKeyPlans) return byokCheckout(actor, organizationId, client, interval, tier);
       let account = await billingAccountForOrganization(prisma, organizationId);
       if (account && !prepaid) {
         // Decide from the provider, not a snapshot a missed webhook may have left stale.

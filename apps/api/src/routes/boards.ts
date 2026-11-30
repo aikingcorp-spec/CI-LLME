@@ -29,19 +29,19 @@ async function resolveSpaceBoard(
 }
 
 export function boardsRoutes(ctx: RouterContext) {
-  const { deps, repos, boardEnabled, ticketDeps } = ctx;
+  const { deps, repos, authed, ticketDeps } = ctx;
   return {
     boards: {
-      list: boardEnabled.boards.list.handler(async ({ context }) => {
+      list: authed.boards.list.handler(async ({ context }) => {
         await ensureBoard(deps.prisma, context.actor.spaceId);
         const rows = await listBoards(deps.prisma, context.actor.spaceId);
         return rows.map(toBoardDto);
       }),
-      get: boardEnabled.boards.get.handler(async ({ context }) => {
+      get: authed.boards.get.handler(async ({ context }) => {
         const board = await ensureBoard(deps.prisma, context.actor.spaceId);
         return toBoardDto(board);
       }),
-      rename: boardEnabled.boards.rename.handler(async ({ context, input }) => {
+      rename: authed.boards.rename.handler(async ({ context, input }) => {
         const board = await ensureBoard(deps.prisma, context.actor.spaceId);
         const nextPrefix = input.ticketPrefix?.toUpperCase();
         const changesPrefix = nextPrefix !== undefined && nextPrefix !== board.ticketPrefix;
@@ -90,7 +90,7 @@ export function boardsRoutes(ctx: RouterContext) {
         }
         return toBoardDto(row);
       }),
-      subscribe: boardEnabled.boards.subscribe.handler(async function* ({ context }) {
+      subscribe: authed.boards.subscribe.handler(async function* ({ context }) {
         const spaceId = context.actor.spaceId;
         // Board signals are transient, so a heartbeat stands in for liveness and
         // gives the client a periodic catch-up reload if a push was missed.
@@ -103,7 +103,7 @@ export function boardsRoutes(ctx: RouterContext) {
       }),
     },
     tickets: {
-      list: boardEnabled.tickets.list.handler(async ({ context, input }) => {
+      list: authed.tickets.list.handler(async ({ context, input }) => {
         const board = await resolveSpaceBoard(deps.prisma, context.actor.spaceId, input.boardId);
         const q = input.q?.trim();
         // The database side has to match the text the user typed: a `%` or `_`
@@ -130,7 +130,7 @@ export function boardsRoutes(ctx: RouterContext) {
         });
         return { tickets: rows.map((row) => toTicketDto(row, board.ticketPrefix)) };
       }),
-      get: boardEnabled.tickets.get.handler(async ({ context, input }) => {
+      get: authed.tickets.get.handler(async ({ context, input }) => {
         const board = await ensureBoard(deps.prisma, context.actor.spaceId);
         const row = await findTicket(deps.prisma, context.actor.spaceId, board, input);
         if (!row) {
@@ -141,7 +141,7 @@ export function boardsRoutes(ctx: RouterContext) {
         }
         return toTicketDto(row, board.ticketPrefix);
       }),
-      create: boardEnabled.tickets.create.handler(async ({ context, input }) => {
+      create: authed.tickets.create.handler(async ({ context, input }) => {
         await resolveSpaceBoard(deps.prisma, context.actor.spaceId, input.boardId);
         await repos.getBot(context.actor, input.assigneeBotId);
         const result = await createTicket(ticketDeps, {
@@ -153,7 +153,7 @@ export function boardsRoutes(ctx: RouterContext) {
         if ("error" in result) throw new ORPCError("BAD_REQUEST", { message: result.error });
         return result.ticket;
       }),
-      update: boardEnabled.tickets.update.handler(async ({ context, input }) => {
+      update: authed.tickets.update.handler(async ({ context, input }) => {
         if (input.assigneeBotId) await repos.getBot(context.actor, input.assigneeBotId);
         const result = await updateTicket(ticketDeps, {
           ...input,
@@ -164,7 +164,7 @@ export function boardsRoutes(ctx: RouterContext) {
         if ("error" in result) throw new ORPCError("BAD_REQUEST", { message: result.error });
         return result.ticket;
       }),
-      move: boardEnabled.tickets.move.handler(async ({ context, input }) => {
+      move: authed.tickets.move.handler(async ({ context, input }) => {
         const result = await updateTicket(ticketDeps, {
           ...input,
           spaceId: context.actor.spaceId,
@@ -173,7 +173,7 @@ export function boardsRoutes(ctx: RouterContext) {
         if ("error" in result) throw new ORPCError("BAD_REQUEST", { message: result.error });
         return result.ticket;
       }),
-      comment: boardEnabled.tickets.comment.handler(async ({ context, input }) => {
+      comment: authed.tickets.comment.handler(async ({ context, input }) => {
         const result = await commentTicket(ticketDeps, {
           id: input.ticketId,
           body: input.body,
@@ -183,7 +183,7 @@ export function boardsRoutes(ctx: RouterContext) {
         if ("error" in result) throw new ORPCError("BAD_REQUEST", { message: result.error });
         return result.comment;
       }),
-      comments: boardEnabled.tickets.comments.handler(async ({ context, input }) => {
+      comments: authed.tickets.comments.handler(async ({ context, input }) => {
         const board = await ensureBoard(deps.prisma, context.actor.spaceId);
         const ticket = await deps.prisma.ticket.findFirst({
           where: { id: input.ticketId, spaceId: context.actor.spaceId, boardId: board.id },

@@ -453,6 +453,7 @@ describe("destroyBot", () => {
     const executeRaw = vi.fn().mockResolvedValue(1);
     const releaseComputers = vi.fn().mockResolvedValue({ count: 1 });
     const removeArtifact = vi.fn().mockResolvedValue(undefined);
+    const enqueueManyIn = vi.fn().mockResolvedValue(undefined);
     const findArtifacts = vi.fn().mockResolvedValue([{ storageKey: "stored-artifact" }]);
     const deleteArtifacts = vi.fn().mockResolvedValue({ count: 1 });
     const transaction = vi.fn(async (callback: (tx: unknown) => Promise<void>) =>
@@ -496,7 +497,7 @@ describe("destroyBot", () => {
         prisma,
         sandbox: {} as SandboxProvider,
         home: {} as AgentHomeStore,
-        jobs: { cancel: vi.fn() } as unknown as JobPublisher,
+        jobs: { cancel: vi.fn(), enqueueManyIn } as unknown as JobPublisher,
         artifacts: { remove: removeArtifact } as unknown as ArtifactStore,
       },
       {
@@ -543,7 +544,11 @@ describe("destroyBot", () => {
     expect(deleteArtifacts.mock.invocationCallOrder[0]).toBeLessThan(
       deleteBot.mock.invocationCallOrder[0]!,
     );
-    expect(removeArtifact).toHaveBeenCalledWith("stored-artifact", context);
+    expect(enqueueManyIn).toHaveBeenCalledOnce();
+    expect(removeArtifact).toHaveBeenCalledWith(
+      "stored-artifact",
+      expect.objectContaining({ ...context, signal: expect.any(AbortSignal) }),
+    );
   });
 
   it("leaves the deletion to a concurrent removal that already deleted the bot", async () => {

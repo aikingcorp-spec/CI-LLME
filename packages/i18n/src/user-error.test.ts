@@ -5,13 +5,15 @@ import {
   MCP_OAUTH_CLIENT_REQUIRED,
 } from "@rakazo/contracts";
 import { MODEL_IMAGE_INPUT_ERROR } from "@rakazo/core";
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { authErrorText, errorText } from "./user-error.js";
 
 beforeEach(() => {
   i18n.load("en", {});
   i18n.activate("en");
 });
+
+afterEach(() => i18n.activate("en"));
 
 describe("authErrorText", () => {
   it("maps PASSWORD_AUTH_DISABLED before the server message", () => {
@@ -98,14 +100,14 @@ it("keeps a recovery conflict separate from a model or key problem", () => {
 describe("a sentence the server wrote", () => {
   const answer = (message: string, status = 400) => Object.assign(new Error(message), { status });
 
-  it("follows the caller's copy outside English, so the reader is never left with English alone", () => {
+  it("keeps unknown provider details out of Vietnamese UI", () => {
     i18n.load("vi", {});
     i18n.activate("vi");
-    expect(errorText(answer("Connector gmail is not configured"), "Không thể ủy quyền")).toBe(
-      "Không thể ủy quyền (Connector gmail is not configured)",
-    );
-    expect(errorText(answer("Not Found", 404), "Không tải được")).toBe(
-      "Không tải được (Not Found)",
+    expect(
+      errorText(answer("Connector gmail is not configured"), "Không thể ủy quyền", "provider"),
+    ).toBe("Không thể ủy quyền");
+    expect(errorText(answer("Not Found", 404), "Không tải được", "provider")).toBe(
+      "Không tải được",
     );
   });
 
@@ -126,4 +128,31 @@ describe("a sentence the server wrote", () => {
       "Connector gmail is not configured",
     );
   });
+});
+
+it("names the computer permission setting shown in navigation", () => {
+  expect(errorText({ code: "HOST_COMPUTER_PERMISSION_DENIED", message: "refused" })).toContain(
+    "Cài đặt → Máy bot",
+  );
+});
+
+it.each([
+  ["rate", "Có quá nhiều yêu cầu. Vui lòng thử lại sau."],
+  ["key", "Khóa API không hợp lệ. Hãy kiểm tra lại kết nối."],
+  ["credit", "Dịch vụ đã hết hạn mức."],
+  ["timeout", "Dịch vụ phản hồi quá chậm. Vui lòng thử lại."],
+  ["access", "Bạn chưa cấp đủ quyền cho kết nối này."],
+  ["unknown", "Đã xảy ra lỗi. Vui lòng thử lại."],
+])("E04/E05 shows a Vietnamese message for %s", (code, expected) => {
+  i18n.load("vi", {});
+  i18n.activate("vi");
+  expect(
+    errorText(
+      { code: "BAD_REQUEST", data: { kind: code }, message: "opaque detail" },
+      undefined,
+      "provider",
+    ),
+  ).toBe(expected);
+  expect(errorText({ code, message: "opaque detail" }, undefined, "provider")).toBe(expected);
+  expect(errorText({ kind: code, message: "opaque detail" }, undefined, "provider")).toBe(expected);
 });

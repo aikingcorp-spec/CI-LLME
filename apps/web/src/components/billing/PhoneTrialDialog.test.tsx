@@ -80,6 +80,7 @@ it("requests a verification code and verifies it to activate the cardless trial"
     );
   });
 
+  expect(container.textContent).toContain("máy nhỏ");
   const phoneInput = container.querySelector("#trial-phone-input") as HTMLInputElement;
   await act(async () => {
     setNativeValue(phoneInput, "0912345678");
@@ -111,4 +112,44 @@ it("requests a verification code and verifies it to activate the cardless trial"
   expect(onGranted).toHaveBeenCalledTimes(1);
 
   await act(() => root.unmount());
+});
+
+it("B04 counts down a server refusal and enables sending again at expiry", async () => {
+  const refused = Object.assign(new Error("Vui lòng thử lại sau 600 giây."), {
+    data: { retryAfterSeconds: 600 },
+  });
+  const requestTrialCode = vi.fn().mockRejectedValue(refused);
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
+  try {
+    await act(async () =>
+      root.render(
+        <PhoneTrialDialog
+          open
+          onOpenChange={vi.fn()}
+          trialDays={7}
+          client={{ billing: { requestTrialCode } } as never}
+          onGranted={vi.fn()}
+        />,
+      ),
+    );
+    await act(async () => setNativeValue(container.querySelector("input")!, "0912345678"));
+    await act(async () => {
+      container
+        .querySelector("form")!
+        .dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    });
+    const send = container.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+    expect(send.disabled).toBe(true);
+    await act(async () => vi.advanceTimersByTime(599000));
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain("1 giây");
+    await act(async () => vi.advanceTimersByTime(1000));
+    expect(send.disabled).toBe(false);
+    expect(container.querySelector('[role="alert"]')).toBeNull();
+  } finally {
+    await act(() => root.unmount());
+    vi.useRealTimers();
+  }
 });

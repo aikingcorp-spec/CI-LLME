@@ -14,6 +14,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("../../../lib/query/rpc", () => {
   const rpc = {
     // No earlier versions of the computer's files to restore.
+    botShares: { canCreate: vi.fn(async () => false) },
     computer: { homeVersions: vi.fn(async () => []) },
     voice: { voices: vi.fn(async () => []) },
     models: {

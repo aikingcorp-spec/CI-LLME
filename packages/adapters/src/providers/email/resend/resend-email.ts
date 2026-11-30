@@ -41,13 +41,13 @@ export class ResendEmailProvider implements TransactionalEmailProvider {
       id: "resend",
       contractVersion: "1",
       adapterVersion: "0.1.0",
-      capabilities: { transactional: true },
+      capabilities: { transactional: true, idempotentSend: true },
     };
   }
 
-  send(message: TransactionalEmail): Promise<void> {
+  send(message: TransactionalEmail, idempotencyKey?: string): Promise<void> {
     if (!this.accepting) return Promise.reject(new Error("Email provider is shutting down"));
-    const delivery = this.deliver(message);
+    const delivery = this.deliver(message, idempotencyKey);
     this.inFlight.add(delivery);
     void delivery.then(
       () => this.inFlight.delete(delivery),
@@ -62,10 +62,11 @@ export class ResendEmailProvider implements TransactionalEmailProvider {
     await Promise.allSettled([...this.inFlight]);
   }
 
-  private async deliver(message: TransactionalEmail): Promise<void> {
+  private async deliver(
+    message: TransactionalEmail,
+    idempotencyKey: string = randomUUID(),
+  ): Promise<void> {
     const signal = AbortSignal.timeout(this.timeoutMs);
-    // Reuse only within this delivery: a later sign-in request must get a new email.
-    const idempotencyKey = randomUUID();
     const { from, replyTo, cc, ...rest } = message;
     const reply = replyTo ?? this.config.replyTo;
     const body = JSON.stringify({

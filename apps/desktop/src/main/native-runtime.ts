@@ -104,15 +104,15 @@ export class NativeRuntime {
       // Retry retained cleanup before starting replacements.
       await this.cleanup();
       signal.throwIfAborted();
-      if (this.options.supervisor) {
-        smokeLog("RAKAZO_DESKTOP_SMOKE service=supervisor");
-        await this.startService(this.options.supervisor, signal);
-      }
       smokeLog("RAKAZO_DESKTOP_SMOKE service=postgres");
       await this.startService(this.options.postgres, signal);
       smokeLog("RAKAZO_DESKTOP_SMOKE service=migrate");
       await this.options.migrate(signal);
       signal.throwIfAborted();
+      if (this.options.supervisor) {
+        smokeLog("RAKAZO_DESKTOP_SMOKE service=supervisor");
+        await this.startService(this.options.supervisor, signal);
+      }
       smokeLog("RAKAZO_DESKTOP_SMOKE service=api");
       await this.startService(this.options.api, signal);
       smokeLog("RAKAZO_DESKTOP_SMOKE service=worker");

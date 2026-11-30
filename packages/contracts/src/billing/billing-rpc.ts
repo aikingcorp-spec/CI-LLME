@@ -32,6 +32,15 @@ export const billingRpc = {
     status: oc
       .input(z.object({ referralCode: z.string().min(1).max(64).optional() }).optional())
       .output(BillingStatusSchema),
+    storageUsage: oc.output(
+      z.object({
+        computerBytes: z.number().nonnegative(),
+        fileBytes: z.number().nonnegative(),
+        usedBytes: z.number().nonnegative(),
+        limitBytes: z.number().positive().nullable(),
+        usedPercent: z.number().nonnegative().nullable().optional(),
+      }),
+    ),
     computerUsage: oc.output(
       z.object({
         computers: z.array(

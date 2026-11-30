@@ -49,6 +49,7 @@ import type { MemoryProviderResolver } from "../memory/memory-provider-factory.j
 import { wakeRun } from "../runs/wakeups/wake-run.js";
 import { removePiBotSessions } from "../runtime/pi/pi-session.js";
 import { forgetPageShareSecrets } from "../secrets/vault/page-share-secrets.js";
+import { backUpArtifactRemoval, removeStoredArtifacts } from "../storage/artifact-cleanup.js";
 import { removeAgentHome, removeAgentHomeFolders } from "../storage/home.js";
 
 export function confirmSpawnedBotName(confirmName: string, botName: string) {
@@ -524,11 +525,13 @@ export async function destroyBot(
         });
       }
       if (dedicated) await tx.computer.delete({ where: { id: dedicated.id } });
+      const artifactKeys = [
+        ...botArtifacts.map((artifact) => artifact.storageKey),
+        ...groupCleanup.artifactKeys,
+      ];
+      if (artifactKeys.length) await backUpArtifactRemoval(tx, deps.jobs, context, artifactKeys);
       return {
-        artifactKeys: [
-          ...botArtifacts.map((artifact) => artifact.storageKey),
-          ...groupCleanup.artifactKeys,
-        ],
+        artifactKeys,
         removedGroupIds: groupCleanup.removedGroupIds,
         meetingRetirements,
         directMemory,
@@ -615,7 +618,7 @@ export async function destroyBot(
   });
   const artifactStore = deps.artifacts;
   if (artifactStore) {
-    await removeStoredArtifacts(artifactStore, deletion.artifactKeys, context);
+    await removeStoredArtifacts(artifactStore, deps.jobs, deletion.artifactKeys, context);
   }
   if (deps.secretStore) await forgetPageShareSecrets(deps.secretStore, deletion.pageShareSecrets);
   return { removedGroupIds: deletion.removedGroupIds };
@@ -762,20 +765,6 @@ async function detachBotFromGroups(tx: Prisma.TransactionClient, botId: string) 
       computer: run.bot.computer,
     })),
   };
-}
-
-async function removeStoredArtifacts(
-  artifacts: ArtifactStore | undefined,
-  storageKeys: string[],
-  context: AdapterContext,
-) {
-  if (!artifacts) return;
-  const results = await Promise.allSettled(
-    [...new Set(storageKeys)].map((storageKey) => artifacts.remove(storageKey, context)),
-  );
-  for (const result of results) {
-    if (result.status === "rejected") getLogger().error("group artifact cleanup", result.reason);
-  }
 }
 
 function archivedMemoryDirectory(name: string, botId: string) {

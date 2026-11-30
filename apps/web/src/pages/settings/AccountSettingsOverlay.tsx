@@ -66,6 +66,8 @@ import { useQueryUserId, useSave, useSpaceQueries } from "../../lib/query/query"
 import type { RpcClient } from "../../lib/query/rpc";
 import { authErrorText } from "../../lib/query/user-error";
 
+import { ComputerModeSetting } from "../shell/host-computer-prompt";
+
 export type SettingsGeneralProps = {
   email?: string | null;
   name: string;
@@ -234,6 +236,10 @@ export function GeneralSettingsPanels({
 
   return (
     <div className="space-y-8">
+      <ComputerModeSetting
+        me={me}
+        onUpdated={(updated) => queryClient.setQueryData(meRead.queryKey, updated)}
+      />
       <SettingsGroup title={<Trans>Account</Trans>} data-testid="account-card">
         {editingName ? (
           <form

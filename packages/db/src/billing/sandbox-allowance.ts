@@ -6,6 +6,9 @@ import {
   CREDITS_SANDBOX_ALLOWANCE_PERCENT,
   computerSizesUpTo,
   MEDIA_ALLOWANCE_CENTS,
+  PREPAID_HOSTED_MEDIA,
+  PREPAID_TRIAL_COMPUTER_CENTS,
+  prepaidTierTerms,
   SPEECH_ALLOWANCE_PERCENT,
   TRIAL_SANDBOX_ALLOWANCE_CENTS,
 } from "@rakazo/contracts";
@@ -52,11 +55,17 @@ export async function sandboxAllowancePlan(
   prisma: PrismaClient,
   organizationId: string,
   now = new Date(),
-): Promise<{ limitCents: number; extraCents: number; since: Date; resetsAt: Date | null } | null> {
+): Promise<{
+  limitCents: number;
+  extraCents: number;
+  since: Date;
+  resetsAt: Date | null;
+  prepaidEndsAt?: Date;
+} | null> {
   const [settings, organization] = await Promise.all([
     prisma.deploymentSettings.findUnique({
       where: { id: "default" },
-      select: { modelCreditsEnabled: true },
+      select: { modelCreditsEnabled: true, prepaidPlansEnabled: true },
     }),
     prisma.organization.findUnique({
       where: { id: organizationId },
@@ -79,10 +88,28 @@ export async function sandboxAllowancePlan(
       },
     }),
   ]);
-  if (!settings?.modelCreditsEnabled) return null;
+  if (
+    !settings?.modelCreditsEnabled &&
+    !settings?.prepaidPlansEnabled &&
+    !organization?.billing?.prepaid
+  )
+    return null;
   const billing = organization?.billing;
   const status = effectiveBillingStatus(billing, now);
   const { live, periodStart, since } = allowancePeriod(billing, now);
+  const prepaidEndsAt = billing?.prepaid
+    ? billing.status === "trialing"
+      ? billing.trialEndsAt
+      : billing.currentPeriodEndsAt
+    : null;
+  if (billing?.prepaid && !live)
+    return {
+      limitCents: 0,
+      extraCents: 0,
+      since,
+      resetsAt: null,
+      ...(prepaidEndsAt && { prepaidEndsAt }),
+    };
   const tier = byokTierOf(organization?.modelCredits?.mode, billing, now);
   const creditShare = (cents: number) =>
     Math.floor((cents * CREDITS_SANDBOX_ALLOWANCE_PERCENT) / 100);
@@ -124,9 +151,11 @@ export async function sandboxAllowancePlan(
     status === "trialing"
       ? billing?.cancelAtPeriodEnd
         ? 0
-        : TRIAL_SANDBOX_ALLOWANCE_CENTS
+        : billing?.prepaid
+          ? PREPAID_TRIAL_COMPUTER_CENTS
+          : TRIAL_SANDBOX_ALLOWANCE_CENTS
       : tier
-        ? BYOK_TIERS[tier].computerAllowanceCents
+        ? ((billing?.prepaid && prepaidTierTerms(tier)) || BYOK_TIERS[tier]).computerAllowanceCents
         : creditShare(billing?.creditAmountCents ?? 0);
   const extraCents = await grantedAllowanceCents(prisma, organizationId, since);
   const limitCents = baseCents + extraCents;
@@ -154,7 +183,7 @@ export async function sandboxAllowancePlan(
     (live && billing?.cancelAtPeriodEnd)
       ? null
       : reset;
-  return { limitCents, extraCents, since, resetsAt };
+  return { limitCents, extraCents, since, resetsAt, ...(prepaidEndsAt && { prepaidEndsAt }) };
 }
 
 /** The monthly allowance period an organization's billing puts it in. */
@@ -199,7 +228,7 @@ export async function speechAllowancePlan(
   const [settings, organization] = await Promise.all([
     prisma.deploymentSettings.findUnique({
       where: { id: "default" },
-      select: { modelCreditsEnabled: true },
+      select: { modelCreditsEnabled: true, prepaidPlansEnabled: true },
     }),
     prisma.organization.findUnique({
       where: { id: organizationId },
@@ -221,10 +250,17 @@ export async function speechAllowancePlan(
       },
     }),
   ]);
-  if (!settings?.modelCreditsEnabled) return null;
+  if (
+    !settings?.modelCreditsEnabled &&
+    !settings?.prepaidPlansEnabled &&
+    !organization?.billing?.prepaid
+  )
+    return null;
   const billing = organization?.billing;
   const status = effectiveBillingStatus(billing, now);
   const { live, since } = allowancePeriod(billing, now);
+  if (billing?.prepaid || settings?.prepaidPlansEnabled)
+    return { limitMicros: BigInt(PREPAID_HOSTED_MEDIA.speech), since };
   // A paid tier counts only while its subscription is live; a lapsed one pays for nothing.
   const tier = byokTierOf(null, billing, now);
   const ended = billing?.currentPeriodEndsAt != null && billing.currentPeriodEndsAt <= now;
@@ -253,7 +289,7 @@ export async function mediaAllowancePlan(
   const [settings, organization] = await Promise.all([
     prisma.deploymentSettings.findUnique({
       where: { id: "default" },
-      select: { modelCreditsEnabled: true },
+      select: { modelCreditsEnabled: true, prepaidPlansEnabled: true },
     }),
     prisma.organization.findUnique({
       where: { id: organizationId },
@@ -274,11 +310,18 @@ export async function mediaAllowancePlan(
       },
     }),
   ]);
-  if (!settings?.modelCreditsEnabled) return null;
+  if (
+    !settings?.modelCreditsEnabled &&
+    !settings?.prepaidPlansEnabled &&
+    !organization?.billing?.prepaid
+  )
+    return null;
   const billing = organization?.billing;
   const status = effectiveBillingStatus(billing, now);
   const { live, since } = allowancePeriod(billing, now);
   const trial = status === "trialing";
+  if (billing?.prepaid || settings?.prepaidPlansEnabled)
+    return { limitMicros: PREPAID_HOSTED_MEDIA.image, since, trial };
   const ended = billing?.currentPeriodEndsAt != null && billing.currentPeriodEndsAt <= now;
   const paid =
     live &&
@@ -361,6 +404,8 @@ type ComputerSizePlan =
 
 /** The sizes an organization's plan lets its computers run at, smallest first. */
 export function allowedComputerSizes(organization: ComputerSizePlan): ComputerSize[] {
+  if (organization?.billing?.prepaid && effectiveBillingStatus(organization.billing) === "trialing")
+    return ["small"];
   const tier = byokTierOf(organization?.modelCredits?.mode, organization?.billing);
   return computerSizesUpTo(tier ? BYOK_TIERS[tier].computerSize : "standard");
 }

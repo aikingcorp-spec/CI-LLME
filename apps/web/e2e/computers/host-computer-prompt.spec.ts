@@ -48,35 +48,16 @@ for (const platform of ["darwin", "linux"]) {
       const body = await response.json();
       const me = route.request().url().endsWith("/me") ? body.json : body.json.me;
       me.canChooseHostComputer = true;
+      me.computerHostRequested = chosen === null;
       me.computerHost = chosen;
       await route.fulfill({ response, json: body });
     });
     await page.reload();
-    const dialog = page.getByRole("dialog", { name: "Where should bots run?" });
+    const dialog = page.getByRole("dialog", { name: "Bot làm việc ở đâu?" });
     await expect(dialog).toBeVisible();
-    await expect(dialog).toHaveAccessibleDescription(
-      /Local access lets bots run commands without asking\. Avoid it on shared or public servers\./,
-    );
-    const configuredProfile = page.waitForResponse(/\/rpc\/me$/);
-    await page.evaluate(() => window.dispatchEvent(new Event("test-computer-configure")));
-    await (await configuredProfile).finished();
-    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(resolve)));
-    await expect(dialog.getByRole("button", { name: "Close", exact: true })).toHaveCount(0);
-    await page.keyboard.press("Escape");
-    await expect(dialog).toBeVisible();
-    const host = platform === "darwin" ? "this Mac" : "this computer";
     await expect(
-      dialog.getByText(
-        `Docker limits access to your computer for added security. Using ${host} lets bots work with your local files and tools.`,
-      ),
+      dialog.getByRole("button", { name: "Bảo mật dữ liệu", exact: true }),
     ).toBeVisible();
-    await expect(
-      dialog.getByText(
-        "Local access lets bots run commands without asking. Avoid it on shared or public servers.",
-      ),
-    ).toBeVisible();
-    await expect(dialog.getByRole("button", { name: "Docker", exact: true })).toBeVisible();
-    await expect(dialog.getByRole("button", { name: `Use ${host}` })).toBeVisible();
     await captureScreenshot(page, testInfo, `host-computer-choice-${platform}`);
     let updates = 0;
     await page.route("**/__test/native-host", async (route) => {
@@ -84,7 +65,7 @@ for (const platform of ["darwin", "linux"]) {
       chosen = "this-mac";
       await route.fulfill({ json: { json: {} } });
     });
-    await dialog.getByRole("button", { name: `Use ${host}` }).click();
+    await dialog.getByRole("button", { name: "Tiện lợi" }).click();
     await expect(dialog).toBeVisible();
     expect(updates).toBe(0);
     await page.evaluate(() => {
@@ -93,7 +74,7 @@ for (const platform of ["darwin", "linux"]) {
         return true;
       };
     });
-    await dialog.getByRole("button", { name: `Use ${host}` }).click();
+    await dialog.getByRole("button", { name: "Tiện lợi" }).click();
     await expect(dialog).toBeHidden();
     expect(updates).toBe(1);
     await page.evaluate(() => window.dispatchEvent(new Event("test-computer-configure")));
@@ -102,10 +83,8 @@ for (const platform of ["darwin", "linux"]) {
     await dialog.getByRole("button", { name: "Close", exact: true }).click();
     await expect(dialog).toBeHidden();
     // Settings keeps the choice reachable after the one-time prompt.
-    const settings = await openUserSettings(page, "computer");
-    const toggle = settings.getByTestId("this-computer-toggle");
-    await toggle.scrollIntoViewIfNeeded();
-    await expect(toggle).toBeChecked();
+    const settings = await openUserSettings(page, "general");
+    await expect(settings.getByText(/Bot làm việc ở:/)).toBeVisible();
     await captureScreenshot(page, testInfo, `host-computer-settings-${platform}`);
   });
 }
@@ -150,7 +129,7 @@ test("a failed host choice does not show on the next opening", async ({ page }, 
     await route.fulfill({ response, json: body });
   });
   await page.reload();
-  const dialog = page.getByRole("dialog", { name: "Where should bots run?" });
+  const dialog = page.getByRole("dialog", { name: "Bot làm việc ở đâu?" });
   // The listener is registered as the shell mounts, so retry the event until the dialog opens.
   const openFromMenu = () =>
     expect(async () => {
@@ -158,13 +137,14 @@ test("a failed host choice does not show on the next opening", async ({ page }, 
       await expect(dialog).toBeVisible({ timeout: 1000 });
     }).toPass();
   await openFromMenu();
-  await dialog.getByRole("button", { name: "Use this Mac", exact: true }).click();
+  await dialog.getByRole("button", { name: "Tiện lợi", exact: true }).click();
+  await dialog.getByRole("button", { name: "Xác nhận" }).click();
   await expect(dialog.getByRole("alert")).toBeVisible();
   await dialog.getByRole("button", { name: "Close", exact: true }).click();
   await expect(dialog).toBeHidden();
   await openFromMenu();
   await expect(dialog.getByRole("alert")).toHaveCount(0);
-  await expect(dialog.getByRole("button", { name: "Check again", exact: true })).toHaveCount(0);
+  await expect(dialog.getByRole("button", { name: "Thử lại", exact: true })).toHaveCount(0);
   await captureScreenshot(page, testInfo, "host-computer-reopened-after-failure");
 });
 
@@ -222,12 +202,13 @@ test("a saved host choice closes when refreshing the profile fails", async ({ pa
     const body = await response.json();
     const me = url.endsWith("/me") ? body.json : body.json.me;
     me.canChooseHostComputer = true;
+    me.computerHostRequested = true;
     me.computerHost = null;
     await route.fulfill({ response, json: body });
   });
   await page.reload();
-  const dialog = page.getByRole("dialog", { name: "Where should bots run?" });
+  const dialog = page.getByRole("dialog", { name: "Bot làm việc ở đâu?" });
   await expect(dialog).toBeVisible();
-  await dialog.getByRole("button", { name: "Docker", exact: true }).click();
+  await dialog.getByRole("button", { name: "Bảo mật dữ liệu", exact: true }).click();
   await expect(dialog).toBeHidden();
 });

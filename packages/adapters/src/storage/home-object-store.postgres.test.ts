@@ -134,7 +134,9 @@ describePostgres("agent home storage records (PostgreSQL)", () => {
     const revisions = ["rev-1", "rev-2", "rev-3", "rev-4", "rev-5"];
     let from: string | null = null;
     for (const revision of revisions) {
-      expect(await records.advance(homeKey, storageId, from, revision)).toBe(true);
+      expect(
+        await records.advance(homeKey, storageId, from, revision, 100 * Number(revision.slice(-1))),
+      ).toBe(true);
       from = revision;
     }
     const savedAt = (revision: string) =>
@@ -166,7 +168,11 @@ describePostgres("agent home storage records (PostgreSQL)", () => {
     await expect(records.restore(homeKey, storageId, "rev-2")).rejects.toThrow(
       HomeVersionNotFoundError,
     );
+    const usage = () =>
+      system.organizationStorage.findUniqueOrThrow({ where: { organizationId: identity.spaceId } });
+    expect((await usage()).usedBytes).toBe(500n);
     await records.restore(homeKey, storageId, "rev-1");
+    expect((await usage()).usedBytes).toBe(100n);
     expect(
       await system.computer.findUniqueOrThrow({
         where: { id: computer.id },
@@ -177,6 +183,7 @@ describePostgres("agent home storage records (PostgreSQL)", () => {
     expect(await records.prune(homeKey, storageId, savedAt("rev-5"))).toEqual([]);
 
     await system.computer.delete({ where: { id: computer.id } });
+    expect((await usage()).usedBytes).toBe(0n);
     expect(await system.computerHomeVersion.count({ where: { storageId } })).toBe(0);
   });
 });

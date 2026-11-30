@@ -29,12 +29,14 @@ import {
   Skeleton,
 } from "@rakazo/ui-web";
 import { Disclosure } from "@rakazo/ui-web/components/ui/disclosure";
+import { Progress, ProgressLabel, ProgressValue } from "@rakazo/ui-web/components/ui/progress";
 import { useQuery } from "@tanstack/react-query";
 import { FileText } from "lucide-react";
 import { useState } from "react";
 import { useSave, useSpaceQueries } from "../../lib/query/query";
 import type { RpcClient } from "../../lib/query/rpc";
 import { ByokTierSelect } from "./ModelCredits";
+import { useBilling } from "./SubscriptionGate";
 
 type TierOffer = NonNullable<BillingStatus["byokTiers"]>[number];
 
@@ -48,6 +50,7 @@ export interface BillingInvoice {
   number: string | null;
   issuedAt: string;
   amountMinor: number;
+  receivedAmount?: number;
   currency: string;
   /** A bank-transfer order can also be partly paid or past its payment window. */
   status: "paid" | "pending" | "refunded" | "failed" | "underpaid" | "expired";
@@ -70,9 +73,53 @@ export function BillingOverview({
   return (
     <div data-testid="billing-overview" className="space-y-4">
       <PlanSummary status={status} refresh={refresh} />
-      {status.computerHoursLeft != null ? <ComputerAllowance status={status} /> : null}
+      {status.prepaid ? (
+        <PrepaidUsage status={status} />
+      ) : status.computerHoursLeft != null ? (
+        <ComputerAllowance status={status} />
+      ) : null}
       <InvoiceHistory invoices={invoices} />
     </div>
+  );
+}
+
+function PrepaidUsage({ status }: { status: BillingStatus }) {
+  const { t } = useLingui();
+  const queries = useSpaceQueries();
+  const storage = useQuery(queries.billing.storageUsage.queryOptions());
+  const usage = storage.data;
+  const compute = status.computerUsagePercent;
+  const warning = usage?.limitBytes != null && usage.usedBytes >= usage.limitBytes * 0.8;
+  return (
+    <section className="space-y-4 rounded-xl border border-border p-5">
+      {compute != null && (
+        <Progress aria-label={t`Hạn mức bot làm việc tháng này`} value={Math.min(100, compute)}>
+          <ProgressLabel>{t`Hạn mức bot làm việc tháng này`}</ProgressLabel>
+          <span>{compute}%</span>
+        </Progress>
+      )}
+      {usage?.limitBytes != null && (
+        <Progress
+          aria-label={t`Lưu trữ`}
+          value={Math.min(100, (100 * usage.usedBytes) / usage.limitBytes)}
+          className={warning ? "[&_[data-slot=progress-indicator]]:bg-warning" : undefined}
+        >
+          <ProgressLabel>{t`Lưu trữ`}</ProgressLabel>
+          <ProgressValue>
+            {() =>
+              t`${(usage.usedBytes / 1e9).toLocaleString("vi-VN")} / ${(usage.limitBytes ?? 0) / 1e9} GB`
+            }
+          </ProgressValue>
+        </Progress>
+      )}
+      {usage?.computerBytes != null && usage.fileBytes != null && (
+        <p className="flex flex-wrap gap-x-3 text-body-sm text-muted-foreground">
+          <span>{t`Máy bot ${(usage.computerBytes / 1e9).toLocaleString("vi-VN")} GB`}</span>
+          <span>{t`File ${(usage.fileBytes / 1e9).toLocaleString("vi-VN")} GB`}</span>
+        </p>
+      )}
+      {warning && <p className="text-warning">{t`Sắp đầy: xóa bớt file hoặc nâng gói`}</p>}
+    </section>
   );
 }
 
@@ -118,9 +165,13 @@ function SubscribeLabel({ price }: { price: string }) {
 function PlanSummary({ status, refresh }: { status: BillingStatus; refresh: () => Promise<void> }) {
   const { i18n } = useLingui();
   const locale = i18n.locale || "en";
+  const { showPlans } = useBilling();
+  const expiry = status.state === "trialing" ? status.trialEndsAt : status.currentPeriodEndsAt;
+  const days = expiry ? Math.max(0, Math.ceil((Date.parse(expiry) - Date.now()) / 86400000)) : null;
   const tiers = status.byokTiers ?? [];
   const tier = subscribedTier(status);
-  const live = byokTierChangeOffered(status);
+  const canChangePlan = status.canPay ?? status.canManage;
+  const live = byokTierChangeOffered(status, canChangePlan);
   const interval = status.byokInterval ?? "month";
   const currency = status.price?.currency ?? PLAN_CURRENCY;
   const ownKeyCents = ownKeySubscriptionCents(status);
@@ -128,7 +179,7 @@ function PlanSummary({ status, refresh }: { status: BillingStatus; refresh: () =
     ? formatBillingPrice({ amount: ownKeyCents, currency, interval, intervalCount: 1 }, locale)
     : null;
   const date = billingDateLabel(status, locale);
-  const savings = byokYearlySwitchSavings(status);
+  const savings = byokYearlySwitchSavings(status, canChangePlan);
   const annualCents = tier ? tierPriceCents(tier, "year") : null;
   const [target, setTarget] = useState<TierOffer | null>(null);
   const [yearlyOpen, setYearlyOpen] = useState(false);
@@ -149,7 +200,11 @@ function PlanSummary({ status, refresh }: { status: BillingStatus; refresh: () =
           id="billing-plan-heading"
           className="flex items-center gap-2 text-body text-muted-foreground"
         >
-          <Trans>Your subscription or API key</Trans>
+          {status.prepaid ? (
+            <Trans>Gói và thanh toán</Trans>
+          ) : (
+            <Trans>Your subscription or API key</Trans>
+          )}
           {tier && price ? (
             <Badge variant="outline" className="bg-background text-foreground">
               {tier.name}
@@ -161,11 +216,21 @@ function PlanSummary({ status, refresh }: { status: BillingStatus; refresh: () =
       <p className="mt-2 text-display font-medium tabular-nums">
         {price ?? <Trans>No plan yet</Trans>}
       </p>
+      {status.prepaid && days != null && (
+        <p>
+          <Trans>Còn {days} ngày</Trans>
+        </p>
+      )}
+      {status.prepaid && (
+        <Button variant="outline" onClick={showPlans}>
+          <Trans>Xem gói</Trans>
+        </Button>
+      )}
       {date ? <p className="mt-2 text-body text-muted-foreground">{date}</p> : null}
       {tier && price ? (
         <p className="mt-2 text-body text-muted-foreground">{machineSpec(tier)}</p>
       ) : null}
-      {status.canManage ? (
+      {canChangePlan ? (
         <div className="mt-5 flex flex-wrap items-center gap-3">
           {status.prepaid && live && tier ? (
             <Button
@@ -180,7 +245,7 @@ function PlanSummary({ status, refresh }: { status: BillingStatus; refresh: () =
                 })
               }
             >
-              <Trans>Renew</Trans>
+              <Trans>Gia hạn</Trans>
             </Button>
           ) : null}
           {live && tier ? (
@@ -492,7 +557,19 @@ function InvoiceHistory({ invoices }: { invoices: readonly BillingInvoice[] | nu
                 </div>
                 <div className="flex shrink-0 flex-col items-end gap-1">
                   <p className="tabular-nums">{amount}</p>
-                  <InvoiceStatus status={invoice.status} />
+                  {invoice.status === "underpaid" && invoice.receivedAmount != null ? (
+                    <a
+                      className="text-warning underline"
+                      href={`/billing/pay/${encodeURIComponent(invoice.id)}`}
+                    >
+                      <Trans>
+                        Còn thiếu{" "}
+                        {(invoice.amountMinor - invoice.receivedAmount).toLocaleString("vi-VN")} đ
+                      </Trans>
+                    </a>
+                  ) : (
+                    <InvoiceStatus status={invoice.status} />
+                  )}
                 </div>
               </li>
             );

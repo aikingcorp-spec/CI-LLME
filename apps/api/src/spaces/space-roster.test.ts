@@ -37,6 +37,7 @@ it("keeps instruction history out of the roster and returns it on the single-bot
     createdAt,
     updatedAt: createdAt,
     thread: { id: `thread-${index}`, reads: [] },
+    agentImports: [],
     runs: [],
     computer: null,
   }));
@@ -101,7 +102,7 @@ it("keeps instruction history out of the roster and returns it on the single-bot
     ).length,
   ).toBe(0);
   expect(findMany).toHaveBeenLastCalledWith(
-    expect.objectContaining({ omit: { instructionHistory: true } }),
+    expect.objectContaining({ omit: { instructionHistory: true, templateSnapshot: true } }),
   );
 
   const bot = await call<Bot>("bots/get", { botId: bots[0]!.id });

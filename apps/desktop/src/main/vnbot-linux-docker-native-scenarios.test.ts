@@ -2,17 +2,13 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import {
-  LINUX_COMPUTER_IMAGE_CONTEXT_FILES,
-  LINUX_SUPERVISOR_ENTRY,
-  nativeBundleFiles,
-} from "../../scripts/native-bundle-contract.mjs";
+import { SUPERVISOR_ENTRY } from "../../scripts/native-bundle-contract.mjs";
 import type { NativeRuntimeService } from "./native-runtime.js";
 import { NativeRuntime } from "./native-runtime.js";
 import { prepareCurrentNativeLayout } from "./this-computer/native-stack.js";
 import {
   probeDockerAvailability,
-  startLinuxManagedSupervisor,
+  startManagedSupervisor,
   supervisorEnvironment,
 } from "./this-computer/native-supervisor.js";
 
@@ -46,86 +42,95 @@ function trackedService(name: string, log: string[], failStart?: Error): NativeR
   };
 }
 
-describe("VNBot 0.6.0 Linux Docker native desktop scenarios", () => {
-  it("starts the bundled supervisor with bundled node on Linux when Docker is usable and exposes docker env", async () => {
-    const startedOptions: Array<{
-      executable: string;
-      args: string[];
-      cwd: string;
-      env: NodeJS.ProcessEnv;
-      ready: (signal: AbortSignal) => Promise<void>;
-    }> = [];
-    const stop = vi.fn(async () => undefined);
-    const fetchMock = vi.fn(async (url: string | URL | Request) => {
-      expect(String(url)).toBe("http://127.0.0.1:47123/health");
-      return Response.json({ ok: true, image: "rakazo/computer:local" });
-    });
+describe("VNBot 0.6.0 native Docker scenarios", () => {
+  it.each(["linux", "win32", "darwin"] as const)(
+    "owns a healthy bundled supervisor on %s",
+    async (platform) => {
+      const paths = platform === "win32" ? path.win32 : path.posix;
+      const bundle = platform === "win32" ? "C:/Program Files/VNBot" : "/opt/VNBot Desktop";
+      const node = paths.join(bundle, platform === "win32" ? "node.exe" : "node");
+      const startedOptions: Array<{
+        executable: string;
+        args: string[];
+        cwd: string;
+        env: NodeJS.ProcessEnv;
+        ready: (signal: AbortSignal) => Promise<void>;
+      }> = [];
+      const stop = vi.fn(async () => undefined);
+      const fetchMock = vi.fn(async (url: string | URL | Request) => {
+        expect(String(url)).toBe("http://127.0.0.1:47123/health");
+        return Response.json({ ok: true, image: "rakazo/computer:local" });
+      });
 
-    const result = await startLinuxManagedSupervisor({
-      platform: "linux",
-      bundle: "/opt/vnbot/native",
-      node: "/opt/vnbot/vnbot",
-      cwd: "/home/user/.config/vnbot/native/current",
-      dataDir: "/home/user/.config/vnbot/native/current/data",
-      secrets: VALID_SECRETS,
-      sourceEnv: {
-        PATH: "/usr/bin:/bin",
-        HOME: "/home/user",
-        // Even if set in user's shell, packaged Linux must never switch to a public registry image.
-        RAKAZO_COMPUTER_IMAGE: "ghcr.io/elie222/rakazo/computer:edge",
-      },
-      exists: (file) =>
-        file === "/usr/bin/docker" ||
-        file === path.join("/opt/vnbot/native", LINUX_SUPERVISOR_ENTRY) ||
-        file === path.join("/opt/vnbot/native", "infra", "sandboxes", "computer", "Dockerfile"),
-      runDocker: vi.fn(async () => ({ code: 0, stdout: "27.5.1\n", stderr: "" })),
-      allocatePort: vi.fn(async () => 47123),
-      fetch: fetchMock as unknown as typeof fetch,
-      createProcess: (options) => {
-        startedOptions.push({
-          executable: options.executable,
-          args: options.args,
-          cwd: options.cwd,
-          env: options.env,
-          ready: options.ready,
-        });
-        return {
-          start: vi.fn(async (signal: AbortSignal) => {
-            await options.ready(signal);
-          }),
-          stop,
-        };
-      },
-    });
+      const result = await startManagedSupervisor({
+        platform,
+        bundle,
+        node,
+        cwd: "/home/user/.config/vnbot/native/current",
+        dataDir: "/home/user/.config/vnbot/native/current/data",
+        secrets: VALID_SECRETS,
+        sourceEnv: {
+          PATH: "/usr/bin:/bin",
+          HOME: "/home/user",
+          // Even if set in the shell, the packaged supervisor must never switch to a public registry image.
+          RAKAZO_COMPUTER_MEMORY: "0",
+          SANDBOX_COMPUTER_MOUNTS: "/unsafe:/mnt/unsafe",
+          RAKAZO_COMPUTER_IMAGE: "ghcr.io/elie222/rakazo/computer:edge",
+        },
+        exists: () => true,
+        freeBytes: async () => 4_000_000_000,
+        runDocker: vi.fn(async () => ({ code: 0, stdout: "27.5.1\n", stderr: "" })),
+        allocatePort: vi.fn(async () => 47123),
+        fetch: fetchMock as unknown as typeof fetch,
+        createProcess: (options) => {
+          startedOptions.push({
+            executable: options.executable,
+            args: options.args,
+            cwd: options.cwd,
+            env: options.env,
+            ready: options.ready,
+          });
+          return {
+            start: vi.fn(async (signal: AbortSignal) => {
+              await options.ready(signal);
+            }),
+            stop,
+          };
+        },
+      });
 
-    expect(result.sandboxEnv).toEqual({
-      SANDBOX_PROVIDER: "docker",
-      SANDBOX_SUPERVISOR_URL: "http://127.0.0.1:47123",
-      SANDBOX_SUPERVISOR_TOKEN: VALID_SECRETS.supervisor,
-    });
-    expect(result.service).toBeDefined();
-    expect(startedOptions).toHaveLength(1);
-    const proc = startedOptions[0]!;
-    expect(proc.executable).toBe("/opt/vnbot/vnbot");
-    expect(proc.args).toEqual([path.join("/opt/vnbot/native", LINUX_SUPERVISOR_ENTRY)]);
-    expect(proc.args.join(" ")).not.toContain("tsx");
-    expect(proc.env.SUPERVISOR_HOST).toBe("127.0.0.1");
-    expect(proc.env.SUPERVISOR_PORT).toBe("47123");
-    expect(proc.env.SANDBOX_SUPERVISOR_TOKEN).toBe(VALID_SECRETS.supervisor);
-    expect(proc.env.DATA_DIR).toBe("/home/user/.config/vnbot/native/current/data");
-    expect(proc.env.RAKAZO_COMPUTER_CONTEXT).toBe(
-      path.join("/opt/vnbot/native", "infra", "sandboxes", "computer"),
-    );
-    expect(proc.env.RAKAZO_COMPUTER_IMAGE).toBeUndefined();
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect(result.sandboxEnv).toEqual({
+        SANDBOX_PROVIDER: "docker",
+        SANDBOX_SUPERVISOR_URL: "http://127.0.0.1:47123",
+        SANDBOX_SUPERVISOR_TOKEN: VALID_SECRETS.supervisor,
+      });
+      expect(result.service).toBeDefined();
+      expect(startedOptions).toHaveLength(1);
+      const proc = startedOptions[0]!;
+      expect(proc.executable).toBe(node);
+      expect(proc.args).toEqual([paths.join(bundle, SUPERVISOR_ENTRY)]);
+      expect(proc.args.join(" ")).not.toContain("tsx");
+      expect(proc.env.SUPERVISOR_HOST).toBe("127.0.0.1");
+      expect(proc.env.SUPERVISOR_PORT).toBe("47123");
+      expect(proc.env.SANDBOX_SUPERVISOR_TOKEN).toBe(VALID_SECRETS.supervisor);
+      expect(proc.env.DATA_DIR).toBe("/home/user/.config/vnbot/native/current/data");
+      expect(proc.env.RAKAZO_COMPUTER_CONTEXT).toBe(
+        paths.join(bundle, "infra", "sandboxes", "computer"),
+      );
+      expect(proc.env.SANDBOX_COMPUTER_MOUNTS).toBeUndefined();
+      expect(proc.env.RAKAZO_COMPUTER_IMAGE).toBeUndefined();
+      if (platform !== "linux") expect(proc.env.SANDBOX_CONTROL_VIA_LOOPBACK).toBe("true");
+      expect(proc.env.RAKAZO_COMPUTER_MEMORY).toBe("2g");
+      expect(fetchMock).toHaveBeenCalledTimes(1);
 
-    await result.service!.stop();
-    expect(stop).toHaveBeenCalledTimes(1);
-  });
+      await result.service!.stop();
+      expect(stop).toHaveBeenCalledTimes(1);
+    },
+  );
 
   it("falls back to SANDBOX_PROVIDER=none with docker-missing when Docker is absent or stopped on Linux", async () => {
     const createProcess = vi.fn();
-    const absent = await startLinuxManagedSupervisor({
+    const absent = await startManagedSupervisor({
       platform: "linux",
       bundle: "/opt/vnbot/native",
       node: "/opt/vnbot/vnbot",
@@ -138,15 +143,24 @@ describe("VNBot 0.6.0 Linux Docker native desktop scenarios", () => {
     });
     expect(absent.sandboxEnv).toEqual({
       SANDBOX_PROVIDER: "none",
-      SANDBOX_FALLBACK_REASON: "docker-missing",
+      SANDBOX_FALLBACK_REASON: "runtime-missing",
     });
     expect(absent.service).toBeUndefined();
     expect(createProcess).not.toHaveBeenCalled();
 
+    const lowDisk = await probeDockerAvailability({
+      platform: "linux",
+      sourceEnv: { PATH: "/usr/bin:/bin" },
+      exists: () => true,
+      freeBytes: async () => 2_999_999_999,
+      runDocker: async () => ({ code: 0, stdout: "/var/lib/docker", stderr: "" }),
+    });
+    expect(lowDisk).toEqual({ ok: false, reason: "low-disk" });
     const daemonStopped = await probeDockerAvailability({
       platform: "linux",
       sourceEnv: { PATH: "/usr/bin:/bin" },
       exists: (file) => file === "/usr/bin/docker",
+      freeBytes: async () => 4_000_000_000,
       runDocker: vi.fn(async () => ({
         code: 1,
         stdout: "",
@@ -154,12 +168,31 @@ describe("VNBot 0.6.0 Linux Docker native desktop scenarios", () => {
           "Cannot connect to the Docker daemon at unix:///var/run/docker.sock. Is the docker daemon running?",
       })),
     });
-    expect(daemonStopped).toEqual({ ok: false, reason: "docker-missing" });
+    expect(daemonStopped).toEqual({ ok: false, reason: "runtime-stopped" });
   });
 
+  it("starts a stopped local service and probes again before reporting ready", async () => {
+    const runDocker = vi
+      .fn()
+      .mockResolvedValueOnce({ code: 1, stderr: "Cannot connect to the Docker daemon", stdout: "" })
+      .mockResolvedValueOnce({ code: 0, stderr: "", stdout: "" })
+      .mockResolvedValueOnce({ code: 0, stderr: "", stdout: "/var/lib/docker" });
+    const result = await probeDockerAvailability({
+      platform: "linux",
+      sourceEnv: { PATH: "/usr/bin" },
+      exists: (file) => file === "/usr/bin/docker",
+      runDocker,
+      freeBytes: async () => 3_000_000_000,
+    });
+    expect(result).toEqual({ ok: true, binary: "/usr/bin/docker" });
+    expect(runDocker.mock.calls[1]?.slice(0, 2)).toEqual([
+      "/usr/bin/systemctl",
+      ["--no-ask-password", "start", "docker.service"],
+    ]);
+  });
   it("falls back to SANDBOX_PROVIDER=none with docker-permission-denied when the Linux account lacks socket access", async () => {
     const createProcess = vi.fn();
-    const result = await startLinuxManagedSupervisor({
+    const result = await startManagedSupervisor({
       platform: "linux",
       bundle: "/opt/vnbot/native",
       node: "/opt/vnbot/vnbot",
@@ -168,6 +201,7 @@ describe("VNBot 0.6.0 Linux Docker native desktop scenarios", () => {
       secrets: VALID_SECRETS,
       sourceEnv: { PATH: "/usr/bin:/bin" },
       exists: (file) => file === "/usr/bin/docker",
+      freeBytes: async () => 4_000_000_000,
       runDocker: vi.fn(async () => ({
         code: 1,
         stdout: "",
@@ -179,7 +213,7 @@ describe("VNBot 0.6.0 Linux Docker native desktop scenarios", () => {
 
     expect(result.sandboxEnv).toEqual({
       SANDBOX_PROVIDER: "none",
-      SANDBOX_FALLBACK_REASON: "docker-permission-denied",
+      SANDBOX_FALLBACK_REASON: "runtime-permission-denied",
     });
     expect(result.service).toBeUndefined();
     expect(createProcess).not.toHaveBeenCalled();
@@ -192,7 +226,7 @@ describe("VNBot 0.6.0 Linux Docker native desktop scenarios", () => {
     const stop = vi.fn(async () => undefined);
     const createProcess = vi.fn(() => ({ start, stop }));
 
-    const result = await startLinuxManagedSupervisor({
+    const result = await startManagedSupervisor({
       platform: "linux",
       bundle: "/opt/vnbot/native",
       node: "/opt/vnbot/vnbot",
@@ -202,8 +236,9 @@ describe("VNBot 0.6.0 Linux Docker native desktop scenarios", () => {
       sourceEnv: { PATH: "/usr/bin:/bin" },
       exists: (file) =>
         file === "/usr/bin/docker" ||
-        file === path.join("/opt/vnbot/native", LINUX_SUPERVISOR_ENTRY) ||
+        file === path.join("/opt/vnbot/native", SUPERVISOR_ENTRY) ||
         file === path.join("/opt/vnbot/native", "infra", "sandboxes", "computer", "Dockerfile"),
+      freeBytes: async () => 4_000_000_000,
       runDocker: vi.fn(async () => ({ code: 0, stdout: "27.5.1\n", stderr: "" })),
       allocatePort: vi.fn(async () => 47124),
       createProcess,
@@ -218,32 +253,6 @@ describe("VNBot 0.6.0 Linux Docker native desktop scenarios", () => {
     expect(start).toHaveBeenCalledTimes(1);
     expect(stop).toHaveBeenCalledTimes(1);
   });
-
-  it.each(["win32", "darwin"] as const)(
-    "keeps packaged %s exactly on 0.5.1 behavior without spawning a managed supervisor",
-    async (platform) => {
-      const createProcess = vi.fn();
-      const runDocker = vi.fn();
-
-      const result = await startLinuxManagedSupervisor({
-        platform,
-        bundle: "/app/native",
-        node: "/app/vnbot",
-        cwd: "/tmp/native",
-        dataDir: "/tmp/native/data",
-        secrets: VALID_SECRETS,
-        sourceEnv: { PATH: "/usr/bin:/bin" },
-        exists: () => true,
-        runDocker,
-        createProcess,
-      });
-
-      expect(result.sandboxEnv).toEqual({ SANDBOX_PROVIDER: "none" });
-      expect(result.service).toBeUndefined();
-      expect(createProcess).not.toHaveBeenCalled();
-      expect(runDocker).not.toHaveBeenCalled();
-    },
-  );
 
   it("persists a >=32-char supervisor token across restarts and backfills 0.5.1 credentials.json without touching existing secrets", async () => {
     const freshRoot = makeTempDir("vnbot-linux-fresh-");
@@ -299,45 +308,34 @@ describe("VNBot 0.6.0 Linux Docker native desktop scenarios", () => {
 
     await runtime.start();
     expect(order).toEqual([
-      "start:supervisor",
       "start:postgres",
       "migrate",
+      "start:supervisor",
       "start:api",
       "start:worker",
     ]);
 
     await runtime.stop();
-    expect(order.slice(5)).toEqual(["stop:worker", "stop:api", "stop:postgres", "stop:supervisor"]);
+    expect(order.slice(5)).toEqual(["stop:worker", "stop:api", "stop:supervisor", "stop:postgres"]);
 
     const failOrder: string[] = [];
     const failing = new NativeRuntime({
       supervisor: trackedService("supervisor", failOrder),
-      postgres: trackedService("postgres", failOrder, new Error("pg failed")),
+      postgres: trackedService("postgres", failOrder),
       migrate: async () => undefined,
-      api: trackedService("api", failOrder),
+      api: trackedService("api", failOrder, new Error("api failed")),
       worker: trackedService("worker", failOrder),
       origin: "http://127.0.0.1:4174",
     });
     await expect(failing.start()).rejects.toThrow("Native runtime could not start.");
     expect(failOrder).toEqual([
-      "start:supervisor",
       "start:postgres",
-      "stop:postgres",
+      "start:supervisor",
+      "start:api",
+      "stop:api",
       "stop:supervisor",
+      "stop:postgres",
     ]);
-  });
-
-  it("ships the bundled supervisor and computer build context in the native bundle contract on Linux only", () => {
-    const linuxFiles = nativeBundleFiles("linux");
-    expect(linuxFiles).toContain(LINUX_SUPERVISOR_ENTRY);
-    for (const file of LINUX_COMPUTER_IMAGE_CONTEXT_FILES) {
-      expect(linuxFiles).toContain(`infra/sandboxes/computer/${file}`);
-    }
-    for (const platform of ["win32", "darwin"] as const) {
-      const files = nativeBundleFiles(platform);
-      expect(files).not.toContain(LINUX_SUPERVISOR_ENTRY);
-      expect(files.some((entry) => entry.startsWith("infra/sandboxes/computer/"))).toBe(false);
-    }
   });
 
   it("never forwards RAKAZO_COMPUTER_IMAGE into the managed supervisor environment", () => {
@@ -358,3 +356,45 @@ describe("VNBot 0.6.0 Linux Docker native desktop scenarios", () => {
     expect(env.SUPERVISOR_PORT).toBe("7099");
   });
 });
+
+it.each(["win32", "darwin"] as const)(
+  "A02 opens a stopped Docker Desktop on %s, then inspects the app data disk",
+  async (platform) => {
+    const binary =
+      platform === "win32"
+        ? String.raw`C:\Program Files\Docker\Docker\resources\bin\docker.exe`
+        : "/Applications/Docker.app/Contents/Resources/bin/docker";
+    const stopped = {
+      code: 1,
+      stdout: "",
+      stderr:
+        platform === "win32"
+          ? "error during connect: The system cannot find the file specified"
+          : "failed to connect to the docker API at unix:///example/docker.sock: connect: no such file or directory",
+    };
+    const runDocker = vi
+      .fn()
+      .mockResolvedValueOnce(stopped)
+      .mockResolvedValueOnce({ code: 0, stdout: "/var/lib/docker", stderr: "" })
+      .mockResolvedValue(stopped);
+    const launchDockerApp = vi.fn(async () => "Docker Desktop");
+    const onOpeningDocker = vi.fn();
+    const freeBytes = vi.fn(async () => 4_000_000_000);
+    const input = {
+      platform,
+      sourceEnv: {},
+      exists: (file: string) => file === binary,
+      diskDirectory: "profile",
+      launchDockerApp,
+      onOpeningDocker,
+      freeBytes,
+      runDocker,
+      dockerStartupTimeoutMs: 0,
+    };
+    expect(await probeDockerAvailability(input)).toEqual({ ok: true, binary });
+    expect(launchDockerApp).toHaveBeenCalledWith(platform, binary);
+    expect(onOpeningDocker).toHaveBeenCalledOnce();
+    expect(freeBytes).toHaveBeenCalledWith("profile");
+    expect(await probeDockerAvailability(input)).toEqual({ ok: false, reason: "runtime-stopped" });
+  },
+);

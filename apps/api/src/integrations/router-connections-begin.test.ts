@@ -84,6 +84,7 @@ describe("connections.begin", () => {
             connectorId: "composio",
             provider: "gmail",
             displayName: "Gmail",
+            callbackAttempt: "920bd6c0-8114-4461-bbf2-013ae2904355",
           },
         }),
       }),
@@ -92,7 +93,11 @@ describe("connections.begin", () => {
 
     expect(response.status).toBe(200);
     expect(begin).toHaveBeenCalledWith(
-      { provider: "gmail", redirectUrl: "http://127.0.0.1:5173/integrations/callback" },
+      {
+        provider: "gmail",
+        redirectUrl:
+          "http://127.0.0.1:5173/integrations/callback?attempt=920bd6c0-8114-4461-bbf2-013ae2904355",
+      },
       expect.anything(),
     );
     // Complete and revoke hold the same lock across provider calls; begin must outwait them.

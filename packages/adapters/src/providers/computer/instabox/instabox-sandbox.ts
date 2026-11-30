@@ -561,7 +561,8 @@ function isFailedOperation(error: unknown): boolean {
 }
 
 function specOf(size: ComputerSize): InstaboxSpec {
-  const { vcpus, memoryGb } = COMPUTER_SIZE_SPECS[size];
+  const { vcpus, memoryGb } =
+    size === "small" ? { vcpus: 2, memoryGb: 4 } : COMPUTER_SIZE_SPECS[size];
   return { vcpus, memMiB: memoryGb * 1024 };
 }
 

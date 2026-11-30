@@ -1,6 +1,5 @@
 import { execFile } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { existsSync } from "node:fs";
 import { access, lstat, mkdir, readdir, readFile, realpath, rename, stat } from "node:fs/promises";
 import path from "node:path";
 import { setTimeout } from "node:timers/promises";
@@ -16,10 +15,6 @@ import {
 import { createRemoteDeviceKey } from "@rakazo/auth/remote-device-key";
 import type { DesktopLocalStackState } from "@rakazo/contracts";
 import {
-  DEV_SUPERVISOR_TOKEN_PLACEHOLDER,
-  EXAMPLE_SUPERVISOR_TOKEN_PLACEHOLDER,
-} from "@rakazo/core/node/secrets-guard";
-import {
   nativeBundleFiles as contractBundleFiles,
   nativeBundleManifest as contractBundleManifest,
   isNativePostgresVersion,
@@ -34,16 +29,18 @@ import {
   NATIVE_POSTGRES_MAJOR,
 } from "../native-postgres-layout.js";
 import { createNativeProcess, createPostgresProcess } from "../native-process.js";
+import type { NativeRuntimeService } from "../native-runtime.js";
 import { NativeRuntime } from "../native-runtime.js";
 import { smokeLog } from "../native-smoke.js";
 import { nativeWeb } from "../native-web.js";
 import { postgresReady } from "../postgres-ready.js";
 import { readPrivateFile, writePrivateFile } from "../setup/setup-store.js";
 import { ensureWindowsLinks } from "../windows-links.js";
-import type { RunDocker } from "./docker-cli.js";
-import { dockerSpawnEnv, resolveDockerBinary, runDocker } from "./docker-cli.js";
 import { allocateLoopbackPort } from "./local-stack.js";
-import { startLinuxManagedSupervisor } from "./native-supervisor.js";
+import { startManagedSupervisor } from "./native-supervisor.js";
+
+export type { NativeSandboxEnv } from "./native-sandbox-provider.js";
+export { detectNativeSandboxProvider } from "./native-sandbox-provider.js";
 
 const LEGACY_SECRET_KEYS = ["owner", "runtime", "auth", "encryption", "token", "screen"] as const;
 const SECRET_KEYS = [...LEGACY_SECRET_KEYS, "supervisor"] as const;
@@ -103,94 +100,6 @@ export function nativeBundleDirectory(input: {
   return input.packaged
     ? path.join(input.resourcesPath, "native")
     : path.join(input.appPath, "build", "native");
-}
-
-const DEFAULT_SANDBOX_SUPERVISOR_URL = "http://127.0.0.1:7091";
-const DOCKER_INFO_TIMEOUT_MS = 5_000;
-const SUPERVISOR_HEALTH_TIMEOUT_MS = 2_000;
-const PLACEHOLDER_SUPERVISOR_TOKENS = new Set([
-  DEV_SUPERVISOR_TOKEN_PLACEHOLDER,
-  EXAMPLE_SUPERVISOR_TOKEN_PLACEHOLDER,
-]);
-
-export type NativeSandboxEnv =
-  | { SANDBOX_PROVIDER: "none" }
-  | {
-      SANDBOX_PROVIDER: "docker";
-      SANDBOX_SUPERVISOR_URL: string;
-      SANDBOX_SUPERVISOR_TOKEN: string;
-    };
-
-/**
- * Enables Docker sandboxes only when Docker daemon, a dedicated supervisor token (>= 32 chars),
- * and a healthy supervisor endpoint are all available; otherwise keeps `none` so host computer access works.
- */
-export async function detectNativeSandboxProvider(input: {
-  sourceEnv: NodeJS.ProcessEnv;
-  secrets?: Pick<NativeSecrets, "auth" | "screen">;
-  platform?: NodeJS.Platform;
-  exists?: (file: string) => boolean;
-  runDocker?: RunDocker;
-  fetch?: typeof fetch;
-  signal?: AbortSignal;
-}): Promise<NativeSandboxEnv> {
-  const token = input.sourceEnv.SANDBOX_SUPERVISOR_TOKEN?.trim() ?? "";
-  if (
-    !token ||
-    token.length < 32 ||
-    PLACEHOLDER_SUPERVISOR_TOKENS.has(token) ||
-    (input.secrets && (token === input.secrets.auth || token === input.secrets.screen))
-  ) {
-    return { SANDBOX_PROVIDER: "none" };
-  }
-  const platform = input.platform ?? process.platform;
-  const checkExists = input.exists ?? existsSync;
-  const binary = resolveDockerBinary(platform, input.sourceEnv, checkExists);
-  if (!binary) return { SANDBOX_PROVIDER: "none" };
-
-  const dockerRunner = input.runDocker ?? runDocker;
-  try {
-    const info = await dockerRunner(binary, ["info", "--format", "{{.ServerVersion}}"], {
-      cwd: process.cwd(),
-      env: dockerSpawnEnv(platform, input.sourceEnv, binary),
-      timeoutMs: DOCKER_INFO_TIMEOUT_MS,
-      ...(input.signal ? { signal: input.signal } : {}),
-    });
-    if (info.code !== 0 || !info.stdout.trim()) return { SANDBOX_PROVIDER: "none" };
-  } catch {
-    return { SANDBOX_PROVIDER: "none" };
-  }
-
-  let supervisorUrl: URL;
-  try {
-    supervisorUrl = new URL(
-      input.sourceEnv.SANDBOX_SUPERVISOR_URL?.trim() || DEFAULT_SANDBOX_SUPERVISOR_URL,
-    );
-  } catch {
-    return { SANDBOX_PROVIDER: "none" };
-  }
-  if (supervisorUrl.protocol !== "http:" && supervisorUrl.protocol !== "https:") {
-    return { SANDBOX_PROVIDER: "none" };
-  }
-
-  const request = input.fetch ?? fetch;
-  const timeout = AbortSignal.timeout(SUPERVISOR_HEALTH_TIMEOUT_MS);
-  const signal = input.signal ? AbortSignal.any([timeout, input.signal]) : timeout;
-  try {
-    const response = await request(`${supervisorUrl.origin}/health`, {
-      signal,
-      redirect: "error",
-    });
-    if (!response.ok) return { SANDBOX_PROVIDER: "none" };
-  } catch {
-    return { SANDBOX_PROVIDER: "none" };
-  }
-
-  return {
-    SANDBOX_PROVIDER: "docker",
-    SANDBOX_SUPERVISOR_URL: supervisorUrl.origin,
-    SANDBOX_SUPERVISOR_TOKEN: token,
-  };
 }
 
 /**
@@ -667,6 +576,7 @@ export class NativeStackController {
       issuerPin?: string;
       /** Loopback host-computer connection. Absent or non-loopback stays closed. */
       hostComputer?: { url: string; token: string };
+      notify?: (message: string) => void;
       onState(state: DesktopLocalStackState): void;
     },
   ) {}
@@ -841,148 +751,154 @@ export class NativeStackController {
     this.workerHealth = health;
     const node = path.join(bundle, NODE_NAME);
     const dataDir = path.join(prepared.root, "files");
-    const managedSupervisor = await startLinuxManagedSupervisor({
-      bundle,
-      node,
-      cwd: prepared.root,
-      dataDir,
-      secrets: prepared.secrets,
-      sourceEnv: this.input.env,
-      signal,
+    let openDockerDesktop = false;
+    let ownedSupervisor: NativeRuntimeService | undefined;
+    const env = {
+      ...base,
+      RAKAZO_IDENTITY_EXCHANGE: JSON.stringify(identity),
+      RAKAZO_REMOTE_NAME_SUFFIX: this.input.env.RAKAZO_REMOTE_NAME_SUFFIX,
+      RAKAZO_DB_PACKAGE_DIR: path.join(bundle, "packages", "db"),
+      DATABASE_URL: database("rakazo_app", prepared.secrets.runtime),
+      API_HOST: "127.0.0.1",
+      API_PORT: String(apiPort),
+      WEB_ORIGIN: this.url,
+      BETTER_AUTH_URL: this.url,
+      BETTER_AUTH_SECRET: prepared.secrets.auth,
+      ENCRYPTION_KEY: prepared.secrets.encryption,
+      SCREEN_PROXY_SECRET: prepared.secrets.screen,
+      RAKAZO_DESKTOP_STACK_TOKEN: prepared.secrets.token,
+      RAKAZO_IMAGE_TAG: "native",
+      DATA_DIR: dataDir,
+      WORKER_HEALTH_FILE: health,
+      SANDBOX_PROVIDER: "none",
+      SANDBOX_HOST_URL: "",
+      SANDBOX_HOST_TOKEN: "",
+      // Only this computer can reach the local native stack, so its own endpoints and curated stdio MCP servers are allowed.
+      ...desktopMcpEnv(this.input.env, process.platform),
+      // 0.3.9 accounts have no identity binding; the first verified sign-in of the same email claims one.
+      ...(receipt ? { RAKAZO_LEGACY_ACCOUNTS: "claimable" } : {}),
+    };
+    const serviceEnv = {
+      ...env,
+      ...nativeHostComputerEnv(this.input.hostComputer),
+    };
+    const service = (entry: string, ready: (readySignal: AbortSignal) => Promise<void>) =>
+      createNativeProcess({
+        executable: node,
+        args: [path.join(bundle, entry)],
+        cwd: prepared.root,
+        env: serviceEnv,
+        ready,
+        startupTimeoutMs: FIRST_START_TIMEOUT_MS,
+      });
+    const api = service("apps/api/dist/index.js", (readySignal) =>
+      poll(
+        readySignal,
+        async () =>
+          (
+            await fetch(`http://127.0.0.1:${apiPort}/health`, {
+              signal: readySignal,
+              redirect: "error",
+            })
+          ).ok,
+      ),
+    );
+    const web = nativeWeb({
+      portalOrigin: identity.centralOrigin,
+      port: prepared.webPort,
+      apiPort,
+      web: path.join(bundle, "apps", "web", "dist"),
+      token: prepared.secrets.token,
+      screenProxySecret: prepared.secrets.screen,
     });
-    const ownedSupervisor = managedSupervisor.service;
-    try {
-      const env = {
-        ...base,
-        RAKAZO_IDENTITY_EXCHANGE: JSON.stringify(identity),
-        RAKAZO_REMOTE_NAME_SUFFIX: this.input.env.RAKAZO_REMOTE_NAME_SUFFIX,
-        RAKAZO_DB_PACKAGE_DIR: path.join(bundle, "packages", "db"),
-        DATABASE_URL: database("rakazo_app", prepared.secrets.runtime),
-        API_HOST: "127.0.0.1",
-        API_PORT: String(apiPort),
-        WEB_ORIGIN: this.url,
-        BETTER_AUTH_URL: this.url,
-        BETTER_AUTH_SECRET: prepared.secrets.auth,
-        ENCRYPTION_KEY: prepared.secrets.encryption,
-        SCREEN_PROXY_SECRET: prepared.secrets.screen,
-        RAKAZO_DESKTOP_STACK_TOKEN: prepared.secrets.token,
-        RAKAZO_IMAGE_TAG: "native",
-        DATA_DIR: dataDir,
-        WORKER_HEALTH_FILE: health,
-        SANDBOX_PROVIDER: "none",
-        SANDBOX_HOST_URL: "",
-        SANDBOX_HOST_TOKEN: "",
-        // Only this computer can reach the local native stack, so its own endpoints and curated stdio MCP servers are allowed.
-        ...desktopMcpEnv(this.input.env, process.platform),
-        // 0.3.9 accounts have no identity binding; the first verified sign-in of the same email claims one.
-        ...(receipt ? { RAKAZO_LEGACY_ACCOUNTS: "claimable" } : {}),
-      };
-      const serviceEnv = {
-        ...env,
-        ...nativeHostComputerEnv(this.input.hostComputer),
-        ...managedSupervisor.sandboxEnv,
-      };
-      const service = (entry: string, ready: (readySignal: AbortSignal) => Promise<void>) =>
-        createNativeProcess({
-          executable: node,
-          args: [path.join(bundle, entry)],
-          cwd: prepared.root,
-          env: serviceEnv,
-          ready,
-          startupTimeoutMs: FIRST_START_TIMEOUT_MS,
-        });
-      const api = service("apps/api/dist/index.js", (readySignal) =>
-        poll(
-          readySignal,
-          async () =>
-            (
-              await fetch(`http://127.0.0.1:${apiPort}/health`, {
-                signal: readySignal,
-                redirect: "error",
-              })
-            ).ok,
-        ),
-      );
-      const web = nativeWeb({
-        portalOrigin: identity.centralOrigin,
-        port: prepared.webPort,
-        apiPort,
-        web: path.join(bundle, "apps", "web", "dist"),
-        token: prepared.secrets.token,
-        screenProxySecret: prepared.secrets.screen,
-      });
-      let bootTime = 0;
-      this.runtime = new NativeRuntime({
-        origin: this.url,
-        ...(ownedSupervisor
-          ? {
-              supervisor: {
-                async start() {},
-                stop: () => ownedSupervisor.stop(),
-              },
-            }
-          : {}),
-        postgres: createPostgresProcess({
-          bin: path.join(bundle, "pg", "bin"),
-          dataDir: prepared.dataDir,
-          options: [
-            "-h",
-            "127.0.0.1",
-            "-p",
-            String(pgPort),
-            "-c",
-            "unix_socket_directories=",
-            "-c",
-            `dynamic_library_path=${path.join(bundle, "pg", "lib")}`,
-          ],
-          cwd: prepared.root,
-          env: base,
-          ready: (readySignal) => poll(readySignal, () => postgresReady(pgPort, readySignal)),
-          startupTimeoutMs: FIRST_START_TIMEOUT_MS,
-        }),
-        migrate: async (readySignal) => {
-          const migrationEnv = {
-            ...env,
-            DATABASE_MIGRATION_URL: database("postgres", prepared.secrets.owner),
-          };
-          await run(
-            node,
-            [path.join(bundle, "apps", "api", "dist", "cli", "migrate-database.js")],
+    let bootTime = 0;
+    this.runtime = new NativeRuntime({
+      origin: this.url,
+      supervisor: {
+        start: async (signal) => {
+          const managedSupervisor = await startManagedSupervisor({
+            openDockerDesktop,
+            onOpeningDocker: () => {
+              this.update("preparing", "Đang mở Docker…");
+            },
+            onMemoryWarning: () => this.input.notify?.("Máy bot sắp dùng hết 2 GB RAM."),
             bundle,
-            migrationEnv,
-            readySignal,
+            node,
+            cwd: prepared.root,
+            dataDir,
+            secrets: prepared.secrets,
+            sourceEnv: this.input.env,
+            signal,
+          });
+          this.update("starting");
+          ownedSupervisor = managedSupervisor.service;
+          Object.assign(serviceEnv, managedSupervisor.sandboxEnv);
+        },
+        stop: async () => {
+          await ownedSupervisor?.stop();
+        },
+      },
+      postgres: createPostgresProcess({
+        bin: path.join(bundle, "pg", "bin"),
+        dataDir: prepared.dataDir,
+        options: [
+          "-h",
+          "127.0.0.1",
+          "-p",
+          String(pgPort),
+          "-c",
+          "unix_socket_directories=",
+          "-c",
+          `dynamic_library_path=${path.join(bundle, "pg", "lib")}`,
+        ],
+        cwd: prepared.root,
+        env: base,
+        ready: (readySignal) => poll(readySignal, () => postgresReady(pgPort, readySignal)),
+        startupTimeoutMs: FIRST_START_TIMEOUT_MS,
+      }),
+      migrate: async (readySignal) => {
+        const migrationEnv = {
+          ...env,
+          DATABASE_MIGRATION_URL: database("postgres", prepared.secrets.owner),
+        };
+        const output = await run(
+          node,
+          [
+            path.join(bundle, "apps", "api", "dist", "cli", "migrate-database.js"),
+            ...(process.platform === "linux" ? [] : ["--desktop-computer-host"]),
+          ],
+          bundle,
+          migrationEnv,
+          readySignal,
+        );
+        openDockerDesktop = output.split(/\r?\n/).includes("desktop-computer-host=docker");
+      },
+      api: {
+        async start(readySignal) {
+          await api.start(readySignal);
+          await web.start(readySignal);
+        },
+        async stop() {
+          await web.stop();
+          await api.stop();
+        },
+      },
+      worker: service("apps/worker/dist/index.js", (readySignal) =>
+        poll(readySignal, async () => {
+          const value: unknown = JSON.parse(await readFile(health, "utf8"));
+          return (
+            !!value &&
+            typeof value === "object" &&
+            "heartbeat" in value &&
+            typeof value.heartbeat === "number" &&
+            value.heartbeat > bootTime
           );
-        },
-        api: {
-          async start(readySignal) {
-            await api.start(readySignal);
-            await web.start(readySignal);
-          },
-          async stop() {
-            await web.stop();
-            await api.stop();
-          },
-        },
-        worker: service("apps/worker/dist/index.js", (readySignal) =>
-          poll(readySignal, async () => {
-            const value: unknown = JSON.parse(await readFile(health, "utf8"));
-            return (
-              !!value &&
-              typeof value === "object" &&
-              "heartbeat" in value &&
-              typeof value.heartbeat === "number" &&
-              value.heartbeat > bootTime
-            );
-          }),
-        ),
-      });
-      bootTime = Date.now();
-      this.update("starting");
-      signal.throwIfAborted();
-    } catch (error) {
-      await ownedSupervisor?.stop().catch(() => undefined);
-      throw error;
-    }
+        }),
+      ),
+    });
+    bootTime = Date.now();
+    this.update("starting");
+    signal.throwIfAborted();
     const runtime = this.runtime;
     const cancel = () => {
       void runtime.stop().catch(() => undefined);

@@ -6,8 +6,9 @@ import { Badge, Button, Card, CardContent, CardHeader, Skeleton } from "@rakazo/
 import { useQuery } from "@tanstack/react-query";
 import { AlertTriangle, ArrowLeft, Check, CheckCircle2, Copy, Loader2 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { VnbotWordmark } from "../../components/VnbotWordmark";
+import { botShareDestination } from "../../lib/auth/sign-in-next";
 import { followStream } from "../../lib/query/follow-stream";
 import { useSave } from "../../lib/query/query";
 import { createSpaceRpc, selectedSpaceId } from "../../lib/query/rpc";
@@ -65,6 +66,8 @@ function TransferRow({
 
 export function PrepaidPaymentPage() {
   const { orderId = "" } = useParams();
+  const [params] = useSearchParams();
+  const next = botShareDestination(params.get("next"));
   const navigate = useNavigate();
   const { t, i18n } = useLingui();
   const locale = i18n.locale || "vi";
@@ -84,11 +87,14 @@ export function PrepaidPaymentPage() {
     enabled: Boolean(orderId),
   });
   const order = orderQuery.data;
+  useEffect(() => {
+    if (next && order?.status === "paid") navigate(next, { replace: true });
+  }, [next, order?.status, navigate]);
   const refetchOrder = orderQuery.refetch;
 
   // Realtime confirmation: refetch immediately whenever the organization's billing changes.
   useEffect(() => {
-    if (!orderId || order?.status === "paid") return;
+    if (!orderId) return;
     return followStream(
       (signal) => client.notifications.subscribe(undefined, { signal }),
       (frame) => {
@@ -97,11 +103,11 @@ export function PrepaidPaymentPage() {
         }
       },
     );
-  }, [client, orderId, order?.status, refetchOrder]);
+  }, [client, orderId, refetchOrder]);
 
   // Also refresh when returning from a mobile banking app or another tab.
   const refreshIfPending = () => {
-    if (document.visibilityState === "hidden" || order?.status === "paid") return;
+    if (document.visibilityState === "hidden") return;
     void refetchOrder();
   };
   useEventListener(window, "focus", refreshIfPending);
@@ -123,7 +129,10 @@ export function PrepaidPaymentPage() {
     stale: [["billing", "order"]],
     closesScreen: true,
     onSaved: (next) => {
-      navigate(`/billing/pay/${encodeURIComponent(next.id)}`, { replace: true });
+      navigate(
+        `/billing/pay/${encodeURIComponent(next.id)}${params.toString() ? "?" + params.toString() : ""}`,
+        { replace: true },
+      );
     },
   });
 
@@ -192,6 +201,9 @@ export function PrepaidPaymentPage() {
                   {formatBillingAmount(order.amount, order.currency, locale)}
                 </span>
               </div>
+              {order.overpaidAmount && (
+                <p role="status">{t`Đã nhận thừa ${order.overpaidAmount.toLocaleString("vi-VN")} đ. AIKING sẽ liên hệ để hoàn lại.`}</p>
+              )}
               {order.periodStartsAt && new Date(order.periodStartsAt) > new Date() ? (
                 <p className="text-body-sm text-muted-foreground">
                   <Trans>
@@ -233,7 +245,7 @@ export function PrepaidPaymentPage() {
             </h1>
             {order.status === "underpaid" ? (
               <p className="text-body-sm text-muted-foreground">
-                <Trans>Remaining balance to activate your plan</Trans>
+                <Trans>Còn thiếu {remainingAmount.toLocaleString("vi-VN")} đ</Trans>
               </p>
             ) : (
               <p className="text-body-sm text-muted-foreground">
@@ -370,7 +382,9 @@ export function PrepaidPaymentPage() {
                   <Trans>Waiting for transfer confirmation…</Trans>
                 </span>
                 <span className="tabular-nums">
-                  {new Date(order.expiresAt).toLocaleTimeString(locale, {
+                  {new Date(order.expiresAt).toLocaleString(locale, {
+                    day: "2-digit",
+                    month: "2-digit",
                     hour: "2-digit",
                     minute: "2-digit",
                   })}

@@ -10,10 +10,11 @@ import { useCallback, useId, useState } from "react";
 import { rpc } from "../../../lib/query/rpc";
 import { useEventListener } from "../../../lib/use-event-listener";
 import { AgentImportPlanReview } from "./agent-import-plan";
+import { BotFileImport } from "./bot-file-import";
 import { useAgentImportSource } from "./use-agent-import-source";
 
 /** What the import comes from: a named assistant, or any other one that can answer a prompt. */
-type Origin = AgentImportAssistant["id"] | "another";
+type Origin = AgentImportAssistant["id"] | "another" | "bot-file";
 
 /** One of the bot colours per card, so each origin is told apart at a glance. */
 const ORIGIN_COLORS = ["orange", "violet", "cyan", "blue"].map(
@@ -293,9 +294,14 @@ export function AgentImportForm({
 
   function step() {
     if (plan) return <AgentImportPlanReview ids={ids} plan={plan} source={source} />;
+    if (origin === "bot-file")
+      return <BotFileImport onCreated={onCreated} onCreating={setCreating} />;
     if (!origin)
       return (
         <div data-testid="agent-import-choose" className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <Button variant="outline" onClick={() => setOrigin("bot-file")}>
+            <Trans>Nhập file bot</Trans>
+          </Button>
           {AGENT_IMPORT_ASSISTANTS.map((item, index) => (
             <OriginCard
               key={item.id}
@@ -428,7 +434,9 @@ export function AgentImportForm({
           </Button>
         ) : null}
         <h2 className="min-w-0 flex-1 truncate text-body-lg font-medium text-foreground">
-          {origin === "another" ? (
+          {origin === "bot-file" ? (
+            <Trans>Nhập file bot</Trans>
+          ) : origin === "another" ? (
             <Trans>Another assistant</Trans>
           ) : (
             (assistantName ?? <Trans>Import an agent</Trans>)

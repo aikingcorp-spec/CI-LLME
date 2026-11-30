@@ -14,6 +14,7 @@ import { useEffect, useRef, useState } from "react";
 import { BuiCard, SuccessPop } from "../../../components/ai/primitives";
 import { ErrorNotice } from "../../../components/ErrorNotice";
 import { OptionRow } from "../../../components/messages/OptionRow";
+import { watchAppDenial } from "../../../lib/integrations/app-authorization";
 import { connectMcpOauth } from "../../../lib/integrations/mcp-connect";
 import type { ArtifactTarget } from "../../../lib/pages/artifact-open";
 import { chartViewport } from "../../../lib/pages/chart-viewport";
@@ -168,14 +169,22 @@ export function AppConnectCard({
     connectionAttempt.current = controller;
     setBusy(true);
     setError(null);
+    const denial = watchAppDenial(() => {
+      if (connectionAttempt.current !== controller) return;
+      controller.abort();
+      setError(t`Bạn chưa cấp quyền cho ứng dụng.`);
+      setBusy(false);
+    });
     try {
       const started = await rpc.connections.begin({
+        callbackAttempt: denial.attempt,
         connectorId: block.connectorId,
         provider: block.provider,
         displayName: appConnectLabel(block),
       });
+      if (controller.signal.aborted) return;
       if (started.authorizationUrl) {
-        window.open(started.authorizationUrl, "rakazo-app-connect", "popup,width=560,height=720");
+        window.open(started.authorizationUrl, "_blank", "noopener,popup,width=560,height=720");
       }
       const result = await waitForSignIn(
         started.connectionId,
@@ -199,9 +208,10 @@ export function AppConnectCard({
       }
     } catch (error) {
       if (!controller.signal.aborted) {
-        setError(errorText(error, t`Could not authorize this app`));
+        setError(errorText(error, t`Không thể kết nối ứng dụng.`, "provider"));
       }
     } finally {
+      denial.close();
       if (connectionAttempt.current === controller) {
         connectionAttempt.current = null;
         setBusy(false);
@@ -236,7 +246,7 @@ export function AppConnectCard({
           <SuccessPop label={t`Connected`} />
         ) : (
           <Button disabled={busy} onClick={() => void authorize()}>
-            {busy ? t`Waiting…` : t`Connect`}
+            {busy ? t`Waiting…` : error ? t`Thử lại` : t`Connect`}
           </Button>
         )}
       </div>
