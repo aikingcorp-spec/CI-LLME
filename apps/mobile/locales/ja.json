@@ -1,0 +1,11 @@
+{
+  "ios": {
+    "NSCameraUsageDescription": "VNBot はボットへのメッセージに写真を添付するためにカメラを使用します。",
+    "NSPhotoLibraryUsageDescription": "VNBot はボットへのメッセージに画像を添付するために写真ライブラリを使用します。",
+    "NSPhotoLibraryAddUsageDescription": "VNBot は成果物からダウンロードした写真やビデオを写真ライブラリに保存します。",
+    "NSLocalNetworkUsageDescription": "VNBot はローカルネットワーク上のセルフホストの VNBot サーバーに接続します。",
+    "NSMicrophoneUsageDescription": "VNBot はボットとの音声通話にマイクを使用します。",
+    "NSSpeechRecognitionUsageDescription": "VNBot は音声通話中にあなたの話した内容をメッセージに変換します。",
+    "NSFaceIDUsageDescription": "VNBot に Face ID の使用を許可します。"
+  }
+}

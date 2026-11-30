@@ -1,0 +1,175 @@
+import { describe, expect, it } from "vitest";
+import {
+  BUILTIN_AGENT_TOOL_NAMES,
+  selectBuiltinToolsForRun,
+} from "../runs/tools/run-tool-selection.js";
+import { describeToolActivity } from "../runtime/pi/tools/pi-runtime-tools.js";
+import { FIND_TOOL, USE_TOOL } from "./builtin.tool-definition.js";
+import { CORE_BUILTIN_TOOL_NAMES, findTools, partitionTools } from "./builtin-tool-bridge.js";
+
+const ownerChat = selectBuiltinToolsForRun({
+  graphicalToolsAllowed: false,
+  groupId: null,
+  trigger: "user",
+  semanticMemoryEnabled: false,
+  historyRetrievalEnabled: true,
+  messagingChannelRun: false,
+  fleetManagement: true,
+  followUpFromUser: true,
+});
+
+const definitionBytes = (tools: typeof ownerChat) =>
+  Buffer.byteLength(
+    JSON.stringify(
+      tools.map(({ name, description, inputSchema }) => ({ name, description, inputSchema })),
+    ),
+  );
+
+describe("built-in tool bridge", () => {
+  it("lists a pinned tool set within a byte budget on an owner chat run", () => {
+    const { listed, deferred } = partitionTools(ownerChat);
+    expect(listed.map((tool) => tool.name).sort()).toEqual([
+      "add_mcp_server",
+      "ask_user",
+      "attach_file",
+      "connect_app",
+      "find_tool",
+      "list_files",
+      "list_secrets",
+      "message_bot",
+      "message_user",
+      "read_file",
+      "read_history",
+      "remember",
+      "request_secret",
+      "request_takeover",
+      "run_subagent",
+      "schedule_cancel",
+      "schedule_create",
+      "schedule_list",
+      "schedule_update",
+      "search_history",
+      "shell",
+      "skill_create",
+      "skill_read",
+      "spawn_bot",
+      "update_bot",
+      "update_preferences",
+      "use_tool",
+      "web_fetch",
+      "web_search",
+      "write_file",
+    ]);
+    // VNBot pins extra everyday tools beyond upstream (skill_create, spawn_bot, add_mcp_server with
+    // stdio, list_secrets, message_bot, schedule_update, schedule_cancel, plus user_computer_* when
+    // offered). Measured at 43,895 bytes after merging upstream v0.16.0; upstream descriptions stay
+    // verbatim, so the budget follows the measured size instead of trimming upstream copy.
+    expect(definitionBytes(listed)).toBeLessThanOrEqual(44_000);
+    expect(deferred.map((tool) => tool.name)).toEqual(
+      expect.arrayContaining(["render_plot", "create_space", "generate_secret", "scratchpad_add"]),
+    );
+  });
+
+  it("names only real built-ins as core", () => {
+    for (const name of CORE_BUILTIN_TOOL_NAMES) expect(BUILTIN_AGENT_TOOL_NAMES).toContain(name);
+  });
+
+  it("lists every tool when none is deferred", () => {
+    const core = ownerChat.filter((tool) => CORE_BUILTIN_TOOL_NAMES.has(tool.name));
+    expect(partitionTools(core)).toEqual({ listed: core, deferred: [] });
+  });
+
+  it("names deferred tools by area in find_tool, without schemas", () => {
+    const { listed, deferred } = partitionTools(ownerChat);
+    const description = listed.find((tool) => tool.name === FIND_TOOL)!.description;
+    for (const tool of deferred) expect(description).toContain(tool.name);
+    expect(description).toContain("secrets:\n");
+    expect(description).not.toContain("inputSchema");
+    expect(listed.some((tool) => tool.name === USE_TOOL)).toBe(true);
+  });
+
+  it("finds exact names and ranks a query over names, descriptions and parameters", () => {
+    const { deferred } = partitionTools(ownerChat);
+    const plot = findTools(deferred, { names: ["render_plot", "shell", "nope"] });
+    expect(plot.tools.map((tool) => tool.name)).toEqual(["render_plot"]);
+    expect(plot.tools[0]!.inputSchema).toEqual(
+      deferred.find((tool) => tool.name === "render_plot")!.inputSchema,
+    );
+    expect(plot.unknown).toEqual(["shell", "nope"]);
+
+    const names = (query: string) => findTools(deferred, { query }).tools.map((tool) => tool.name);
+    expect(names("chart")).toContain("render_plot");
+    expect(names("new space")[0]).toBe("create_space");
+    expect(names("generate password")[0]).toBe("generate_secret");
+    expect(names("scratchpad add")[0]).toBe("scratchpad_add");
+    expect(names("scratchpad").length).toBe(3);
+    expect(findTools(deferred, { query: "zzzz" })).toMatchObject({
+      tools: [],
+      hint: expect.any(String),
+    });
+  });
+
+  it("never finds a tool the bot turned off", () => {
+    const { listed, deferred } = partitionTools(
+      selectBuiltinToolsForRun({
+        graphicalToolsAllowed: false,
+        groupId: null,
+        trigger: "user",
+        semanticMemoryEnabled: false,
+        messagingChannelRun: false,
+        disabledBuiltinTools: ["render_plot"],
+      }),
+    );
+    expect(findTools(deferred, { names: ["render_plot"] })).toMatchObject({
+      tools: [],
+      unknown: ["render_plot"],
+    });
+    expect(listed.find((tool) => tool.name === FIND_TOOL)!.description).not.toContain(
+      "render_plot",
+    );
+  });
+
+  it("shows the real tool as activity", () => {
+    expect(
+      describeToolActivity(USE_TOOL, { name: "create_space", arguments: { name: "Finance" } }),
+    ).toBe("Creating space: Finance");
+  });
+});
+
+describe("bridge tool definitions", () => {
+  it("renders find_tool with the deferred names by area, and use_tool", () => {
+    const tool = (name: string) => ({ name, description: name, inputSchema: { type: "object" } });
+    const { listed } = partitionTools([
+      tool("shell"),
+      tool("generate_secret"),
+      tool("render_plot"),
+    ]);
+    expect(listed.slice(1)).toEqual([
+      {
+        name: "find_tool",
+        description:
+          "Find deferred tool parameters by name or query before calling use_tool.\nmedia:\n  render_plot\nsecrets:\n  generate_secret",
+        inputSchema: {
+          type: "object",
+          properties: {
+            names: { type: "array", items: { type: "string" }, maxItems: 5 },
+            query: { type: "string", maxLength: 200, description: "Words describing the task" },
+          },
+        },
+        readOnly: true,
+      },
+      {
+        name: "use_tool",
+        description: "Run a tool returned by find_tool this turn.",
+        inputSchema: {
+          type: "object",
+          properties: {
+            name: { type: "string" },
+            arguments: { type: "object", description: "Arguments matching its parameters" },
+          },
+          required: ["name", "arguments"],
+        },
+      },
+    ]);
+  });
+});

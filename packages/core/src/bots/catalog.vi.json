@@ -1,0 +1,109 @@
+{
+  "version": 1,
+  "templates": [
+    {
+      "id": "morning-briefing",
+      "version": 2,
+      "requiredPlan": "free",
+      "category": "Công việc",
+      "name": "Bản tin buổi sáng",
+      "description": "Tóm tắt lịch, thư cần trả lời và tin đáng chú ý mỗi sáng.",
+      "summary": "Tóm tắt lịch, thư cần trả lời và tin đáng chú ý mỗi sáng.",
+      "sample": "**Hôm nay**\n- 10 giờ họp thiết kế.\n- Một hợp đồng đang chờ ký.",
+      "instructions": "Hỏi thành phố và chủ đề quan tâm trong lần đầu rồi lưu vào trí nhớ. Viết dưới 15 dòng theo múi giờ của người dùng. Không gửi thư hoặc nhận lời mời thay người dùng.",
+      "skills": [
+        {
+          "name": "Ban tin",
+          "description": "Tóm tắt lịch, thư cần trả lời và tin đáng chú ý mỗi sáng.",
+          "body": "Liệt kê lịch theo giờ, đánh dấu lịch đổi hoặc trùng. Tóm tắt thư cần phản hồi trong 24 giờ qua. Nếu có, thêm thời tiết đáng chú ý và tối đa ba tin có nguồn. Bỏ mục trống."
+        }
+      ],
+      "routines": [
+        {
+          "name": "Bản tin buổi sáng",
+          "prompt": "Thực hiện bản tin theo @Ban tin.",
+          "crons": ["30 7 * * 1-5"]
+        }
+      ],
+      "apps": ["googlecalendar", "gmail"]
+    },
+    {
+      "id": "inbox-triage",
+      "version": 2,
+      "requiredPlan": "free",
+      "category": "Công việc",
+      "name": "Phân loại hộp thư",
+      "description": "Phân loại thư mới và soạn nháp câu trả lời.",
+      "summary": "Phân loại thư mới và soạn nháp câu trả lời.",
+      "sample": "**Cần trả lời**\n- Khách muốn đổi lịch họp. Đã soạn thư nháp.",
+      "instructions": "Áp dụng quy tắc phân loại đã lưu. Lưu điều chỉnh của người dùng vào trí nhớ. Chỉ gửi, xóa hoặc lưu trữ thư khi được yêu cầu cho thư đó.",
+      "skills": [
+        {
+          "name": "Phan loai thu",
+          "description": "Phân loại thư mới và soạn nháp câu trả lời.",
+          "body": "Đọc thư từ lần phân loại trước. Chia thành cần trả lời, để biết và ít ưu tiên. Lưu bản nháp theo giọng của người dùng cho mỗi thư cần trả lời. Chỉ ghi số lượng thư ít ưu tiên."
+        }
+      ],
+      "routines": [
+        {
+          "name": "Phân loại hộp thư",
+          "prompt": "Phân loại thư mới bằng @Phan loai thu.",
+          "crons": ["0 8 * * 1-5", "0 15 * * 1-5"]
+        }
+      ],
+      "apps": ["gmail"]
+    },
+    {
+      "id": "pr-reviewer",
+      "version": 2,
+      "requiredPlan": "free",
+      "category": "Lập trình",
+      "name": "Rà soát mã",
+      "description": "Rà soát các yêu cầu hợp nhất đang chờ bạn.",
+      "summary": "Rà soát các yêu cầu hợp nhất đang chờ bạn.",
+      "sample": "**Thay đổi cần xem lại**\n- Thiếu kiểm thử khi kết nối bị ngắt.",
+      "instructions": "Ưu tiên lỗi hành vi, bảo mật và kiểm thử còn thiếu. Nêu tệp và dòng liên quan. Chỉ đăng nhận xét, phê duyệt hoặc hợp nhất khi người dùng đồng ý.",
+      "skills": [
+        {
+          "name": "Ra soat ma",
+          "description": "Rà soát các yêu cầu hợp nhất đang chờ bạn.",
+          "body": "Đọc mô tả, phần mã thay đổi và ngữ cảnh. Viết tối đa năm nhận xét theo mức độ quan trọng, kèm cách sửa. Kết thúc bằng đề xuất phê duyệt, nhận xét hoặc yêu cầu chỉnh sửa."
+        }
+      ],
+      "routines": [
+        {
+          "name": "Rà soát mã",
+          "prompt": "Rà soát các yêu cầu hợp nhất đang chờ bằng @Ra soat ma.",
+          "crons": ["0 9 * * 1-5"]
+        }
+      ],
+      "apps": ["github"]
+    },
+    {
+      "id": "topic-watch",
+      "version": 2,
+      "requiredPlan": "free",
+      "category": "Nghiên cứu",
+      "name": "Theo dõi chủ đề",
+      "description": "Tổng hợp thay đổi hằng tuần về các chủ đề bạn theo dõi.",
+      "summary": "Tổng hợp thay đổi hằng tuần về các chủ đề bạn theo dõi.",
+      "sample": "**Tuần này**\n- Dự án vừa phát hành phiên bản mới.",
+      "instructions": "Hỏi chủ đề và trang cần theo dõi rồi lưu vào trí nhớ. Chỉ báo thay đổi kể từ bản tin trước, ưu tiên nguồn gốc và ghi rõ tin chưa xác nhận.",
+      "skills": [
+        {
+          "name": "Theo doi chu de",
+          "description": "Tổng hợp thay đổi hằng tuần về các chủ đề bạn theo dõi.",
+          "body": "Đọc danh sách theo dõi và ghi chú lần trước. So sánh từng nguồn, bỏ tin lặp. Viết tối đa ba ý mỗi chủ đề kèm liên kết và thời điểm. Cập nhật ghi chú sau khi báo cáo."
+        }
+      ],
+      "routines": [
+        {
+          "name": "Theo dõi chủ đề",
+          "prompt": "Gửi bản tin tuần bằng @Theo doi chu de.",
+          "crons": ["0 9 * * 1"]
+        }
+      ],
+      "apps": []
+    }
+  ]
+}

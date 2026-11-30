@@ -1,0 +1,54 @@
+import { t } from "@lingui/core/macro";
+import { accountSecuritySchema, legacyAccountSecurity } from "@rakazo/contracts";
+import { readBoundedJsonResponse } from "@rakazo/core";
+import { getActiveUiLocale } from "../locale/i18n";
+import { authErrorText } from "../query/user-error";
+
+export async function fetchAccountSecurity() {
+  const response = await fetch("/api/auth/account-security", {
+    signal: AbortSignal.timeout(8_000),
+  });
+  // Electron ships this client independently of the connected API version.
+  if (response.status === 404) return legacyAccountSecurity;
+  if (!response.ok) throw new Error(t`Could not load sign-in options`);
+  try {
+    return accountSecuritySchema.parse(await readBoundedJsonResponse<unknown>(response, 64 * 1024));
+  } catch {
+    throw new Error(t`Could not load sign-in options`);
+  }
+}
+
+async function postAuth(
+  path: string,
+  body?: Record<string, string>,
+  headers: Record<string, string> = {},
+) {
+  const response = await fetch(`/api/auth${path}`, {
+    method: "POST",
+    signal: AbortSignal.timeout(8_000),
+    headers: { ...headers, ...(body ? { "content-type": "application/json" } : {}) },
+    ...(body ? { body: JSON.stringify(body) } : {}),
+  });
+  if (!response.ok) {
+    let error: unknown;
+    try {
+      error = await readBoundedJsonResponse<unknown>(response, 64 * 1024);
+    } catch {
+      // Gateways may return HTML or an empty body.
+    }
+    throw new Error(authErrorText(error, t`Could not continue`));
+  }
+}
+
+export const requestAccountDeletionCode = () => postAuth("/request-account-deletion");
+
+/** Emails a confirmation code to an account without a password. */
+export const requestIdentityCode = () =>
+  // A computer that relays codes through the central service sends them in this language.
+  postAuth("/request-identity-code", undefined, {
+    "x-rakazo-locale": getActiveUiLocale() === "vi" ? "vi" : "en",
+  });
+
+/** Confirms this session's identity for the next few minutes. */
+export const confirmIdentity = (proof: { password: string } | { code: string }) =>
+  postAuth("/confirm-identity", proof);
