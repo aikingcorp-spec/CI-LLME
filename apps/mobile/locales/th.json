@@ -1,0 +1,11 @@
+{
+  "ios": {
+    "NSCameraUsageDescription": "VNBot ใช้กล้องเพื่อให้คุณแนบรูปภาพกับข้อความถึงบอทได้",
+    "NSPhotoLibraryUsageDescription": "VNBot ใช้คลังรูปภาพของคุณเพื่อให้แนบรูปภาพกับข้อความถึงบอทได้",
+    "NSPhotoLibraryAddUsageDescription": "VNBot บันทึกรูปภาพและวิดีโอที่คุณดาวน์โหลดจากอาร์ติแฟกต์ลงในคลังรูปภาพของคุณ",
+    "NSLocalNetworkUsageDescription": "VNBot เชื่อมต่อกับเซิร์ฟเวอร์ VNBot ที่ติดตั้งเองบนเครือข่ายภายในของคุณ",
+    "NSMicrophoneUsageDescription": "VNBot ใช้ไมโครโฟนระหว่างการแชทด้วยเสียงกับบอท",
+    "NSSpeechRecognitionUsageDescription": "VNBot แปลงเสียงพูดของคุณเป็นข้อความระหว่างการแชทด้วยเสียง",
+    "NSFaceIDUsageDescription": "อนุญาตให้ VNBot ใช้ Face ID"
+  }
+}

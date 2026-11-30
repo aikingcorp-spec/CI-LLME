@@ -1,0 +1,11 @@
+{
+  "ios": {
+    "NSCameraUsageDescription": "VNBot dùng máy ảnh để bạn chụp và gửi ảnh cho bot.",
+    "NSPhotoLibraryUsageDescription": "VNBot dùng thư viện ảnh để bạn gửi ảnh cho bot.",
+    "NSPhotoLibraryAddUsageDescription": "VNBot lưu ảnh và video bạn tải xuống vào thư viện ảnh.",
+    "NSLocalNetworkUsageDescription": "VNBot kết nối với máy chủ VNBot trên mạng nội bộ của bạn.",
+    "NSMicrophoneUsageDescription": "VNBot dùng micrô cho cuộc gọi với bot.",
+    "NSSpeechRecognitionUsageDescription": "VNBot chuyển lời nói thành tin nhắn trong cuộc gọi.",
+    "NSFaceIDUsageDescription": "Cho phép VNBot sử dụng Face ID."
+  }
+}

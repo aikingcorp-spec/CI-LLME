@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="rakazo_channel_live">Trạng thái bot</string>
+  <string name="rakazo_channel_messages">Tin nhắn từ bot</string>
+  <string name="rakazo_channel_scheduled">Việc đã lên lịch</string>
+  <string name="rakazo_channel_attention">Cần bạn chú ý</string>
+
+  <string name="rakazo_live_one">%1$s đang làm việc</string>
+  <string name="rakazo_live_many">%1$s và %2$d bot khác đang làm việc</string>
+  <string name="rakazo_live_working">Đang làm việc</string>
+
+  <string name="rakazo_scheduled_title">%1$s · Việc đã lên lịch</string>
+  <string name="rakazo_replied_group">%1$s đã trả lời trong %2$s</string>
+  <string name="rakazo_replied">%1$s đã trả lời</string>
+
+  <string name="rakazo_attention_failed">%1$s gặp lỗi</string>
+  <string name="rakazo_attention_takeover">%1$s cần bạn thao tác trên màn hình</string>
+  <string name="rakazo_attention_input">%1$s cần bạn cung cấp thông tin</string>
+</resources>
