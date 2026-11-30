@@ -1,0 +1,212 @@
+import { Trans, useLingui } from "@lingui/react/macro";
+import { useNow } from "@rakazo/chat-ui/hooks";
+import {
+  Button,
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+  Input,
+} from "@rakazo/ui-web";
+import { Phone } from "lucide-react";
+import { useState } from "react";
+import { useSave } from "../../lib/query/query";
+import type { RpcClient } from "../../lib/query/rpc";
+import { errorText } from "../../lib/query/user-error";
+
+export function PhoneTrialDialog({
+  open,
+  onOpenChange,
+  trialDays,
+  client,
+  onGranted,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  trialDays: number;
+  client: RpcClient;
+  onGranted: () => void;
+}) {
+  const { t } = useLingui();
+  const [step, setStep] = useState<"phone" | "code">("phone");
+  const [phone, setPhone] = useState("");
+  const [code, setCode] = useState("");
+  const [resendAt, setResendAt] = useState<number | null>(null);
+
+  const now = useNow(resendAt !== null ? 1000 : null);
+  const secondsLeft = resendAt !== null ? Math.max(0, Math.ceil((resendAt - now) / 1000)) : 0;
+
+  const verifySave = useSave({
+    save: (input: { phone: string; code: string }) => client.billing.verifyTrialCode(input),
+    onSaved: () => {
+      onOpenChange(false);
+      onGranted();
+    },
+  });
+
+  const requestSave = useSave({
+    save: (targetPhone: string) => client.billing.requestTrialCode({ phone: targetPhone }),
+    onSaved: (result) => {
+      setResendAt(Date.now() + result.resendAfterSeconds * 1000);
+      setStep("code");
+      setCode("");
+      verifySave.reset();
+    },
+  });
+
+  const pending = requestSave.pending || verifySave.pending;
+  const phoneError = requestSave.error
+    ? errorText(requestSave.error, t`Could not send verification code`)
+    : null;
+  const codeError = verifySave.error
+    ? errorText(verifySave.error, t`Verification code is invalid or expired`)
+    : phoneError;
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2">
+            <Phone aria-hidden className="size-4 text-primary" />
+            <Trans>Start {trialDays}-day free trial</Trans>
+          </DialogTitle>
+          <DialogDescription>
+            {step === "phone" ? (
+              <Trans>
+                No card required. Enter your Vietnamese phone number to receive a one-time
+                verification code.
+              </Trans>
+            ) : (
+              <Trans>Enter the 6-digit code sent to {phone.trim()}.</Trans>
+            )}
+          </DialogDescription>
+        </DialogHeader>
+
+        {step === "phone" ? (
+          <form
+            className="space-y-4"
+            onSubmit={(event) => {
+              event.preventDefault();
+              requestSave.run(phone.trim());
+            }}
+          >
+            <div className="space-y-1.5">
+              <label
+                htmlFor="trial-phone-input"
+                className="text-body-sm font-medium text-foreground"
+              >
+                <Trans>Phone number</Trans>
+              </label>
+              <Input
+                id="trial-phone-input"
+                type="tel"
+                inputMode="tel"
+                autoComplete="tel"
+                placeholder="0912 345 678"
+                value={phone}
+                disabled={pending}
+                onChange={(event) => {
+                  setPhone(event.target.value);
+                  requestSave.reset();
+                }}
+                required
+              />
+              <p className="text-body-sm text-muted-foreground">
+                <Trans>Each phone number can be used once for a free trial.</Trans>
+              </p>
+            </div>
+            {phoneError ? (
+              <p role="alert" className="text-body-sm text-destructive">
+                {phoneError}
+              </p>
+            ) : null}
+            <div className="flex justify-end gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                disabled={pending}
+                onClick={() => onOpenChange(false)}
+              >
+                <Trans>Cancel</Trans>
+              </Button>
+              <Button type="submit" disabled={pending || phone.trim().length < 9}>
+                {requestSave.pending ? <Trans>Sending…</Trans> : <Trans>Send code</Trans>}
+              </Button>
+            </div>
+          </form>
+        ) : (
+          <form
+            className="space-y-4"
+            onSubmit={(event) => {
+              event.preventDefault();
+              verifySave.run({ phone: phone.trim(), code: code.trim() });
+            }}
+          >
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <label
+                  htmlFor="trial-code-input"
+                  className="text-body-sm font-medium text-foreground"
+                >
+                  <Trans>Verification code</Trans>
+                </label>
+                <button
+                  type="button"
+                  className="text-body-sm text-muted-foreground underline underline-offset-4 hover:text-foreground"
+                  disabled={pending}
+                  onClick={() => {
+                    setStep("phone");
+                    requestSave.reset();
+                    verifySave.reset();
+                  }}
+                >
+                  <Trans>Change number</Trans>
+                </button>
+              </div>
+              <Input
+                id="trial-code-input"
+                type="text"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                maxLength={6}
+                placeholder="000000"
+                className="font-mono text-center tracking-widest"
+                value={code}
+                disabled={pending}
+                onChange={(event) => {
+                  setCode(event.target.value.replace(/\D/g, "").slice(0, 6));
+                  verifySave.reset();
+                }}
+                required
+              />
+            </div>
+            {codeError ? (
+              <p role="alert" className="text-body-sm text-destructive">
+                {codeError}
+              </p>
+            ) : null}
+            <div className="flex items-center justify-between gap-2">
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                disabled={pending || secondsLeft > 0}
+                onClick={() => requestSave.run(phone.trim())}
+              >
+                {secondsLeft > 0 ? (
+                  <Trans>Resend in {secondsLeft}s</Trans>
+                ) : (
+                  <Trans>Resend code</Trans>
+                )}
+              </Button>
+              <Button type="submit" disabled={pending || code.trim().length !== 6}>
+                {verifySave.pending ? <Trans>Verifying…</Trans> : <Trans>Activate trial</Trans>}
+              </Button>
+            </div>
+          </form>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}

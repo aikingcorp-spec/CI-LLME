@@ -1,0 +1,11 @@
+{
+  "ios": {
+    "NSCameraUsageDescription": "VNBot, bir bota gönderilen mesaja fotoğraf ekleyebilmeniz için kamerayı kullanır.",
+    "NSPhotoLibraryUsageDescription": "VNBot, bir bota gönderilen mesaja görsel ekleyebilmeniz için fotoğraf arşivinizi kullanır.",
+    "NSPhotoLibraryAddUsageDescription": "VNBot, Çıktılar'dan indirdiğiniz fotoğrafları ve videoları fotoğraf arşivinize kaydeder.",
+    "NSLocalNetworkUsageDescription": "VNBot, yerel ağınızdaki kendi barındırdığınız VNBot sunucusuna bağlanır.",
+    "NSMicrophoneUsageDescription": "VNBot, botlarınızla sesli görüşmeler için mikrofonu kullanır.",
+    "NSSpeechRecognitionUsageDescription": "VNBot, sesli görüşmeler sırasında konuşmanızı mesajlara dönüştürür.",
+    "NSFaceIDUsageDescription": "VNBot'nun Face ID kullanmasına izin verin."
+  }
+}
