@@ -21,10 +21,10 @@ for (const [lang, path] of [["vi", "/"], ["en", "/en/"]]) {
       // Scroll through so reveal animations fire, then take the full page.
       const height = await page.evaluate(() => document.body.scrollHeight);
       for (let y = 0; y < height; y += 600) {
-        await page.evaluate((v) => window.scrollTo(0, v), y);
-        await page.waitForTimeout(120);
+        await page.evaluate((v) => window.scrollTo({ top: v, behavior: "instant" }), y);
+        await page.waitForTimeout(200);
       }
-      await page.evaluate(() => window.scrollTo(0, 0));
+      await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
       await page.waitForTimeout(800);
       await page.screenshot({ path: `shots/${lang}-${device}-${scheme}-full.png`, fullPage: true });
       if (lang === "vi" && scheme === "light") {
