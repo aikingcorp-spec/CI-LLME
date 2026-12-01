@@ -195,6 +195,7 @@ export interface AppEnv extends MessagingEnvironmentValues {
    * enabled by accident.
    */
   phoneVerificationLogEnabled: boolean;
+  phoneDelivery?: ReturnType<typeof phoneDeliveryConfig>;
   /** Reports signups and plan payments to the affiliate program; off when unset. */
   dubApiKey: string | undefined;
   emailEmulator: boolean;
@@ -434,6 +435,7 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): AppEnv {
     stripeWebhookSecret: optional(source.STRIPE_WEBHOOK_SECRET),
     stripePriceId: optional(source.STRIPE_PRICE_ID),
     ...validatedSepayEnv(source),
+    phoneDelivery: phoneDeliveryConfig(source),
     phoneVerificationLogEnabled:
       source.PHONE_VERIFICATION_LOG_ENABLED === "true" &&
       (source.NODE_ENV !== "production" ||
@@ -544,6 +546,41 @@ function applePrivateKey(source: NodeJS.ProcessEnv): string | undefined {
   } catch (cause) {
     throw new Error("APPLE_PRIVATE_KEY_FILE could not be read", { cause });
   }
+}
+
+function phoneDeliveryConfig(source: NodeJS.ProcessEnv) {
+  const provider = optional(source.PHONE_VERIFICATION_PROVIDER);
+  if (!provider) return undefined;
+  if (provider === "emulator") {
+    if (
+      source.NODE_ENV === "production" &&
+      source.PHONE_VERIFICATION_ALLOW_LOG_IN_PRODUCTION !== "I_UNDERSTAND_CODES_ARE_LOGGED"
+    )
+      throw new Error(
+        "Phone emulator requires explicit permission to log verification codes in production",
+      );
+    return {
+      provider,
+      missing: optional(source.PHONE_VERIFICATION_EMULATOR_MISSING),
+      invalid: optional(source.PHONE_VERIFICATION_EMULATOR_INVALID),
+    } as const;
+  }
+  if (provider !== "zalo-zbs") throw new Error("Unknown PHONE_VERIFICATION_PROVIDER");
+  const mode = optional(source.ZBS_MODE) ?? "live";
+  if (mode !== "development" && mode !== "live") throw new Error("Invalid ZBS_MODE");
+  const appId = optional(source.ZBS_APP_ID),
+    secretKey = optional(source.ZBS_SECRET_KEY),
+    templateId = optional(source.ZBS_TEMPLATE_ID);
+  if (!appId || !secretKey || !templateId)
+    throw new Error("Phone delivery requires ZBS_APP_ID, ZBS_SECRET_KEY and ZBS_TEMPLATE_ID");
+  return {
+    provider,
+    appId,
+    secretKey,
+    templateId,
+    development: mode === "development",
+    initialRefreshToken: optional(source.ZBS_INITIAL_REFRESH_TOKEN),
+  } as const;
 }
 
 function optional(value: string | undefined): string | undefined {

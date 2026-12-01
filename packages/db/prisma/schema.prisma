@@ -3523,3 +3523,12 @@ model BillingRefundRecord {
   @@index([paymentId])
   @@map("billing_refund_records")
 }
+
+/// A null expiry marks a single-use refresh whose outcome requires operator recovery.
+model PhoneDeliveryCredential {
+  id         String    @id
+  pairCipher String?
+  expiresAt  DateTime?
+
+  @@map("phone_delivery_credentials")
+}

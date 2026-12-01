@@ -2029,6 +2029,8 @@ export interface BillingSyntheticPrepaidWebhookInput {
 
 /** One-time verification code sent to a phone number over any delivery channel (SMS, OA, log). */
 export interface PhoneVerificationMessage {
+  /** Stable challenge identifier for delivery reconciliation. */
+  trackingId?: string;
   /** Canonical E.164 phone number, e.g. `+84901234567`. */
   phoneNumber: string;
   /** Plain one-time code to deliver; adapters never persist it. */

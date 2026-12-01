@@ -49,6 +49,7 @@ import {
   createTicketChangeNotifier,
   deliverStorageWarning,
   drainRuns,
+  emulatedZbsSender,
   GraphileJobPublisher,
   InMemoryJobQueue,
   InMemoryRealtimeFanout,
@@ -81,6 +82,8 @@ import {
   userDeviceInternalAddress,
   verifyModelServesAgents,
   withHostComputerScreen,
+  ZbsSender,
+  zbsTokenSource,
 } from "@rakazo/adapters";
 import type { Edition } from "@rakazo/auth";
 import {
@@ -461,7 +464,16 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
         : localBillingEmulator);
   const phoneVerification: PhoneVerificationSender | undefined =
     phoneVerificationOverride ??
-    (env.phoneVerificationLogEnabled ? new LogPhoneVerificationSender() : undefined);
+    (env.phoneDelivery?.provider === "zalo-zbs"
+      ? new ZbsSender({
+          ...env.phoneDelivery,
+          token: zbsTokenSource({ ...env.phoneDelivery, prisma, encryptionKey: env.encryptionKey }),
+        })
+      : env.phoneDelivery?.provider === "emulator"
+        ? emulatedZbsSender(env.phoneDelivery)
+        : env.phoneVerificationLogEnabled
+          ? new LogPhoneVerificationSender()
+          : undefined);
   // One instance: chat runs submit videos and, in single-process mode, background polls finish them.
   const mediaGeneration = createMediaGenerationProvider();
   const billing = billingProvider

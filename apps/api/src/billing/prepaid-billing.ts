@@ -382,7 +382,11 @@ export function createPrepaidBilling(deps: {
       if (!issued.ok) {
         switch (issued.reason) {
           case "invalid_phone":
-            throw new ClientError("BAD_REQUEST", "Số điện thoại không hợp lệ.");
+            throw new ClientError(
+              "BAD_REQUEST",
+              "Số điện thoại không hợp lệ.",
+              "PHONE_NUMBER_INVALID",
+            );
           case "too_many_checks":
           case "cooldown":
           case "phone_rate_limited":
@@ -393,6 +397,7 @@ export function createPrepaidBilling(deps: {
       try {
         await deps.phoneVerification.send({
           phoneNumber: issued.phoneNumber,
+          trackingId: issued.challengeId,
           code: issued.code,
           expiresInMinutes: issued.expiresInMinutes,
           locale: user?.locale ?? "vi",
@@ -402,8 +407,13 @@ export function createPrepaidBilling(deps: {
           "discard failed phone verification challenge",
           discardPhoneVerificationChallenge(prisma, issued.challengeId),
         );
+        if (error instanceof ClientError && error.kind === "BAD_REQUEST") throw error;
         getLogger().error("phone verification delivery failed", error);
-        throw new ClientError("SERVICE_UNAVAILABLE", "Gửi mã thất bại. Vui lòng thử lại.");
+        throw new ClientError(
+          "SERVICE_UNAVAILABLE",
+          "Gửi mã thất bại. Vui lòng thử lại.",
+          "PHONE_DELIVERY_UNAVAILABLE",
+        );
       }
       return {
         ok: true as const,

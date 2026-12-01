@@ -156,3 +156,18 @@ it.each([
   expect(errorText({ code, message: "opaque detail" }, undefined, "provider")).toBe(expected);
   expect(errorText({ kind: code, message: "opaque detail" }, undefined, "provider")).toBe(expected);
 });
+
+it("shows the localized phone refusal and the account message supplied by the delivery channel", () => {
+  const error = { code: "PHONE_NUMBER_INVALID", message: "invalid" };
+  expect(errorText(error)).toBe("Enter a valid phone number.");
+  i18n.load("vi", {});
+  i18n.activate("vi");
+  expect(errorText(error)).toBe("Số điện thoại không hợp lệ.");
+  expect(
+    errorText({
+      code: "PHONE_ACCOUNT_MISSING",
+      status: 400,
+      message: "Số này chưa có tài khoản. Vui lòng nhập số khác.",
+    }),
+  ).toBe("Số này chưa có tài khoản. Vui lòng nhập số khác.");
+});

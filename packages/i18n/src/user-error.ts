@@ -32,6 +32,16 @@ export function errorText(error: unknown, fallback?: string, source?: "provider"
   const code =
     errorCode(error) ??
     (error && typeof error === "object" && "kind" in error ? error.kind : undefined);
+  // The sender supplies its localized channel name in the account-specific message.
+  if (code === "PHONE_ACCOUNT_MISSING" && typeof message === "string") return message;
+  if (code === "PHONE_DELIVERY_UNAVAILABLE")
+    return i18n.locale?.startsWith("vi")
+      ? "Hiện chưa thể gửi mã. Vui lòng thử lại sau."
+      : t`Cannot send a code right now. Try again later.`;
+  if (code === "PHONE_NUMBER_INVALID")
+    return i18n.locale?.startsWith("vi")
+      ? "Số điện thoại không hợp lệ."
+      : t`Enter a valid phone number.`;
   if (code === HOST_COMPUTER_PERMISSION_DENIED)
     return t`Máy này chưa cho phép bot sử dụng. Trong ứng dụng máy tính, mở Cài đặt → Máy bot và bật “Cho phép bot dùng máy tính này”.`;
   if (typeof message === "string" && message.trim() === MODEL_IMAGE_INPUT_ERROR)

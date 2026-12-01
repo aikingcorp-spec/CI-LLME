@@ -1,12 +1,9 @@
-import type {
-  BackgroundJob,
-  PhoneVerificationMessage,
-  PhoneVerificationSender,
-} from "@rakazo/adapter-kit";
+import type { BackgroundJob } from "@rakazo/adapter-kit";
 import {
   createLifecycleEmailSender,
   createTransferReconciliationJob,
   EmailEmulator,
+  emulatedZbsSender,
   GraphileJobPublisher,
   migrateJobQueue,
   SepayBillingProvider,
@@ -40,23 +37,15 @@ dbTests("prepaid billing and cardless phone-verified trial", () => {
   const stamp = `${process.pid}-${Date.now()}`;
   const createdOrgIds: string[] = [];
   const createdUserIds: string[] = [];
-  const sentCodes: PhoneVerificationMessage[] = [];
+  const sentCodes: { phoneNumber: string; code: string }[] = [];
   const scheduledEmails: Array<{ kind: string; userId: string; claimKey?: string }> = [];
   const realtimePublished: Array<{ channel: string; event: unknown }> = [];
   const queuedJobs: BackgroundJob[] = [];
 
-  const phoneSender: PhoneVerificationSender = {
-    describe: () => ({
-      id: "test-phone",
-      name: "Test phone",
-      contractVersion: "1.0.0",
-      adapterVersion: "0.0.1",
-      capabilities: { channel: "test" },
-    }),
-    async send(message) {
-      sentCodes.push(message);
-    },
-  };
+  const phoneSender = emulatedZbsSender(
+    { missing: "+84955555550", invalid: "+84955555551" },
+    (phoneNumber, code) => sentCodes.push({ phoneNumber, code }),
+  );
 
   const sepay = new SepayBillingProvider({
     apiKey: `sepay-test-key-${stamp}`,
@@ -171,7 +160,11 @@ dbTests("prepaid billing and cardless phone-verified trial", () => {
       await prisma.user.deleteMany({ where: { id: userId } });
     }
     await prisma.phoneCodeLimit.deleteMany({
-      where: { phoneNumber: { in: ["+84912345678", "+84987654321", "+84987654320"] } },
+      where: {
+        phoneNumber: {
+          in: ["+84912345678", "+84987654321", "+84987654320", "+84955555550", "+84955555551"],
+        },
+      },
     });
     await prisma.phoneTrialGrant.deleteMany({
       where: { phoneNumber: { in: ["+84912345678", "+84987654321"] } },
@@ -544,6 +537,21 @@ dbTests("prepaid billing and cardless phone-verified trial", () => {
     await refused(second.actor, "+84987654321");
   });
 
+  it("B05 reports a missing account or invalid number and discards the undelivered challenge", async () => {
+    const { actor, userId } = await createTenant("phone-recipient");
+    for (const [phone, code] of [
+      ["+84955555550", "PHONE_ACCOUNT_MISSING"],
+      ["+84955555551", "PHONE_NUMBER_INVALID"],
+    ] as const) {
+      await expect(service.requestTrialCode(actor, phone)).rejects.toMatchObject({
+        code,
+        kind: "BAD_REQUEST",
+      });
+      expect(
+        await prisma.phoneVerificationChallenge.count({ where: { phoneNumber: phone, userId } }),
+      ).toBe(0);
+    }
+  });
   it("B04 limits concurrent issues and counts mistakes across accounts", async () => {
     const tenants = await Promise.all(Array.from({ length: 6 }, (_, i) => createTenant(`otp${i}`)));
     const phone = "0987654320";
