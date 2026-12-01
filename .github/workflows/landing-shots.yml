@@ -1,0 +1,23 @@
+name: landing-shots
+on:
+  push:
+    branches: [landing-shots]
+permissions:
+  contents: read
+jobs:
+  shots:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm init -y >/dev/null && npm install --no-save playwright@1.49.1
+      - run: npx playwright install --with-deps chromium
+      - run: node tools/shots.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: landing-shots
+          path: shots/
+          retention-days: 3
