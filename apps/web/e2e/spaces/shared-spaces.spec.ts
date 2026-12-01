@@ -2,7 +2,13 @@ import type { Page } from "@playwright/test";
 import { expect, test } from "@playwright/test";
 import { SpaceMembersSchema } from "@rakazo/contracts";
 import { accountDisplay } from "@rakazo/core";
-import { captureScreenshot, completeOnboarding, rpc } from "../helpers/helpers";
+import {
+  captureScreenshot,
+  completeOnboarding,
+  openEmailSignIn,
+  rpc,
+  useHostedSpaceCreation,
+} from "../helpers/helpers";
 
 // The harness stores sign-in codes in this outbox. Reading it is the fixture's delivery, not a mailbox.
 const SIGN_IN_CODE = /(?:Your VNBot sign-in code|Mã đăng nhập VNBot của bạn): (\d{6})/;
@@ -17,7 +23,7 @@ function isId(value: unknown): value is { id: string } {
 
 function inviteNext(url: string, invitePath: string) {
   const parsed = new URL(url);
-  expect(parsed.pathname).toBe("/sign-in");
+  expect(["/sign-in", "/sign-in/email"]).toContain(parsed.pathname);
   expect(parsed.searchParams.get("next")).toBe(invitePath);
 }
 
@@ -62,10 +68,10 @@ async function rememberName(page: Page, name: string) {
 }
 
 async function visibleAuth(page: Page): Promise<SignedIn["kind"]> {
-  const codeHeading = page.getByRole("heading", { name: "Get started with VNBot" });
-  const passwordHeading = page.getByRole("heading", { name: "Sign in to VNBot" });
-  await expect(codeHeading.or(passwordHeading)).toBeVisible();
-  return (await codeHeading.isVisible()) ? "email-code" : "password";
+  const code = page.getByRole("button", { name: "Send code", exact: true });
+  const password = page.getByLabel("Password", { exact: true });
+  await expect(code.or(password)).toBeVisible();
+  return (await code.isVisible()) ? "email-code" : "password";
 }
 
 async function submitEmailCode(page: Page, email: string, previous: string | null) {
@@ -93,10 +99,11 @@ async function submitPasswordAccount(
   page: Page,
   input: { email: string; name: string; password: string; invitePath?: string },
 ) {
-  await page.getByRole("link", { name: "Sign up", exact: true }).click();
+  if (input.invitePath) await page.getByRole("link", { name: "Sign up", exact: true }).click();
   if (input.invitePath) {
     await page.waitForURL((url) => url.pathname === "/sign-up");
     expect(new URL(page.url()).searchParams.get("next")).toBe(input.invitePath);
+    await openEmailSignIn(page);
   }
   await page.getByLabel("Name").fill(input.name);
   await page.getByLabel("Email").fill(input.email);
@@ -113,7 +120,8 @@ async function enterAccount(
   input: { email: string; name: string; password: string; invitePath?: string },
 ): Promise<SignedIn> {
   if (input.invitePath) inviteNext(page.url(), input.invitePath);
-  else await page.goto("/sign-in");
+  else await page.goto("/sign-up/email");
+  await openEmailSignIn(page);
   const kind = await visibleAuth(page);
   test.info().annotations.push({
     type: "fixture-auth",
@@ -153,6 +161,7 @@ async function signInAgain(
 ) {
   await page.waitForURL((url) => url.pathname === "/sign-in");
   inviteNext(page.url(), input.invitePath);
+  await openEmailSignIn(page);
   const kind = await visibleAuth(page);
   if (kind === "email-code") {
     await submitEmailCode(page, input.email, input.previousCode);
@@ -195,6 +204,7 @@ test("an invite stays with its own account through sign-in, then opens that spac
   const inviteeEmail = `share-invitee-${stamp}@rakazo.test`;
   const lateEmail = `share-late-${stamp}@rakazo.test`;
 
+  await useHostedSpaceCreation(ownerPage);
   await enterAccount(ownerPage, {
     email: ownerEmail,
     name: "Ada Owner",
@@ -357,8 +367,7 @@ test("an invite stays with its own account through sign-in, then opens that spac
     .toBe(home.id);
   await expect(inviteeSidebar.getByText("Home", { exact: true })).toBeVisible();
 
-  await inviteeSidebar.getByRole("button", { name: "Actions for Home" }).click();
-  await inviteePage.getByRole("menuitem", { name: "Settings" }).click();
+  await inviteeSidebar.getByRole("button", { name: "Settings for Home" }).press("Enter");
   const inviteeSettings = inviteePage.getByTestId("user-settings");
   await expect(inviteeSettings.getByText("Ada Owner")).toBeVisible();
   await expect(inviteeSettings.getByText("Bob Invitee")).toBeVisible();
@@ -404,14 +413,14 @@ test("an invite stays with its own account through sign-in, then opens that spac
   await inviteePage.goto("/app");
   await expect(
     inviteePage
-      .getByRole("button", { name: "Actions for Home" })
+      .getByRole("button", { name: "Settings for Home" })
       .or(inviteePage.getByRole("alert")),
   ).toBeVisible();
   await expect(inviteePage.getByText("Ada Secret", { exact: true })).toHaveCount(0);
   await expect(inviteePage.getByPlaceholder("Message Ada Secret")).toHaveCount(0);
   await inviteePage.evaluate((id) => localStorage.setItem("rakazo:space-id", id), home.id);
   await inviteePage.goto("/app");
-  await expect(inviteeSidebar.getByRole("button", { name: "Actions for Home" })).toBeVisible();
+  await expect(inviteeSidebar.getByRole("button", { name: "Settings for Home" })).toBeVisible();
 
   const familyRow = (page: Page) =>
     page.locator("aside").first().locator(`[data-roster-bot-id="${bot.id}"]`);
@@ -457,8 +466,7 @@ test("an invite stays with its own account through sign-in, then opens that spac
   const inviteeMember = members.data.members.find((member) => member.email === inviteeEmail);
   if (!inviteeMember) throw new Error("the invited account is missing from Home");
   const inviteeLabel = accountDisplay(inviteeMember, inviteeMember.email).label;
-  await ownerSidebar.getByRole("button", { name: "Actions for Home" }).click();
-  await ownerPage.getByRole("menuitem", { name: "Settings" }).click();
+  await ownerSidebar.getByRole("button", { name: "Settings for Home" }).press("Enter");
   await ownerSettings.getByRole("button", { name: `Actions for ${inviteeLabel}` }).click();
   await ownerPage.getByRole("menuitem", { name: "Remove", exact: true }).click();
   await ownerPage
@@ -475,7 +483,7 @@ test("an invite stays with its own account through sign-in, then opens that spac
   expect(lost.ok()).toBe(false);
   expect([401, 403, 404]).toContain(lost.status());
   await inviteePage.goto("/app");
-  await expect(inviteePage.getByRole("button", { name: "Actions for Home" })).toHaveCount(0);
+  await expect(inviteePage.getByRole("button", { name: "Settings for Home" })).toHaveCount(0);
 
   await owner.close();
   await invitee.close();

@@ -37,6 +37,7 @@ export function mountAuthCapabilities(
         env.passwordAuth !== false && email ? new URL("/reset-password", env.webOrigin).href : null,
       emailCode: auth.emailCodeSignIn,
       registrationOpen,
+      remoteEntry: Boolean(env.identityExchange),
       billing: Boolean(billing),
       passkeyRpId: auth.passkeyRpId,
       nativePasskeys: nativePasskeys(env, auth.passkeyRpId),

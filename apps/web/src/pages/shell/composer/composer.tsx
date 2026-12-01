@@ -633,7 +633,7 @@ const ComposerBody = memo(function Composer({
     <fieldset
       ref={setFieldset}
       aria-label={t`Message composer`}
-      className={`relative z-30 m-0 min-w-0 border-0 ${docked ? "p-0" : "px-3 pb-4 pt-0 md:px-[max(1.5rem,calc((100%_-_60rem)/2))] md:pb-6"} [&>*]:pointer-events-auto ${fileDragActive ? "pointer-events-auto" : "pointer-events-none"}`}
+      className={`@container/composer relative z-30 m-0 min-w-0 border-0 ${docked ? "p-0" : "px-3 pb-4 pt-0 md:px-[max(1.5rem,calc((100%_-_60rem)/2))] md:pb-6"} [&>*]:pointer-events-auto ${fileDragActive ? "pointer-events-auto" : "pointer-events-none"}`}
     >
       {fileDropOverlay}
       <div role="status" data-testid="composer-announcement" className="sr-only">
@@ -724,7 +724,7 @@ const ComposerBody = memo(function Composer({
         ref={composerBarRef}
         data-testid="composer-bar"
         data-expanded={expanded}
-        className={`@container/composer grid grid-cols-[auto_minmax(6rem,1fr)_minmax(0,auto)] content-end items-center rounded-[26px] border border-border pe-2.5 ps-3 transition-colors focus-within:border-input ${
+        className={`grid grid-cols-[auto_minmax(6rem,1fr)_minmax(0,auto)] content-end items-center rounded-[26px] border border-border pe-2.5 ps-3 transition-colors focus-within:border-input ${
           docked ? "bg-card" : "bg-background dark:bg-card"
         } ${
           expanded

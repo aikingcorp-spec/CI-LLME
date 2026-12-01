@@ -126,15 +126,19 @@ it("colors the send button like the bot's user bubbles", () => {
   expect(send()?.className).not.toContain("bg-chat-user");
 });
 
-it("shows a readable run error without raw details, while preserving send errors", () => {
+it("shows a readable run error with raw details, while preserving send errors", () => {
   const runError = '429: {"message":"Too many requests","metadata":{"provider":"OpenRouter"}}';
   renderComposer(async () => true, { runError, runErrorId: "failed-run" });
   const error = container?.querySelector('[data-testid="composer-error"]');
   expect(error?.textContent).toContain(
     "Your OpenRouter is rate limiting requests. Try again shortly.",
   );
-  expect(error?.querySelector("details")).toBeNull();
-  expect(error?.textContent).not.toContain(runError);
+  const details = error?.querySelector("details");
+  expect(details?.open).toBe(false);
+  expect(details?.querySelector("summary")?.textContent).toBe("Details");
+  act(() => details?.querySelector("summary")?.click());
+  expect(details?.open).toBe(true);
+  expect(details?.querySelector("pre")?.textContent).toBe(runError);
 
   rerenderComposer({ sendError: "Could not send the message." });
   expect(error?.textContent).toBe("Could not send the message.");
@@ -983,6 +987,16 @@ describe("Composer", () => {
       expect(textarea.value).toBe("next trailing text");
     },
   );
+
+  it("keeps the message field and inserted picker inside one responsive container", () => {
+    const field = renderComposer(async () => true);
+    type(field, "/s");
+    const picker = container!.querySelector('[data-testid="slash-picker"]');
+    expect(picker).not.toBeNull();
+    // Chromium drops the grid children when an in-flow sibling precedes the query container.
+    const responsiveContainer = field.closest('[class~="@container/composer"]');
+    expect(responsiveContainer?.contains(picker)).toBe(true);
+  });
 
   it.each(["Enter", "Tab"])("picks the highlighted slash row with %s instead of sending", (key) => {
     const onSend = vi.fn().mockResolvedValue(true);

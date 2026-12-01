@@ -204,6 +204,14 @@ export function ComposerError({
             </button>
           </>
         ) : null}
+        {!sendError && runError ? (
+          <details key={runError} className="mt-1">
+            <summary className="w-fit cursor-pointer">{t`Details`}</summary>
+            <pre className="mt-2 whitespace-pre-wrap break-words text-label">
+              {normalizedRunError ? normalizedRunError.details : null}
+            </pre>
+          </details>
+        ) : null}
       </div>
       <button
         type="button"

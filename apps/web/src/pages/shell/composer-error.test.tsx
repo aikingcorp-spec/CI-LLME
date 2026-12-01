@@ -83,14 +83,15 @@ it("shows a saved server fault in Vietnamese and keeps dismiss", () => {
   const { onDismissError } = renderError("Internal server error");
   const error = container?.querySelector('[data-testid="composer-error"]');
   expect(error?.textContent).toContain("Đã có lỗi xảy ra. Hãy thử lại.");
-  expect(error?.querySelector("details")).toBeNull();
+  expect(error?.querySelector("details")?.open).toBe(false);
+  expect(error?.querySelector("pre")?.textContent).toBe("Internal server error");
   const dismiss = error?.querySelector<HTMLButtonElement>('[data-testid="composer-error-dismiss"]');
   expect(dismiss?.getAttribute("aria-label")).toBe("Dismiss error");
   act(() => dismiss?.click());
   expect(onDismissError).toHaveBeenCalledOnce();
 });
 
-it("hides provider diagnostics for a rejected key and still offers the connection", () => {
+it("opens redacted details for a rejected key and still offers the connection", () => {
   const { onOpenConnections } = renderError(
     'Headers.append: "Bearer example-key\nclient = Client(timeout=30)" is an invalid header value.',
   );
@@ -100,7 +101,10 @@ it("hides provider diagnostics for a rejected key and still offers the connectio
   expect(action?.textContent).toBe("Replace key");
   act(() => action?.click());
   expect(onOpenConnections).toHaveBeenCalledOnce();
-  expect(error?.querySelector("details")).toBeNull();
+  const details = error?.querySelector("details");
+  act(() => details?.querySelector("summary")?.click());
+  expect(details?.querySelector("pre")?.textContent).not.toContain("example-key");
+  expect(details?.querySelector("pre")?.textContent).toContain("[redacted]");
 });
 
 it("does not offer a model change for a computer outage or a broken transcript", () => {

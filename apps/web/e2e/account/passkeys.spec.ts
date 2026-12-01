@@ -5,6 +5,7 @@ import {
   openEmailSignIn,
   openUserSettings,
   signup,
+  usePasswordSignIn,
 } from "../helpers/helpers";
 
 // Loopback deployments use the WebAuthn relying party `localhost` (IP hosts cannot hold
@@ -18,6 +19,7 @@ const test = base.extend({
 });
 
 test("adds a passkey after signup and signs in with it", async ({ page }, testInfo) => {
+  await usePasswordSignIn(page);
   const cdp = await page.context().newCDPSession(page);
   await cdp.send("WebAuthn.enable");
   const { authenticatorId } = await cdp.send("WebAuthn.addVirtualAuthenticator", {
@@ -95,7 +97,7 @@ test("adds a passkey after signup and signs in with it", async ({ page }, testIn
   await page.route("**/api/auth/capabilities", async (route) => {
     const capabilities = await (await route.fetch()).json();
     await route.fulfill({
-      json: { ...capabilities, providers: [{ id: "google", name: "Google" }] },
+      json: { ...capabilities, emailCode: false, providers: [{ id: "google", name: "Google" }] },
     });
   });
   await account.click();

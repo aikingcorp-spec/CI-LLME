@@ -28,26 +28,10 @@ function selectedSpace(page: Page) {
   return page.evaluate(() => window.localStorage.getItem("rakazo:space-id"));
 }
 
-async function openAvatarMenu(page: Page) {
-  await page.getByTestId("user-menu-trigger").click();
-  const menu = page.locator('[data-slot="popover-content"]');
-  await expect(menu.getByRole("button", { name: "Settings" })).toBeVisible();
-  return menu;
-}
-
-/** Closes the avatar menu and its submenu together; Escape would close only the submenu. */
-async function closeAvatarMenu(page: Page) {
-  await page.getByTestId("user-menu-trigger").click();
-  await expect(page.locator('[data-slot="popover-content"]')).toHaveCount(0);
-}
-
-/** Opens the avatar menu's organization submenu, which lists them and starts a new one. */
 async function openOrganizationMenu(page: Page) {
-  await openAvatarMenu(page);
-  await page.getByTestId("organization-menu-trigger").click();
-  const submenu = page.locator('[data-slot="popover-content"]').last();
-  await expect(submenu.getByRole("button", { name: "New organization" })).toBeVisible();
-  return submenu;
+  const settings = await openUserSettings(page, "organization");
+  await settings.getByRole("button", { name: "Organization options" }).click();
+  return page.getByRole("menu");
 }
 
 /** Resolves once a chat other than `leaving` is open, outside settings. */
@@ -60,10 +44,10 @@ function chatOpened(page: Page, leaving: string) {
   );
 }
 
-async function switchFromAvatarMenu(page: Page, name: string, spaceId: string) {
+async function switchOrganization(page: Page, name: string, spaceId: string) {
   const leaving = new URL(page.url()).pathname;
   const menu = await openOrganizationMenu(page);
-  await menu.getByRole("button", { name, exact: true }).click();
+  await menu.getByRole("menuitemradio", { name, exact: true }).click();
   await chatOpened(page, leaving);
   expect(await selectedSpace(page)).toBe(spaceId);
 }
@@ -73,8 +57,7 @@ test("create, switch, rename and delete an organization", async ({ page }, testI
   await signup(page, `organizations-${stamp}@rakazo.test`, "password12", "Org Owner");
   await completeOnboarding(page);
 
-  // One organization: settings show only its name and its members, and the avatar menu names it
-  // and opens a submenu that lists it and starts a new one.
+  // A sole organization shows its members and can be renamed, but cannot be deleted.
   let settings = await openUserSettings(page);
   await settings.getByTestId("settings-nav-organization").click();
   const single = settings.getByTestId("organization-settings");
@@ -92,12 +75,12 @@ test("create, switch, rename and delete an organization", async ({ page }, testI
   await page.keyboard.press("Escape");
 
   let menu = await openOrganizationMenu(page);
-  await expect(menu.getByRole("button", { name: "Personal", exact: true })).toHaveAttribute(
-    "aria-current",
+  await expect(menu.getByRole("menuitemradio", { name: "Personal", exact: true })).toHaveAttribute(
+    "aria-checked",
     "true",
   );
   await captureScreenshot(page, testInfo, "org-menu-single");
-  await menu.getByRole("button", { name: "New organization" }).click();
+  await menu.getByRole("menuitem", { name: "Create organization" }).click();
   const create = page.getByRole("dialog", { name: "Create organization" });
   await create.getByLabel("Name").fill("Work");
   await captureScreenshot(page, testInfo, "org-create-dialog");
@@ -143,27 +126,28 @@ test("create, switch, rename and delete an organization", async ({ page }, testI
   await captureScreenshot(page, testInfo, "org-account-menu-onboarding");
   holdModelStep = false;
   await Promise.all([...rewrites]);
-  await page.unrouteAll({ behavior: "ignoreErrors" });
+  await page.unroute("**/rpc/me");
   await page.getByRole("menuitemradio", { name: "Personal" }).click();
   await chatOpened(page, "");
   expect(await selectedSpace(page)).toBe(personal.defaultSpaceId);
 
   // Two organizations: both are listed, the active one checked.
   menu = await openOrganizationMenu(page);
-  await expect(menu.getByRole("button", { name: "Personal", exact: true })).toHaveAttribute(
-    "aria-current",
+  await expect(menu.getByRole("menuitemradio", { name: "Personal", exact: true })).toHaveAttribute(
+    "aria-checked",
     "true",
   );
-  await expect(menu.getByRole("button", { name: "Work", exact: true })).not.toHaveAttribute(
-    "aria-current",
+  await expect(menu.getByRole("menuitemradio", { name: "Work", exact: true })).not.toHaveAttribute(
+    "aria-checked",
     "true",
   );
   await captureScreenshot(page, testInfo, "org-menu-two-orgs");
-  await closeAvatarMenu(page);
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
 
   // Work starts empty: the account already has chats, so no Chief is made there.
   menu = await openOrganizationMenu(page);
-  await menu.getByRole("button", { name: "Work", exact: true }).click();
+  await menu.getByRole("menuitemradio", { name: "Work", exact: true }).click();
   await expect.poll(() => selectedSpace(page)).toBe(work.defaultSpaceId);
   await expect(
     page.locator("main").getByRole("button", { name: "New bot", exact: true }),
@@ -189,7 +173,7 @@ test("create, switch, rename and delete an organization", async ({ page }, testI
   // Open Scout first, so the roster settling on the new bots cannot pass for the switch away.
   await page.goto(workChat);
   await expect(page.getByPlaceholder("Message Scout")).toBeVisible();
-  await switchFromAvatarMenu(page, "Personal", personal.defaultSpaceId);
+  await switchOrganization(page, "Personal", personal.defaultSpaceId);
 
   // A link to a chat in another organization opens it there.
   await page.goto(workChat);
@@ -201,7 +185,7 @@ test("create, switch, rename and delete an organization", async ({ page }, testI
     name: "Standup",
     botIds: [scout.id, helper.id],
   });
-  await switchFromAvatarMenu(page, "Personal", personal.defaultSpaceId);
+  await switchOrganization(page, "Personal", personal.defaultSpaceId);
   await page.goto(`/app/g/${standup.id}`);
   await expect.poll(() => selectedSpace(page)).toBe(work.defaultSpaceId);
   await expect(page).toHaveURL((url) => url.pathname === `/app/g/${standup.id}`);
@@ -241,9 +225,9 @@ test("create, switch, rename and delete an organization", async ({ page }, testI
   expect(await selectedSpace(page)).toBe(personal.defaultSpaceId);
 
   menu = await openOrganizationMenu(page);
-  await expect(menu.getByRole("button", { name: "Acme", exact: true })).toHaveCount(0);
-  await expect(menu.getByRole("button", { name: "Personal", exact: true })).toHaveAttribute(
-    "aria-current",
+  await expect(menu.getByRole("menuitemradio", { name: "Acme", exact: true })).toHaveCount(0);
+  await expect(menu.getByRole("menuitemradio", { name: "Personal", exact: true })).toHaveAttribute(
+    "aria-checked",
     "true",
   );
 });

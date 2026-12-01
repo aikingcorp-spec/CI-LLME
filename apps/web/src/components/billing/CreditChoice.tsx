@@ -417,7 +417,7 @@ function TierChoice({
               price={<strong className="text-display">0đ</strong>}
               features={[
                 t`Bot làm việc ngay trên máy của bạn`,
-                t`Dùng tài khoản ChatGPT, Claude bạn đang có`,
+                t`Dùng luôn tài khoản AI bạn đã trả phí`,
                 t`Mẫu bot miễn phí`,
               ]}
               action={

@@ -57,6 +57,7 @@ import { syncLogOutFailure, useSignOut } from "./lib/auth/sign-out";
 import { completeSsoCallback, SSO_CALLBACK_PATH } from "./lib/auth/sso-flow";
 import { syncWebLogoAvatarIdentity } from "./lib/bots/logo-avatar-activity";
 import { syncCallIdentity } from "./lib/calls/call-session";
+import { loadRemoteEntry } from "./lib/load-remote-entry";
 import { analyticsSurface } from "./lib/platform/desktop";
 import { identifyMonitoringUser } from "./lib/platform/monitoring";
 import { markAfterPaint, markOnce } from "./lib/platform/performance";
@@ -255,13 +256,8 @@ function UnsignedInvite() {
   const [stay, setStay] = useState(false);
   useEffect(() => {
     let active = true;
-    void fetch("/api/remote-entry")
-      .then(async (response) => {
-        if (!response.ok) {
-          if (active) setStay(true);
-          return;
-        }
-        const body: unknown = await response.json();
+    void loadRemoteEntry()
+      .then((body) => {
         const deviceId =
           body && typeof body === "object" && "deviceId" in body
             ? Reflect.get(body, "deviceId")
@@ -270,7 +266,13 @@ function UnsignedInvite() {
           body && typeof body === "object" && "portalOrigin" in body
             ? Reflect.get(body, "portalOrigin")
             : "";
-        if (typeof deviceId !== "string" || typeof portalOrigin !== "string" || !token) {
+        if (
+          !deviceId ||
+          !portalOrigin ||
+          typeof deviceId !== "string" ||
+          typeof portalOrigin !== "string" ||
+          !token
+        ) {
           if (active) setStay(true);
           return;
         }

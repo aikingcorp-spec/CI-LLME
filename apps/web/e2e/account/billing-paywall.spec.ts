@@ -417,9 +417,8 @@ test("end an own-key trial early to get full computer hours", async ({ page }, t
   });
   await page.reload();
   const settings = await openUserSettings(page, "billing");
-  await expect(
-    settings.getByText("Trials get fewer hours to prevent abuse.", { exact: true }),
-  ).toBeVisible();
+  const hours = settings.getByRole("heading", { name: "Computer hours left" });
+  await expect(hours.locator("..").getByText("4", { exact: true })).toBeVisible();
   await captureScreenshot(page, testInfo, "billing-trial-computer-hours");
   await settings.getByRole("button", { name: "Start plan now", exact: true }).click();
   const confirm = page.getByRole("alertdialog", { name: "Start your plan now?" });
@@ -766,7 +765,7 @@ test("D06 prepaid plan cards at desktop and phone widths", async ({ page }, test
   expect(positions).toHaveLength(4);
   expect(new Set(positions).size).toBe(1);
   await captureScreenshot(page, testInfo, "prepaid-plans-narrow");
-  await page.getByRole("button", { name: "Năm · tặng 2 tháng" }).click();
+  await page.getByRole("button", { name: "Năm tặng 2 tháng", exact: true }).click();
   await expect(page.getByText("1.990.000đ", { exact: true })).toBeVisible();
   await expect(page.getByText("≈ 5.500đ mỗi ngày", { exact: true })).toBeVisible();
 });

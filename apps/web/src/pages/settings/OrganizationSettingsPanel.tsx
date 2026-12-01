@@ -5,6 +5,9 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
   Field,
   FieldLabel,
@@ -15,12 +18,17 @@ import { useEffect, useId, useState } from "react";
 import { AuditLog } from "../../components/audit/AuditLog";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { SettingsGroup, SettingsRow } from "../../components/settings/SettingsRows";
+import { CreateOrganizationDialog } from "../../components/spaces/CreateOrganizationDialog";
 import { OrganizationMembersSettings } from "../../components/spaces/OrganizationMembersSettings";
 import { useQueryUserId, useSave } from "../../lib/query/query";
 import { clearSpaceSelection, rpc, selectSpace } from "../../lib/query/rpc";
 import { errorText } from "../../lib/query/user-error";
 import type { Organization } from "../../lib/spaces/organizations";
-import { organizationsQuery, useOrganizations } from "../../lib/spaces/organizations";
+import {
+  organizationsQuery,
+  switchOrganization,
+  useOrganizations,
+} from "../../lib/spaces/organizations";
 
 export type OrganizationPage = "main" | "members" | "log";
 
@@ -52,6 +60,8 @@ export function OrganizationSettingsPanel({
 export function OrganizationOptionsMenu({ onActivityLog }: { onActivityLog: () => void }) {
   const { t } = useLingui();
   const { organizations, activeOrganizationId } = useOrganizations();
+  const userId = useQueryUserId();
+  const [creating, setCreating] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const organization = organizations.find((candidate) => candidate.id === activeOrganizationId);
   if (!organization) return null;
@@ -71,6 +81,23 @@ export function OrganizationOptionsMenu({ onActivityLog }: { onActivityLog: () =
           <MoreHorizontal />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="min-w-[200px]">
+          <DropdownMenuRadioGroup
+            value={organization.id}
+            onValueChange={(id) => {
+              const target = organizations.find((item) => item.id === id);
+              if (target && id !== organization.id) void switchOrganization(userId, target);
+            }}
+          >
+            {organizations.map((item) => (
+              <DropdownMenuRadioItem key={item.id} value={item.id}>
+                {item.name}
+              </DropdownMenuRadioItem>
+            ))}
+          </DropdownMenuRadioGroup>
+          <DropdownMenuItem onClick={() => setCreating(true)}>
+            <Trans>Create organization</Trans>
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
           <DropdownMenuItem onClick={onActivityLog}>
             <Trans>Activity log</Trans>
           </DropdownMenuItem>
@@ -81,6 +108,7 @@ export function OrganizationOptionsMenu({ onActivityLog }: { onActivityLog: () =
           ) : null}
         </DropdownMenuContent>
       </DropdownMenu>
+      {creating && <CreateOrganizationDialog open onOpenChange={setCreating} />}
       {confirmingDelete ? (
         <DeleteOrganizationDialog
           organization={organization}

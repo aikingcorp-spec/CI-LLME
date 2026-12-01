@@ -10,6 +10,8 @@ for (const theme of ["dark", "light"] as const) {
     await page.emulateMedia({ colorScheme: theme });
     await page.route("**/api/auth/get-session", (route) => route.fulfill({ json: null }));
     await page.goto("/");
+    await page.getByTestId("language-switch").click();
+    await page.getByRole("menuitemradio", { name: "Tiếng Việt", exact: true }).click();
     await expect(page.locator("html")).toHaveAttribute("lang", "vi");
     const welcome = page.locator('[data-rakazo-surface="welcome"]');
     const start = welcome.getByRole("button", { name: "Bắt đầu" });
@@ -42,7 +44,7 @@ for (const theme of ["dark", "light"] as const) {
     await captureScreenshot(page, testInfo, `vnbot-welcome-${theme}-en`);
     await welcome.getByRole("button", { name: "Get started" }).click();
     await expect(page).toHaveURL(/\/sign-in$/);
-    await expect(page.getByRole("heading", { name: "Sign in to VNBot" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Get started with VNBot" })).toBeVisible();
     expect(errors).toEqual([]);
   });
 }

@@ -1,11 +1,5 @@
 import { expect, test } from "@playwright/test";
-import {
-  activeBotId,
-  captureScreenshot,
-  completeOnboarding,
-  openUserSettings,
-  signup,
-} from "../helpers/helpers";
+import { activeBotId, captureScreenshot, completeOnboarding, signup } from "../helpers/helpers";
 
 test("a page chip in a right-to-left chat keeps its icon gap on the text side", async ({
   page,
@@ -53,11 +47,10 @@ test("a page chip in a right-to-left chat keeps its icon gap on the text side", 
     await route.fulfill({ contentType: "application/json", body: JSON.stringify({ json }) });
   });
 
-  const settings = await openUserSettings(page);
-  await settings.getByTestId("ui-locale-select").click();
-  await page.getByRole("option", { name: "עברית", exact: true }).click();
-  await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
+  // A saved Hebrew preference still loads the RTL catalog.
+  await page.evaluate(() => localStorage.setItem("rakazo.uiLocale", "he"));
   await page.goto("/app");
+  await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
   await page.waitForURL(/\/app\/[^/]+$/);
 
   const chipRow = page.locator('[data-message-id="msg-page-chip-rtl"]');

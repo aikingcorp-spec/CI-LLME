@@ -200,7 +200,9 @@ export function verifySepayApiKey(headers: Headers, expectedApiKey: string): boo
   if (!match?.[1]) return false;
   const provided = match[1].trim();
   if (!provided) return false;
-  return timingSafeEqual(sha256(provided), sha256(expectedApiKey));
+  const given = Buffer.from(provided, "utf8");
+  const expected = Buffer.from(expectedApiKey, "utf8");
+  return given.length === expected.length && timingSafeEqual(given, expected);
 }
 
 function escapeRegExp(value: string): string {

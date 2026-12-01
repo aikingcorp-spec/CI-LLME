@@ -114,6 +114,10 @@ function RunRow({ run }: { run: RoutineRun }) {
       {failure ? (
         <div className="-mt-1 pb-2 text-destructive">
           <p>{failure.summary}</p>
+          <details key={run.error} className="mt-1">
+            <summary className="w-fit cursor-pointer">{t`Details`}</summary>
+            <pre className="mt-2 whitespace-pre-wrap break-words text-label">{failure.details}</pre>
+          </details>
         </div>
       ) : null}
     </li>

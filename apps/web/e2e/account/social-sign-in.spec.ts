@@ -86,7 +86,7 @@ test("sign-in offers Google and Apple before email", async ({ page }, testInfo) 
   // Switching to sign up from the email form stays on the form.
   await page.getByRole("link", { name: "Sign up" }).click();
   await expect(page).toHaveURL("/sign-up/email");
-  await expect(page.getByRole("heading", { name: "Create your account" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Create your VNBot" })).toBeVisible();
   await expect(page.getByLabel("Name")).toBeVisible();
   await captureScreenshot(page, testInfo, "sign-up-email");
   await back.click();
@@ -94,7 +94,7 @@ test("sign-in offers Google and Apple before email", async ({ page }, testInfo) 
   await expect(emailChoice).toBeVisible();
 
   await page.goto("/sign-up");
-  await expect(page.getByRole("heading", { name: "Create your account" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Create your VNBot" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Continue with Google" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Continue with Apple" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Continue with email" })).toBeVisible();
@@ -151,7 +151,7 @@ for (const path of ["/sign-in", "/sign-up"]) {
     await page.getByRole("button", { name: "Continue with email" }).click();
     await page.getByLabel("Email", { exact: true }).fill("person@example.test");
     const request = page.waitForRequest("**/api/auth/email-otp/send-verification-otp");
-    await page.getByRole("button", { name: "Continue", exact: true }).click();
+    await page.getByRole("button", { name: "Send code", exact: true }).click();
     await request;
     await page.goBack();
     await expect(page).toHaveURL(path);
@@ -162,7 +162,7 @@ for (const path of ["/sign-in", "/sign-up"]) {
     await expect(page.getByRole("heading", { name: "Check your email" })).toHaveCount(0);
     await page.goForward();
     await expect(page.getByLabel("Email", { exact: true })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Continue", exact: true })).toBeEnabled();
+    await expect(page.getByRole("button", { name: "Send code", exact: true })).toBeEnabled();
   });
 }
 
@@ -220,7 +220,7 @@ test("one provider spans the chooser row", async ({ page }, testInfo) => {
 test("sign-in hides the chooser when none are configured", async ({ page }, testInfo) => {
   await mockSignedOut(page, []);
   await page.goto("/sign-in");
-  await expect(page.getByRole("heading", { name: "Sign in to Rakazo" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Sign in to VNBot" })).toBeVisible();
   await expect(page.getByText("Welcome back")).toHaveCount(0);
   await expect(page.getByLabel("Email", { exact: true })).toBeVisible();
   await expect(page.getByLabel("Password", { exact: true })).toBeVisible();

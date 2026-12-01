@@ -98,6 +98,7 @@ test("the chat's model can be changed from the message box once turned on", asyn
   await expect(composer.getByRole("button", { name: /^Model/ })).toHaveCount(0);
 
   const settings = await openUserSettings(page);
+  await settings.getByRole("button", { name: "Advanced", exact: true }).click();
   const toggle = settings.getByTestId("composer-model-picker-toggle");
   await expect(toggle).not.toBeChecked();
   await toggle.click();
@@ -166,6 +167,7 @@ test("the message box lists a provider's newest models first", async ({ page }, 
   );
 
   const settings = await openUserSettings(page);
+  await settings.getByRole("button", { name: "Advanced", exact: true }).click();
   const toggle = settings.getByTestId("composer-model-picker-toggle");
   await toggle.click();
   await expect(toggle).toBeChecked();

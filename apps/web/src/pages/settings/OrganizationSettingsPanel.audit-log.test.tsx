@@ -230,14 +230,14 @@ it("keeps the log off the organization page until Activity log is chosen, and Ba
 });
 
 it("offers Delete organization in the header menu only to someone who may delete", async () => {
-  expect(await openMenu()).toEqual(["Activity log"]);
+  expect(await openMenu()).toEqual(["Create organization", "Activity log"]);
   await act(async () => root.unmount());
   root = createRoot(container);
   api.organizations = [
     organization({ memberCount: 1 }),
     organization({ id: "org-2", name: "Home", spaceIds: ["space-2"], memberCount: 1 }),
   ];
-  expect(await openMenu()).toEqual(["Activity log", "Delete organization"]);
+  expect(await openMenu()).toEqual(["Create organization", "Activity log", "Delete organization"]);
   expect(
     container.querySelector('[data-testid="organization-settings"]')?.textContent,
   ).not.toContain("Delete");

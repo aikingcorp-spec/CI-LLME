@@ -6,6 +6,7 @@ import {
   openEmailSignIn,
   signup,
   signupThroughForm,
+  usePasswordSignIn,
 } from "../helpers/helpers";
 
 test(
@@ -155,8 +156,9 @@ test("a browser outside the desktop app opens sign-in on its local server", asyn
     }),
   );
   await page.goto("/");
+  await page.getByRole("link", { name: "Sign in", exact: true }).click();
   await expect(page).toHaveURL(/\/sign-in$/);
-  await expect(page.getByRole("heading", { name: "Sign in to Rakazo" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Sign in to VNBot" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Sign up", exact: true })).toHaveCount(0);
   await captureScreenshot(page, testInfo, "local-account-sign-in");
 
@@ -170,7 +172,7 @@ test("an unknown page offers a way home", async ({ page }, testInfo) => {
   await expect(page.getByRole("heading", { name: "Page not found" })).toBeVisible();
   await captureScreenshot(page, testInfo, "not-found");
   await page.getByRole("link", { name: "Go home" }).click();
-  await expect(page).toHaveURL(/\/sign-up$/);
+  await expect(page).toHaveURL("/sign-in?next=%2Fapp");
 });
 
 test("logout protects bot deep links and sign-in restores the session", async ({
@@ -180,6 +182,7 @@ test("logout protects bot deep links and sign-in restores the session", async ({
   const email = `auth-lifecycle-${stamp}@rakazo.test`;
   const password = "password12";
   const userName = "Auth Lifecycle";
+  await usePasswordSignIn(page);
 
   await page.goto("/sign-up");
   await openEmailSignIn(page);
@@ -228,8 +231,8 @@ test("logout protects bot deep links and sign-in restores the session", async ({
   await Promise.all(refreshes);
   await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 250)));
   expect(pageErrors).toEqual([]);
-  // Someone who has signed in here before reopens the app to sign in, not to a new account.
   await page.goto("/");
+  await page.getByRole("link", { name: "Sign in", exact: true }).click();
   await expect(page).toHaveURL(/\/sign-in$/);
   await expect(page.getByRole("heading", { name: "Sign in to VNBot" })).toBeVisible();
   await captureScreenshot(page, testInfo, "37-logged-out-returning");
@@ -305,6 +308,7 @@ test("changes and recovers an email password", async ({ page }, testInfo) => {
   const changedPassword = "changed-password12";
   const resetPassword = "reset-password12";
   const userName = "Password Recovery";
+  await usePasswordSignIn(page);
 
   await signup(page, email, originalPassword, userName);
   await completeOnboarding(page);
