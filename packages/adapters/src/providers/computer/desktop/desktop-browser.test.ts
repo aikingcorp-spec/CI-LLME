@@ -4,6 +4,7 @@ import path from "node:path";
 import type { AdapterContext } from "@rakazo/adapter-kit";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { DesktopBrowserManager, detectNativeBrowserExecutable } from "./desktop-browser.js";
+import * as browserDetection from "./desktop-browser-cdp.js";
 import { normalizeCleanSignInUrl } from "./desktop-browser-cdp.js";
 import { DesktopSandboxProvider } from "./desktop-sandbox.js";
 import { renderDesktopScreenHtml } from "./desktop-screen-page.js";
@@ -374,7 +375,7 @@ describe("DesktopBrowserManager and DesktopSandboxProvider browser screen", () =
 
   afterEach(async () => {
     for (const dir of tempDirs.splice(0)) {
-      await rm(dir, { recursive: true, force: true }).catch(() => undefined);
+      await rm(dir, { recursive: true, force: true });
     }
   });
 
@@ -521,9 +522,7 @@ describe("DesktopBrowserManager and DesktopSandboxProvider browser screen", () =
       root: dir,
       browserExecutablePath: path.join(dir, "non-existent-browser-bin"),
     });
-    // Temporarily shadow PATH/env in detect by testing session directly when binary is missing
-    const origPath = process.env.PATH;
-    process.env.PATH = "";
+    vi.spyOn(browserDetection, "detectNativeBrowserExecutable").mockReturnValue(null);
     try {
       const workspaceHome = path.join(dir, "workspace");
       await mkdir(workspaceHome, { recursive: true });
@@ -532,8 +531,10 @@ describe("DesktopBrowserManager and DesktopSandboxProvider browser screen", () =
         interactive: false,
       });
       expect(session.url).toContain("/embed.html");
+      await expect(
+        manager.existingSession("comp-missing")!.navigate("https://example.test"),
+      ).rejects.toThrow("Install Chrome or Edge");
     } finally {
-      process.env.PATH = origPath;
       await manager.destroy("comp-missing", true);
     }
   });

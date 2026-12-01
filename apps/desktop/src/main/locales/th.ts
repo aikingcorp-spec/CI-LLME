@@ -30,6 +30,10 @@ export const TH_MESSAGES: Record<string, string> = {
   "Could not open that server. Renderer stopped. The previous instance was restored for the next launch.":
     "เปิดเซิร์ฟเวอร์นั้นไม่สำเร็จ ตัวแสดงผลหยุดทำงาน กู้คืนอินสแตนซ์ก่อนหน้าสำหรับการเปิดครั้งถัดไปแล้ว",
   "Could not open that server. Renderer stopped.": "เปิดเซิร์ฟเวอร์นั้นไม่สำเร็จ ตัวแสดงผลหยุดทำงาน",
+  "If VNBot is already on in the list, switch it off and on again.":
+    "หากเปิด VNBot ในรายการอยู่แล้ว ให้ปิดแล้วเปิดอีกครั้ง",
+  "VNBot could not download or verify its screen driver. Check your connection, allow the VNBot driver download if blocked, then try again.":
+    "VNBot ดาวน์โหลดหรือตรวจสอบไดรเวอร์ควบคุมหน้าจอไม่ได้ ตรวจสอบการเชื่อมต่อ อนุญาตให้ดาวน์โหลดไดรเวอร์ของ VNBot หากถูกบล็อก แล้วลองอีกครั้ง",
   "Mac app control": "การควบคุมแอปบน Mac",
   "Restart VNBot to finish setup": "เริ่ม VNBot ใหม่เพื่อตั้งค่าให้เสร็จ",
   "Set up Mac app control": "ตั้งค่าการควบคุมแอปบน Mac",

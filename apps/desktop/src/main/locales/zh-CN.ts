@@ -200,6 +200,10 @@ export const ZH_CN_MESSAGES: Record<string, string> = {
   "Setup could not start. Quit VNBot and try again.": "无法开始设置。请退出 VNBot 后重试。",
   "Check your email for a code.": "请查看电子邮件中的验证码。",
   "Setup bridge unavailable.": "设置桥接不可用。",
+  "If VNBot is already on in the list, switch it off and on again.":
+    "如果列表中的 VNBot 已开启，请将它关闭后再重新开启。",
+  "VNBot could not download or verify its screen driver. Check your connection, allow the VNBot driver download if blocked, then try again.":
+    "VNBot 无法下载或验证屏幕控制驱动程序。请检查网络连接，如果 VNBot 驱动程序的下载被阻止，请允许下载，然后重试。",
   "Mac app control": "Mac 应用控制",
   "Restart VNBot to finish setup": "重新启动 VNBot 以完成设置",
   "Set up Mac app control": "设置 Mac 应用控制",

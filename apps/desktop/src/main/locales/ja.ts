@@ -222,6 +222,10 @@ export const JA_MESSAGES: Record<string, string> = {
     "設定を開始できませんでした。VNBotを終了してからもう一度お試しください。",
   "Check your email for a code.": "メールに届いたコードを確認してください。",
   "Setup bridge unavailable.": "設定用のブリッジを利用できません。",
+  "If VNBot is already on in the list, switch it off and on again.":
+    "一覧で VNBot がすでにオンの場合は、一度オフにしてからオンに戻してください。",
+  "VNBot could not download or verify its screen driver. Check your connection, allow the VNBot driver download if blocked, then try again.":
+    "VNBot の画面操作用ドライバーをダウンロードまたは検証できませんでした。接続を確認し、VNBot のドライバーのダウンロードがブロックされている場合は許可してから、もう一度お試しください。",
   "Mac app control": "Macアプリの操作",
   "Restart VNBot to finish setup": "VNBotを再起動して設定を完了",
   "Set up Mac app control": "Macアプリの操作を設定",

@@ -215,6 +215,10 @@ export const TR_MESSAGES: Record<string, string> = {
     "Kurulum başlatılamadı. VNBot’dan çıkıp yeniden deneyin.",
   "Check your email for a code.": "Kod için e-postanızı kontrol edin.",
   "Setup bridge unavailable.": "Kurulum köprüsü kullanılamıyor.",
+  "If VNBot is already on in the list, switch it off and on again.":
+    "VNBot listede zaten açıksa kapatıp yeniden açın.",
+  "VNBot could not download or verify its screen driver. Check your connection, allow the VNBot driver download if blocked, then try again.":
+    "VNBot ekran denetimi sürücüsünü indiremedi veya doğrulayamadı. Bağlantınızı kontrol edin, engellendiyse VNBot sürücüsünün indirilmesine izin verin ve yeniden deneyin.",
   "Mac app control": "Mac uygulama kontrolü",
   "Restart VNBot to finish setup": "Kurulumu tamamlamak için VNBot’yu yeniden başlatın",
   "Set up Mac app control": "Mac uygulama kontrolünü ayarla",

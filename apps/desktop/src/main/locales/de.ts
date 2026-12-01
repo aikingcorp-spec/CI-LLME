@@ -224,6 +224,10 @@ export const DE_MESSAGES: Record<string, string> = {
     "Die Einrichtung konnte nicht starten. Beende VNBot und versuche es erneut.",
   "Check your email for a code.": "Prüfe deine E-Mail auf einen Code.",
   "Setup bridge unavailable.": "Die Einrichtungsbrücke ist nicht verfügbar.",
+  "If VNBot is already on in the list, switch it off and on again.":
+    "Wenn VNBot in der Liste bereits aktiviert ist, schalte es aus und wieder ein.",
+  "VNBot could not download or verify its screen driver. Check your connection, allow the VNBot driver download if blocked, then try again.":
+    "VNBot konnte den Treiber für die Bildschirmsteuerung nicht herunterladen oder prüfen. Prüfe die Verbindung, erlaube den Download des VNBot-Treibers, falls er blockiert wurde, und versuche es erneut.",
   "Mac app control": "Mac-App-Steuerung",
   "Restart VNBot to finish setup": "VNBot neu starten, um die Einrichtung abzuschließen",
   "Set up Mac app control": "Mac-App-Steuerung einrichten",

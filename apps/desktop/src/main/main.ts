@@ -483,6 +483,12 @@ app.whenReady().then(async () => {
     requestScreenCapture: () =>
       desktopCapturer.getSources({ types: ["window"], thumbnailSize: { width: 0, height: 0 } }),
   };
+  function showComputerNotice(options: Electron.MessageBoxOptions) {
+    const win = desktop.mainWindow;
+    return win && !win.isDestroyed()
+      ? dialog.showMessageBox(win, options)
+      : dialog.showMessageBox(options);
+  }
   const prepareComputerAccess = createComputerPermissionSetup({
     platform: process.platform,
     permissions: screenPermissions,
@@ -493,9 +499,12 @@ app.whenReady().then(async () => {
         message: readyForRestart ? t("Restart VNBot to finish setup") : t("Set up Mac app control"),
         detail: readyForRestart
           ? undefined
-          : t(
-              "Commands already work. To use apps, allow Accessibility and Screen Recording for VNBot in System Settings, then restart VNBot.",
-            ),
+          : [
+              t(
+                "Commands already work. To use apps, allow Accessibility and Screen Recording for VNBot in System Settings, then restart VNBot.",
+              ),
+              t("If VNBot is already on in the list, switch it off and on again."),
+            ].join("\n"),
         buttons: readyForRestart
           ? [t("Restart VNBot"), t("Not Now")]
           : [t("Open System Settings"), t("Restart VNBot"), t("Not Now")],
@@ -503,10 +512,7 @@ app.whenReady().then(async () => {
         cancelId: readyForRestart ? 1 : 2,
         noLink: true,
       };
-      const win = desktop.mainWindow;
-      const { response } = await (win && !win.isDestroyed()
-        ? dialog.showMessageBox(win, options)
-        : dialog.showMessageBox(options));
+      const { response } = await showComputerNotice(options);
       if (readyForRestart) return response === 0 ? "restart" : "later";
       return response === 0 ? "settings" : response === 1 ? "restart" : "later";
     },
@@ -528,9 +534,22 @@ app.whenReady().then(async () => {
         dir: path.join(userDataDir, "screen-driver", "bin"),
         fetch: (url) => net.fetch(url),
         release: screenDriver,
+        onDownloadFailure: () => {
+          const options: Electron.MessageBoxOptions = {
+            type: "warning",
+            title: "VNBot",
+            message: t(
+              "VNBot could not download or verify its screen driver. Check your connection, allow the VNBot driver download if blocked, then try again.",
+            ),
+          };
+          void bestEffort("show screen driver notice", showComputerNotice(options));
+        },
       }),
       home: path.join(userDataDir, "screen-driver", "home"),
       permissions: screenPermissions,
+      onMissingPermissions: () => {
+        void bestEffort("prepare Mac app control", prepareComputerAccess());
+      },
       locked: () => powerMonitor.getSystemIdleState(1) === "locked",
       fitImage: (png, maxDimension) => {
         const image = nativeImage.createFromBuffer(png);

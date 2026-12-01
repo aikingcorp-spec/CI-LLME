@@ -213,6 +213,10 @@ export const HE_MESSAGES: Record<string, string> = {
     "לא ניתן היה להתחיל את ההגדרה. יש לצאת מ-VNBot ולנסות שוב.",
   "Check your email for a code.": "בדקו את הדוא״ל לקבלת קוד.",
   "Setup bridge unavailable.": "גשר ההגדרה לא זמין.",
+  "If VNBot is already on in the list, switch it off and on again.":
+    "אם VNBot כבר מופעל ברשימה, יש לכבות אותו ולהפעיל אותו שוב.",
+  "VNBot could not download or verify its screen driver. Check your connection, allow the VNBot driver download if blocked, then try again.":
+    "לא ניתן היה להוריד או לאמת את מנהל ההתקן של VNBot לשליטה במסך. יש לבדוק את החיבור, לאפשר את הורדת מנהל ההתקן של VNBot אם היא נחסמה ולנסות שוב.",
   "Mac app control": "שליטה ביישומי Mac",
   "Restart VNBot to finish setup": "הפעילו מחדש את VNBot כדי להשלים את ההגדרה",
   "Set up Mac app control": "הגדרת שליטה ביישומי Mac",

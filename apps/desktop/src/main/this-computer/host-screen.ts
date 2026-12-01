@@ -16,7 +16,7 @@ import { HostScreenError } from "@rakazo/adapters/host-screen";
 export const SCREEN_LOCKED_MESSAGE =
   "The user's screen is locked, so their apps can't be seen or used. Ask them to unlock it, then try again.";
 export const SCREEN_DRIVER_DOWNLOAD_MESSAGE =
-  "Screen control couldn't be set up on this computer. Ask the user to check their internet connection, then try again.";
+  "VNBot could not download or verify its screen driver. Check your connection, allow the VNBot driver download if blocked, then try again.";
 export const SCREEN_PERMISSION_MESSAGE =
   "VNBot needs Accessibility and Screen Recording access on this Mac. Ask the user to allow VNBot in System Settings > Privacy & Security, quit and reopen VNBot, then try again.";
 
@@ -28,16 +28,15 @@ export interface ScreenPermissionApi {
   requestScreenCapture(): Promise<unknown>;
 }
 
-/**
- * Asks macOS for both permissions, attributed to this app, before the driver starts. Each
- * prompt appears only while its permission is missing, so it never repeats once granted.
- */
-export async function ensureScreenPermissions(api: ScreenPermissionApi) {
-  const accessibility = api.isTrustedAccessibilityClient(true);
-  if (api.getMediaAccessStatus("screen") !== "granted")
-    await api.requestScreenCapture().catch(() => undefined);
-  if (!accessibility || api.getMediaAccessStatus("screen") !== "granted")
+/** Screen actions only check grants. The shared setup flow owns all permission prompts. */
+export async function ensureScreenPermissions(api: ScreenPermissionApi, onMissing?: () => void) {
+  if (
+    !api.isTrustedAccessibilityClient(false) ||
+    api.getMediaAccessStatus("screen") !== "granted"
+  ) {
+    onMissing?.();
     throw new HostScreenError(SCREEN_PERMISSION_MESSAGE);
+  }
 }
 
 export interface ScreenDriverRelease {
@@ -98,9 +97,11 @@ export function screenDriverInstaller(options: {
   dir: string;
   fetch: (url: string) => Promise<Response>;
   release: ScreenDriverRelease;
+  onDownloadFailure?: () => void;
 }): () => Promise<string> {
   const { release } = options;
   const command = path.join(options.dir, release.driverSha256, release.driver);
+  let notified = false;
   let pending: Promise<string> | undefined;
 
   async function install() {
@@ -124,6 +125,10 @@ export function screenDriverInstaller(options: {
       await renameSoon(staging, path.dirname(command));
       return command;
     } catch {
+      if (!notified) {
+        notified = true;
+        options.onDownloadFailure?.();
+      }
       throw new HostScreenError(SCREEN_DRIVER_DOWNLOAD_MESSAGE);
     } finally {
       await rm(staging, { recursive: true, force: true });
@@ -166,6 +171,7 @@ export function createDesktopHostScreen(options: {
   home: string;
   /** macOS only: Windows asks no permission to read and drive apps at the user's own level. */
   permissions: ScreenPermissionApi;
+  onMissingPermissions?: () => void;
   /** A locked screen hides every window, so apps opened behind it show none. */
   locked: () => boolean;
   fitImage?: AgentDesktopHostScreenOptions["fitImage"];
@@ -175,7 +181,7 @@ export function createDesktopHostScreen(options: {
     screen = createCuaHostScreen({
       connect: async () =>
         cuaDriverConnector({ command: await options.driver(), home: options.home })(),
-      permissions: () => ensureScreenPermissions(options.permissions),
+      permissions: () => ensureScreenPermissions(options.permissions, options.onMissingPermissions),
       selfPid: process.pid,
     });
   else if (options.platform === "win32")

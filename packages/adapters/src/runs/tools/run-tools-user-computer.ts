@@ -39,7 +39,7 @@ export {
 };
 
 /** Whether the run's owner has their desktop connected, or could connect one. */
-export type UserComputerState = "connected" | "offline" | undefined;
+export type UserComputerState = "connected" | "connected-linux" | "offline" | undefined;
 
 const USER_COMPUTER_UNAVAILABLE =
   'The user\'s computer is not connected. If the task needs it, ask them to open the VNBot desktop app and turn on "Let bots use this computer" in its settings.';

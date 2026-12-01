@@ -216,6 +216,10 @@ export const KO_MESSAGES: Record<string, string> = {
     "설정을 시작할 수 없습니다. VNBot를 종료하고 다시 시도하세요.",
   "Check your email for a code.": "이메일에서 코드를 확인하세요.",
   "Setup bridge unavailable.": "설정 브리지를 사용할 수 없습니다.",
+  "If VNBot is already on in the list, switch it off and on again.":
+    "목록에서 VNBot이 이미 켜져 있다면 껐다가 다시 켜세요.",
+  "VNBot could not download or verify its screen driver. Check your connection, allow the VNBot driver download if blocked, then try again.":
+    "VNBot 화면 제어 드라이버를 다운로드하거나 검증할 수 없습니다. 인터넷 연결을 확인하고 VNBot 드라이버 다운로드가 차단된 경우 허용한 뒤 다시 시도하세요.",
   "Mac app control": "Mac 앱 제어",
   "Restart VNBot to finish setup": "VNBot를 재시동하여 설정 완료",
   "Set up Mac app control": "Mac 앱 제어 설정",

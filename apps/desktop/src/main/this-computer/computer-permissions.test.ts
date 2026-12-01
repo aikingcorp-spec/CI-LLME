@@ -36,6 +36,14 @@ describe("computer permission setup", () => {
     },
   );
 
+  it("remembers Not Now for the rest of this launch", async () => {
+    const { deps, prepare } = setup();
+    await prepare();
+    await prepare();
+    expect(deps.showSetup).toHaveBeenCalledOnce();
+    expect(deps.permissions.requestScreenCapture).toHaveBeenCalledOnce();
+  });
+
   it("leaves an already configured Mac alone", async () => {
     const { deps, prepare } = setup();
     deps.permissions.isTrustedAccessibilityClient.mockReturnValue(true);
