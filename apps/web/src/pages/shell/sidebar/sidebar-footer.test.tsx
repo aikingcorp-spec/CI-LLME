@@ -241,3 +241,53 @@ it("keeps at most three marks with the same tile and a missing-logo fallback", a
   expect(new Set(tiles.map((tile) => tile.className)).size).toBe(1);
   expect(tiles[1]!.textContent).toBe("N");
 });
+
+async function renderWithOrganizations(
+  organizations: Array<{ id: string; name: string }>,
+  onSwitchOrganization = vi.fn(),
+) {
+  await act(async () =>
+    root.render(
+      <DesktopUpdatesProvider>
+        <SidebarFooter
+          name="Member"
+          initials="M"
+          open
+          onOpenChange={() => {}}
+          onIntegrations={vi.fn()}
+          onSkills={vi.fn()}
+          onBoard={vi.fn()}
+          onArtifacts={() => {}}
+          onSettings={() => {}}
+          onLogOut={() => {}}
+          signingOut={false}
+          logOutError={null}
+          organizations={organizations}
+          activeOrganizationId="personal"
+          onSwitchOrganization={onSwitchOrganization}
+        />
+      </DesktopUpdatesProvider>,
+    ),
+  );
+  return onSwitchOrganization;
+}
+
+it("lets a member of several organizations switch between them from the account menu", async () => {
+  const onSwitch = await renderWithOrganizations([
+    { id: "personal", name: "Personal" },
+    { id: "company", name: "Khoa Company" },
+  ]);
+  const choices = [...document.querySelectorAll<HTMLButtonElement>("[data-organization-id]")];
+  expect(choices.map((choice) => choice.textContent)).toEqual(["Personal", "Khoa Company"]);
+  expect(choices[0]?.getAttribute("aria-current")).toBe("true");
+  expect(choices[1]?.hasAttribute("aria-current")).toBe(false);
+  await act(async () => choices[1]?.click());
+  expect(onSwitch).toHaveBeenCalledWith("company");
+  await act(async () => choices[0]?.click());
+  expect(onSwitch).toHaveBeenCalledTimes(1);
+});
+
+it("shows no organization list when the account belongs to one organization", async () => {
+  await renderWithOrganizations([{ id: "personal", name: "Personal" }]);
+  expect(document.querySelector("[data-organization-id]")).toBeNull();
+});

@@ -12,6 +12,7 @@ import {
 import {
   ArrowLeftRight,
   BookOpen,
+  Check,
   Download,
   FolderOpen,
   Gauge,
@@ -50,6 +51,10 @@ type Props = {
   usage?: string | null;
   onUsage?: () => void;
   onSwitchHost?: () => void;
+  /** Organizations the account belongs to; listed for switching only when there are several. */
+  organizations?: Array<{ id: string; name: string }>;
+  activeOrganizationId?: string | null;
+  onSwitchOrganization?: (organizationId: string) => void;
   onLogOut: () => void;
   signingOut: boolean;
   logOutError: string | null;
@@ -80,6 +85,9 @@ export function SidebarFooter({
   usage,
   onUsage,
   onSwitchHost,
+  organizations = [],
+  activeOrganizationId,
+  onSwitchOrganization,
   onLogOut,
   signingOut,
   logOutError,
@@ -167,6 +175,33 @@ export function SidebarFooter({
                   <p className="truncate text-label text-muted-foreground">{email}</p>
                 ) : null}
               </div>
+              {organizations.length > 1 && onSwitchOrganization ? (
+                <div className="mb-1 border-b border-border pb-1">
+                  {organizations.map((organization) => {
+                    const active = organization.id === activeOrganizationId;
+                    return (
+                      <Button
+                        key={organization.id}
+                        variant="ghost"
+                        size="lg"
+                        data-organization-id={organization.id}
+                        aria-current={active ? "true" : undefined}
+                        className="w-full justify-start gap-2.5 font-normal"
+                        onClick={() => {
+                          if (!active) onSwitchOrganization(organization.id);
+                        }}
+                      >
+                        <Check
+                          className={active ? "text-foreground" : "invisible"}
+                          strokeWidth={1.75}
+                          aria-hidden="true"
+                        />
+                        <span className="min-w-0 truncate">{organization.name}</span>
+                      </Button>
+                    );
+                  })}
+                </div>
+              ) : null}
               {mini ? (
                 <Button
                   variant="ghost"

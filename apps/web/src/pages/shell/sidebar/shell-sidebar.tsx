@@ -20,7 +20,9 @@ import { CHOOSE_PLACE_PATH, useAppPlace } from "../../../lib/app-place";
 import { useSignOut } from "../../../lib/auth/sign-out";
 import { desktopBridge } from "../../../lib/platform/desktop";
 import type { BotsSidebarDensity } from "../../../lib/preferences/bots-sidebar-density-pref";
+import { useQueryUserId } from "../../../lib/query/query";
 import { isInsideRemoteFrame, requestRemoteHostSwitch } from "../../../lib/remote-frame";
+import { switchOrganization, useOrganizations } from "../../../lib/spaces/organizations";
 import { ActivityList } from "../../space/ActivityList";
 import { SpaceSearchResults } from "../../space/SpaceSearch";
 import type { ChatMenuState } from "../chat/chat-context-menu";
@@ -344,6 +346,8 @@ function ShellSidebarFooter({
   openSkills: () => void;
 }) {
   const { t, i18n } = useLingui();
+  const userId = useQueryUserId();
+  const { organizations, activeOrganizationId } = useOrganizations();
   const { status: billing, showPlans } = useBilling();
   const freeUntil =
     billing?.funding === "byok" &&
@@ -426,6 +430,15 @@ function ShellSidebarFooter({
         onUsage={() => {
           setMenuOpen(false);
           openSettings("usage");
+        }}
+        organizations={organizations}
+        activeOrganizationId={activeOrganizationId}
+        onSwitchOrganization={(organizationId) => {
+          const target = organizations.find((candidate) => candidate.id === organizationId);
+          if (!target) return;
+          setMenuOpen(false);
+          closeMobileSidebar();
+          void switchOrganization(userId, target);
         }}
         onSwitchHost={
           canSwitchHost

@@ -35,6 +35,7 @@ import { FileText } from "lucide-react";
 import { useState } from "react";
 import { useSave, useSpaceQueries } from "../../lib/query/query";
 import type { RpcClient } from "../../lib/query/rpc";
+import { useOrganizations } from "../../lib/spaces/organizations";
 import { ByokTierSelect } from "./ModelCredits";
 import { useBilling } from "./SubscriptionGate";
 
@@ -171,6 +172,12 @@ function PlanSummary({ status, refresh }: { status: BillingStatus; refresh: () =
   const tiers = status.byokTiers ?? [];
   const tier = subscribedTier(status);
   const canChangePlan = status.canPay ?? status.canManage;
+  const { organizations, activeOrganizationId } = useOrganizations();
+  // Someone in several organizations needs to know which one this plan is for.
+  const organizationName =
+    organizations.length > 1
+      ? organizations.find((organization) => organization.id === activeOrganizationId)?.name
+      : undefined;
   const live = byokTierChangeOffered(status, canChangePlan);
   const interval = status.byokInterval ?? "month";
   const currency = status.price?.currency ?? PLAN_CURRENCY;
@@ -213,6 +220,11 @@ function PlanSummary({ status, refresh }: { status: BillingStatus; refresh: () =
         </h3>
         <PlanStatusBadge status={status} />
       </div>
+      {organizationName ? (
+        <p data-testid="billing-organization" className="mt-1 text-body-sm text-muted-foreground">
+          <Trans>Gói của {organizationName}</Trans>
+        </p>
+      ) : null}
       <p className="mt-2 text-display font-medium tabular-nums">
         {price ?? <Trans>No plan yet</Trans>}
       </p>

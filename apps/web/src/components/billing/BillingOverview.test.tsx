@@ -15,6 +15,17 @@ vi.mock("@lingui/react/macro", () => {
   };
 });
 
+const organizationsState = vi.hoisted(() => ({
+  value: {
+    organizations: [] as Array<{ id: string; name: string }>,
+    activeOrganizationId: null as string | null,
+  },
+}));
+vi.mock("../../lib/spaces/organizations", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../lib/spaces/organizations")>()),
+  useOrganizations: () => organizationsState.value,
+}));
+
 import { createQueryRoot as createRoot } from "../../lib/query/query-root.test-support";
 import { SpaceRpcProvider } from "../../lib/query/space-rpc";
 import type { BillingInvoice } from "./BillingOverview";
@@ -316,5 +327,30 @@ it("B09 opens the shortfall QR from an underpaid invoice", async () => {
   expect(container.querySelector('a[href="/billing/pay/order-short"]')?.textContent).toContain(
     "Còn thiếu 99.000 đ",
   );
+  await unmount();
+});
+
+it("names the organization a plan belongs to when the account is in several", async () => {
+  organizationsState.value = {
+    organizations: [
+      { id: "personal", name: "Personal" },
+      { id: "company", name: "Khoa Company" },
+    ],
+    activeOrganizationId: "company",
+  };
+  try {
+    const { container, unmount } = await render(null);
+    expect(container.querySelector("[data-testid=billing-organization]")?.textContent).toBe(
+      "Gói của Khoa Company",
+    );
+    await unmount();
+  } finally {
+    organizationsState.value = { organizations: [], activeOrganizationId: null };
+  }
+});
+
+it("does not name the organization when the account has only one", async () => {
+  const { container, unmount } = await render(null);
+  expect(container.querySelector("[data-testid=billing-organization]")).toBeNull();
   await unmount();
 });
