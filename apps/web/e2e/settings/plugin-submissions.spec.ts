@@ -89,7 +89,7 @@ test("an admin reviews plugin submissions from the emailed admin link", async ({
   await expect(rows).toHaveCount(3);
   await expect(rows.first()).toContainText("github.com/example/planning-notes");
   const claim = panel.getByRole("listitem", { name: "Acme Tickets" });
-  await expect(claim.getByRole("link", { name: "acme.example.test" })).toHaveAttribute(
+  await expect(claim.getByRole("link", { name: "acme.example.test", exact: true })).toHaveAttribute(
     "href",
     "https://acme.example.test",
   );

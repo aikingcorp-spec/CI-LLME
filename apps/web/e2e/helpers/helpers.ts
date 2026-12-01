@@ -155,6 +155,10 @@ export async function signupThroughForm(
     await page.getByLabel("Email", { exact: true }).fill(email);
     await page.getByLabel("Password", { exact: true }).fill(password);
     await page.getByRole("button", { name: "Sign in", exact: true }).click();
+    // As signup() does: on the shared CI host only the first account owns the machine, and the
+    // shell skips onboarding for everyone else, so open it the way a new account's sign-up does.
+    await page.waitForURL(/\/app/, { timeout: 20_000 });
+    await page.goto("/onboarding");
   }
 }
 

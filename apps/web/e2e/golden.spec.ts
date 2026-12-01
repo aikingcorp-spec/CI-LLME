@@ -11,6 +11,7 @@ import {
   realSandboxTimeout,
   rpc,
   signup,
+  usePasswordSignIn,
 } from "./helpers/helpers";
 
 function sidebarBotButton(page: Page, name: RegExp | string) {
@@ -466,6 +467,8 @@ test("sign-in, spawn, and stop work in the shell", async ({ page }, testInfo) =>
   await expect(page.getByRole("button", { name: "Send", exact: true })).toBeVisible();
 
   await page.context().clearCookies();
+  // This journey signs back in with the password it signed up with.
+  await usePasswordSignIn(page);
   await page.goto("/sign-in");
   await openEmailSignIn(page);
   await page.getByPlaceholder("Your email address").fill(email);
