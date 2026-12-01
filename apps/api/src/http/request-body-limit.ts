@@ -1,4 +1,4 @@
-import { ATTACHMENT_MAX_BYTES, attachmentSizeLabel } from "@rakazo/contracts";
+import { ATTACHMENT_MAX_BYTES, attachmentSizeLabel, BOT_FILE_MAX_BYTES } from "@rakazo/contracts";
 import type { Context, Hono, MiddlewareHandler } from "hono";
 import { cancelBody } from "./http-body.js";
 
@@ -80,6 +80,10 @@ export function rpcBodyLimit(maxUploadSizeBytes = ATTACHMENT_MAX_BYTES) {
   const signedInLimit = rpcRequestMaxBytes(maxUploadSizeBytes);
   const message = `Request body is too large. Upload limit: ${attachmentSizeLabel(maxUploadSizeBytes)} per file.`;
   return async (c: Context, signedIn: boolean) => {
+    if (signedIn && c.req.path === "/rpc/botShares/importFile") {
+      // Leave room for the import key and RPC envelope around a full bot file.
+      return limitRequestBody(c, BOT_FILE_MAX_BYTES + 1024, "File bot quá lớn.");
+    }
     if (signedIn) return limitRequestBody(c, signedInLimit, message);
     const request = c.req.raw;
     if (request.body) {

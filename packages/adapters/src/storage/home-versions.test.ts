@@ -87,6 +87,13 @@ describe("restoreHomeVersion", () => {
     updatedAt: now,
   };
 
+  function restoreDb<T>(tx: T) {
+    return {
+      computerHomeVersion: { findUnique: vi.fn().mockResolvedValue({ archiveBytes: 42n }) },
+      $transaction: (work: (db: T) => unknown) => work(tx),
+    } as never;
+  }
+
   /** A database whose final update loses to a change another transaction committed. */
   function racedBy(after: Partial<typeof idle> | null) {
     const tx = {
@@ -102,7 +109,7 @@ describe("restoreHomeVersion", () => {
         createMany: vi.fn().mockResolvedValue({ count: 0 }),
       },
     };
-    return { $transaction: (work: (db: typeof tx) => unknown) => work(tx) } as never;
+    return restoreDb(tx);
   }
 
   it.each([null, "update-1"])(
@@ -122,7 +129,7 @@ describe("restoreHomeVersion", () => {
           createMany: vi.fn(),
         },
       };
-      const db = { $transaction: (work: (db: typeof tx) => unknown) => work(tx) } as never;
+      const db = restoreDb(tx);
 
       // Even selecting the current revision must not bypass the recovery requirement.
       for (const revision of ["rev-1", "rev-2"]) {
@@ -205,7 +212,7 @@ describe("restoreHomeVersion", () => {
           createMany: vi.fn().mockResolvedValue({ count: 0 }),
         },
       };
-      const db = { $transaction: (work: (db: typeof tx) => unknown) => work(tx) } as never;
+      const db = restoreDb(tx);
       const restored = restoreHomeVersion(db, "home-1", "storage-1", "rev-1");
 
       if (state === "running" || state === "maintenance") {

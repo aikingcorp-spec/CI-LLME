@@ -8,6 +8,12 @@ import {
 } from "@rakazo/adapter-kit";
 import { parseRetryAfter, readErrorTextWithin, redactSecrets } from "@rakazo/core";
 
+export function boatResourceFailure(message: string) {
+  if (/out of memory|oomkilled|cannot allocate memory/i.test(message)) return "memory";
+  if (/timed out|did not answer in time/i.test(message)) return "timeout";
+  return undefined;
+}
+
 const MAX_BOAT_ERROR_RESPONSE_BYTES = 16 * 1024;
 const BOAT_ERROR_RESPONSE_TIMEOUT_MS = 2_000;
 
@@ -118,7 +124,10 @@ export function wrapBoatCall<Args extends unknown[], Result>(
       );
     } catch (error) {
       if (limit?.aborted && !signal?.aborted) {
-        throw new SandboxUnresponsiveError("Boat did not answer in time", { cause: error });
+        throw new SandboxUnresponsiveError("Boat did not answer in time", {
+          cause: error,
+          reason: "timeout",
+        });
       }
       const { FetchError, ResponseError } = await boatSdk();
       // The connection to Boat failed without an answer. The request may have arrived, so it
@@ -136,7 +145,7 @@ export function wrapBoatCall<Args extends unknown[], Result>(
       }
       // Boat's proxy reached the sandbox but gave up waiting for its answer.
       if (wrapped.code === "sandbox_direct_failed" && /\btimeout\b/i.test(wrapped.message)) {
-        throw new SandboxUnresponsiveError(wrapped.message, { cause: wrapped });
+        throw new SandboxUnresponsiveError(wrapped.message, { cause: wrapped, reason: "timeout" });
       }
       // Boat has no room to start the machine now; a later start finds some.
       if (wrapped.code === "resume_failed" && /\bat capacity\b/i.test(wrapped.message)) {
@@ -174,6 +183,10 @@ export function wrapBoatCall<Args extends unknown[], Result>(
       return await attemptWithRetry(...args);
     } catch (error) {
       if (billingRequired(error)) throw new SandboxProviderAccountError({ cause: error });
+      if (error instanceof BoatApiError) {
+        const reason = boatResourceFailure(error.message);
+        if (reason) throw new SandboxUnresponsiveError(error.message, { cause: error, reason });
+      }
       if (failedAtBoat(error)) throw new SandboxUnresponsiveError(error.message, { cause: error });
       throw error;
     }

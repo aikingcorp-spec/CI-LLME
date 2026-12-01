@@ -117,7 +117,7 @@ describe("run error recovery", () => {
     expect(node.textContent).not.toMatch(/[{}"]/);
     expect(Clipboard.setStringAsync).not.toHaveBeenCalled();
     click("Copy");
-    expect(Clipboard.setStringAsync).toHaveBeenCalledWith(details);
+    expect(Clipboard.setStringAsync).toHaveBeenCalledWith("OpenRouter key hit its weekly limit.");
     click("Technical details");
     expect(node.textContent).not.toContain("403:");
     act(() => node.querySelector<HTMLButtonElement>('button[aria-label="Close"]')?.click());
@@ -289,6 +289,6 @@ it("copies only redacted diagnostics from the error sheet", () => {
   expect(node.textContent).not.toContain(key);
   click("Copy");
   const copied = vi.mocked(Clipboard.setStringAsync).mock.calls.at(-1)?.[0];
-  expect(copied).toContain("[redacted]");
+  expect(copied).not.toContain("Invalid key");
   expect(copied).not.toContain(key);
 });

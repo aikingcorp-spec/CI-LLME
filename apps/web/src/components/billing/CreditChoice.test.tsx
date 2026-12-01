@@ -9,6 +9,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 const billing = vi.hoisted(() => ({
   checkout: vi.fn(),
+  createOrder: vi.fn(),
   selectFunding: vi.fn(),
   purchaseCredits: vi.fn(),
 }));
@@ -35,14 +36,21 @@ vi.mock("@lingui/react/macro", () => {
     Trans: ({ children }: { children?: ReactNode }) => children,
   };
 });
-vi.mock("@rakazo/ui-web", () => {
+vi.mock("@rakazo/ui-web", async () => {
   const Button = ({
     variant: _variant,
     size: _size,
     ...props
-  }: ComponentProps<"button"> & { variant?: string; size?: string }) => (
-    <button type="button" {...props} />
-  );
+  }: ComponentProps<"button"> & {
+    variant?: string;
+    size?: string;
+    render?: { props: { href: string } };
+  }) =>
+    props.render ? (
+      <a href={props.render.props.href}>{props.children}</a>
+    ) : (
+      <button type="button" {...props} />
+    );
   const Container = ({ children }: { children?: ReactNode }) => <div>{children}</div>;
   return {
     Button,
@@ -71,8 +79,7 @@ vi.mock("@rakazo/ui-web", () => {
     SelectItem: Container,
     SelectTrigger: Container,
     SelectValue: Container,
-    ToggleGroup: Container,
-    ToggleGroupItem: Button,
+    ...(await import("@rakazo/ui-web/components/ui/toggle-group")),
   };
 });
 
@@ -209,3 +216,66 @@ it("offers one card per tier, priced in the plan's currency, when no credits are
   act(() => root.unmount());
   container.remove();
 });
+
+it.each([true, false])(
+  "D06 renders the prepaid catalog with trial eligibility %s",
+  async (trialAvailable) => {
+    const { container, root } = await renderChoice({
+      prepaid: true,
+      phoneTrialRequired: true,
+      hostedMedia: { status: "coming_soon", speech: 0, image: 0, video: 0 },
+      trialAvailable,
+      canManage: false,
+      canPay: !trialAvailable,
+      creditPurchasesEnabled: false,
+      byokTiers: [
+        {
+          tier: "standard",
+          name: "Starter",
+          monthlyPriceCents: 199000,
+          annualPriceCents: 1990000,
+          computerSize: "standard",
+          memberLimit: 5,
+        },
+        {
+          tier: "pro",
+          name: "Team",
+          monthlyPriceCents: 599000,
+          annualPriceCents: 5990000,
+          computerSize: "large",
+          memberLimit: 20,
+        },
+      ],
+    });
+    expect(container.textContent).toContain("Giọng nói, tạo ảnh, video bằng key của VNBot: Sắp có");
+    expect(container.querySelectorAll("h2")).toHaveLength(4);
+    expect(container.textContent).toContain("599.000đ");
+    expect(container.textContent).toContain("6.600đ");
+    const click = (label: string) =>
+      settle(() =>
+        [...container.querySelectorAll("button")]
+          .find((button) => button.textContent === label)!
+          .click(),
+      );
+    await click("Nămtặng 2 tháng");
+    expect(container.textContent).toContain("1.990.000đ");
+    expect(container.textContent).toContain("5.500đ");
+    if (!trialAvailable) {
+      billing.createOrder.mockResolvedValue({ id: "order-team" });
+      await click("Chọn gói Team");
+      expect(billing.createOrder).toHaveBeenCalledWith({ tier: "pro", interval: "year" });
+      expect(assign).toHaveBeenCalledWith("/billing/pay/order-team");
+    }
+    expect(container.querySelector('a[href*="lien-he"]')?.textContent).toBe("Liên hệ");
+    expect(Boolean(container.querySelector('[data-testid="phone-trial-banner"]'))).toBe(
+      trialAvailable,
+    );
+    if (trialAvailable)
+      expect(
+        container.querySelector<HTMLButtonElement>('[data-testid="phone-trial-banner"] button')
+          ?.disabled,
+      ).toBe(true);
+    act(() => root.unmount());
+    container.remove();
+  },
+);

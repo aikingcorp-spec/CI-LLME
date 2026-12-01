@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import type { Bot, BotTemplateListing } from "@rakazo/contracts";
-import { BOT_TEMPLATE_CHANGED } from "@rakazo/contracts";
+import { BOT_TEMPLATE_CHANGED, TemplateCatalogSchema } from "@rakazo/contracts";
+import bundled from "@rakazo/core/bot-template-catalog.json" with { type: "json" };
 import { deferred } from "@rakazo/core/test-async";
 import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
 import type { ComponentProps, ReactNode } from "react";
@@ -12,6 +13,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 const bots = vi.hoisted(() => ({
   templates: vi.fn(),
   createFromTemplate: vi.fn(),
+  updateFromTemplate: vi.fn(),
   get: vi.fn(),
   list: vi.fn(),
 }));
@@ -77,22 +79,30 @@ function Roster() {
 const onOpenBot = vi.fn();
 let container: HTMLDivElement;
 let root: Root;
-async function render(listed: BotTemplateListing = template) {
-  bots.templates.mockResolvedValue([listed]);
+const onPricing = vi.fn();
+async function render(
+  listed: BotTemplateListing = template,
+  click = true,
+  extra: BotTemplateListing[] = [],
+) {
+  bots.templates.mockResolvedValue([listed, ...extra]);
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const tree = (open: boolean) => (
     <QueryClientProvider client={client}>
       <Roster />
-      {open ? <BotTemplatesDialog onClose={() => undefined} onOpenBot={onOpenBot} /> : null}
+      {open ? (
+        <BotTemplatesDialog onPricing={onPricing} onClose={() => undefined} onOpenBot={onOpenBot} />
+      ) : null}
     </QueryClientProvider>
   );
   await act(async () => root.render(tree(true)));
   await vi.waitFor(() =>
     expect(container.querySelector('[data-testid="bot-template-card"]')).toBeTruthy(),
   );
-  await act(async () =>
-    container.querySelector<HTMLButtonElement>('[data-testid="bot-template-card"]')!.click(),
-  );
+  if (click)
+    await act(async () =>
+      container.querySelector<HTMLButtonElement>('[data-testid="bot-template-card"]')!.click(),
+    );
   return { close: () => act(async () => root.render(tree(false))) };
 }
 
@@ -116,7 +126,7 @@ function button(name: string) {
     (node) => node.textContent?.trim() === name,
   );
 }
-const back = () => container.querySelector<HTMLButtonElement>('button[aria-label="Back"]');
+const back = () => container.querySelector<HTMLButtonElement>('button[aria-label="Quay lại"]');
 const alert = () => container.querySelector('[role="alert"]')?.textContent;
 
 it("creates one bot, holds the page meanwhile, reads the bots again, then opens it and stays held", async () => {
@@ -124,28 +134,28 @@ it("creates one bot, holds the page meanwhile, reads the bots again, then opens 
   bots.createFromTemplate.mockReturnValue(creating.promise);
   await render();
   await act(async () => {
-    button("Create bot")?.click();
-    button("Create bot")?.click();
+    button("Tạo bot")?.click();
+    button("Tạo bot")?.click();
   });
   expect(bots.createFromTemplate.mock.calls).toEqual([
     [{ templateId: "weekly-digest", version: 3, name: "Weekly digest" }],
   ]);
-  expect(button("Creating…")?.disabled).toBe(true);
+  expect(button("Đang tạo…")?.disabled).toBe(true);
   expect(back()?.disabled).toBe(true);
   expect(onOpenBot).not.toHaveBeenCalled();
 
   await act(async () => creating.resolve({ bot: made, created: true }));
   await vi.waitFor(() => expect(onOpenBot).toHaveBeenCalledWith(made));
   expect(bots.list).toHaveBeenCalledTimes(2);
-  expect(button("Creating…")?.disabled).toBe(true);
+  expect(button("Đang tạo…")?.disabled).toBe(true);
 });
 
 it("says why the bot was not created and offers the page again", async () => {
   bots.createFromTemplate.mockRejectedValue({ code: "INTERNAL_SERVER_ERROR" });
   await render();
-  await act(async () => button("Create bot")?.click());
-  expect(alert()).toBe("Could not create the bot");
-  expect(button("Create bot")?.disabled).toBe(false);
+  await act(async () => button("Tạo bot")?.click());
+  expect(alert()).toBe("Không tạo được bot");
+  expect(button("Tạo bot")?.disabled).toBe(false);
   expect(back()?.disabled).toBe(false);
   expect(onOpenBot).not.toHaveBeenCalled();
   expect(bots.list).toHaveBeenCalledTimes(1);
@@ -154,19 +164,19 @@ it("says why the bot was not created and offers the page again", async () => {
 it("reads the templates again when the one shown has changed", async () => {
   bots.createFromTemplate.mockRejectedValue({ data: { reason: BOT_TEMPLATE_CHANGED } });
   await render();
-  await act(async () => button("Create bot")?.click());
-  expect(alert()).toBe("This template was just updated. Check it again.");
+  await act(async () => button("Tạo bot")?.click());
+  expect(alert()).toBe("Mẫu bot vừa thay đổi. Vui lòng xem lại.");
   expect(bots.templates).toHaveBeenCalledTimes(2);
 });
 
 it("opens the bot a template already made, and says when it cannot", async () => {
   bots.get.mockRejectedValueOnce({ code: "INTERNAL_SERVER_ERROR" }).mockResolvedValue(made);
   await render({ ...template, botId: "bot-new" });
-  await act(async () => button("Open")?.click());
-  expect(alert()).toBe("Could not open the bot");
-  expect(button("Open")?.disabled).toBe(false);
+  await act(async () => button("Mở")?.click());
+  expect(alert()).toBe("Không mở được bot");
+  expect(button("Mở")?.disabled).toBe(false);
 
-  await act(async () => button("Open")?.click());
+  await act(async () => button("Mở")?.click());
   expect(bots.get).toHaveBeenLastCalledWith({ botId: "bot-new" });
   expect(onOpenBot).toHaveBeenCalledWith(made);
 });
@@ -175,10 +185,62 @@ it("does not open a bot that arrives after the templates were closed", async () 
   const creating = deferred<{ bot: Bot; created: boolean }>();
   bots.createFromTemplate.mockReturnValue(creating.promise);
   const dialog = await render();
-  await act(async () => button("Create bot")?.click());
+  await act(async () => button("Tạo bot")?.click());
   await dialog.close();
   await act(async () => creating.resolve({ bot: made, created: true }));
   expect(onOpenBot).not.toHaveBeenCalled();
   // The roster still on screen lists the new bot.
   await vi.waitFor(() => expect(bots.list).toHaveBeenCalledTimes(2));
+});
+
+it("C01 renders the Vietnamese offline catalog returned by the API", async () => {
+  const rows = TemplateCatalogSchema.parse(bundled).templates.map((entry) => ({
+    ...entry,
+    botId: null,
+  }));
+  await render(rows[0], false, rows.slice(1));
+  for (const entry of rows) expect(container.textContent).toContain(entry.name);
+  expect(container.textContent).toContain("Bộ mẫu mới đang được soạn.");
+  await act(async () => button("Nghiên cứu")!.click());
+  expect(container.querySelectorAll('[data-testid="bot-template-card"]')).toHaveLength(1);
+  expect(container.textContent).toContain("Theo dõi chủ đề");
+});
+it("C02 filters categories and opens pricing for a locked card", async () => {
+  await render({ ...template, name: "Bản tin buổi sáng", category: "Công việc" }, false, [
+    { ...template, id: "restricted", category: "Lập trình", locked: true, requiredPlan: "pro" },
+  ]);
+  expect(container.textContent).toContain("Bản tin buổi sáng");
+  await act(async () => button("Lập trình")!.click());
+  expect(container.textContent).not.toContain("Bản tin buổi sáng");
+  const card = container.querySelector<HTMLButtonElement>('[data-testid="bot-template-card"]')!;
+  expect(card.textContent).toContain("Có trong gói Team");
+  await act(async () => card.click());
+  expect(onPricing).toHaveBeenCalled();
+  expect(bots.createFromTemplate).not.toHaveBeenCalled();
+});
+it("C03 previews, defers and confirms the update", async () => {
+  bots.updateFromTemplate.mockResolvedValue(made);
+  await render({
+    ...template,
+    botId: made.id,
+    previous: { ...template, version: 2, instructions: "Trước đây" },
+  });
+  expect(container.textContent).toContain("Trước đây");
+  await act(async () => button("Để sau")!.click());
+  expect(bots.updateFromTemplate).not.toHaveBeenCalled();
+  expect(container.textContent).toContain("Có bản mới");
+  await act(async () =>
+    container.querySelector<HTMLButtonElement>('[data-testid="bot-template-card"]')!.click(),
+  );
+  await act(async () => button("Cập nhật")!.click());
+  expect(bots.updateFromTemplate).toHaveBeenCalledWith({
+    botId: made.id,
+    templateId: template.id,
+    version: 3,
+  });
+});
+
+it("shows the preparation note once beside a sparse catalog", async () => {
+  await render(template, false);
+  expect(container.textContent?.split("Bộ mẫu mới đang được soạn.")).toHaveLength(2);
 });

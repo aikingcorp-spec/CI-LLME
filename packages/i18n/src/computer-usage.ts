@@ -21,6 +21,7 @@ export function tierComputerSummary(offer: NonNullable<BillingStatus["byokTiers"
 
 /** The size's name with how many times faster than Standard it uses computer hours. */
 export function computerSizeLabel(size: ComputerSize): string {
+  if (size === "small") return t`Máy nhỏ`;
   const rate = SANDBOX_SIZE_HOURLY_COST_MICROS[size] / SANDBOX_SIZE_HOURLY_COST_MICROS.standard;
   switch (size) {
     case "standard":

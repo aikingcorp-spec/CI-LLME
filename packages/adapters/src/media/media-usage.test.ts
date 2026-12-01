@@ -11,6 +11,7 @@ const provider = { prices: { imageMicros: 40_000, videoMicros: 0 } } as MediaGen
 
 function prisma(input: {
   billing: boolean;
+  prepaid?: boolean;
   status?: string;
   chargedMicros?: number;
   pendingMicros?: number;
@@ -31,7 +32,10 @@ function prisma(input: {
     },
     space: { findUnique: vi.fn().mockResolvedValue({ organizationId: "org" }) },
     deploymentSettings: {
-      findUnique: vi.fn().mockResolvedValue({ modelCreditsEnabled: input.billing }),
+      findUnique: vi.fn().mockResolvedValue({
+        modelCreditsEnabled: input.billing,
+        prepaidPlansEnabled: input.prepaid,
+      }),
     },
     organization: {
       findUnique: vi.fn().mockResolvedValue({
@@ -48,6 +52,12 @@ function prisma(input: {
 }
 
 describe("hosted media pricing", () => {
+  it("withholds the deployment's media provider on prepaid plans", async () => {
+    const hosted = { ...provider, capabilities: { images: true, video: true, offline: false } };
+    expect(
+      await hostedMediaWithinAllowance(prisma({ billing: false, prepaid: true }), hosted),
+    ).toBeUndefined();
+  });
   it("meters nothing where billing is off", async () => {
     expect(
       await priceMediaGeneration(prisma({ billing: false }), provider, "space", "image"),

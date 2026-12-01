@@ -672,3 +672,50 @@ describe("SANDBOX_COMMAND_TIMEOUT_MS", () => {
     expect(sink.events).toEqual([]);
   });
 });
+
+it("configures offline phone delivery separately from live credentials", () => {
+  expect(loadEnv(base).phoneDelivery).toBeUndefined();
+  expect(
+    loadEnv({
+      ...base,
+      PHONE_VERIFICATION_PROVIDER: "emulator",
+      PHONE_VERIFICATION_EMULATOR_MISSING: "+84987654321",
+      PHONE_VERIFICATION_EMULATOR_INVALID: "+84987654322",
+    }).phoneDelivery,
+  ).toEqual({ provider: "emulator", missing: "+84987654321", invalid: "+84987654322" });
+  const live = {
+    ...base,
+    PHONE_VERIFICATION_PROVIDER: "zalo-zbs",
+    ZBS_APP_ID: "app",
+    ZBS_SECRET_KEY: "fake",
+    ZBS_TEMPLATE_ID: "approved",
+    ZBS_INITIAL_REFRESH_TOKEN: "seed",
+    ZBS_MODE: "development",
+  };
+  expect(loadEnv(live).phoneDelivery).toEqual({
+    provider: "zalo-zbs",
+    appId: "app",
+    secretKey: "fake",
+    templateId: "approved",
+    initialRefreshToken: "seed",
+    development: true,
+  });
+  expect(() => loadEnv({ ...live, ZBS_MODE: "typo" })).toThrow("ZBS_MODE");
+  expect(() => loadEnv({ ...live, ZBS_SECRET_KEY: "" })).toThrow("ZBS_SECRET_KEY");
+  const staging = {
+    ...base,
+    NODE_ENV: "production",
+    BETTER_AUTH_SECRET: "fixture-auth-secret-with-enough-length",
+    ENCRYPTION_KEY: "fixture-encryption-key-with-enough-length",
+    SCREEN_PROXY_SECRET: "fixture-screen-proxy-key-with-enough-length",
+    SANDBOX_PROVIDER: "e2b",
+    PHONE_VERIFICATION_PROVIDER: "emulator",
+  };
+  expect(() => loadEnv(staging)).toThrow("Phone emulator");
+  expect(
+    loadEnv({
+      ...staging,
+      PHONE_VERIFICATION_ALLOW_LOG_IN_PRODUCTION: "I_UNDERSTAND_CODES_ARE_LOGGED",
+    }).phoneDelivery?.provider,
+  ).toBe("emulator");
+});

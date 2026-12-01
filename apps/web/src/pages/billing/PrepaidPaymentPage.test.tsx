@@ -2,6 +2,7 @@
 
 import { i18n } from "@lingui/core";
 import type { BillingOrder } from "@rakazo/contracts";
+import { QueryClient } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { act } from "react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
@@ -92,12 +93,16 @@ afterEach(() => {
 async function renderPage(initialEntry = "/billing/pay/ord_1") {
   const container = document.createElement("div");
   document.body.append(container);
-  const root = createRoot(container);
+  const root = createRoot(
+    container,
+    new QueryClient({ defaultOptions: { queries: { retry: false } } }),
+  );
   await act(async () => {
     root.render(
       <MemoryRouter initialEntries={[initialEntry]}>
         <Routes>
           <Route path="/billing/pay/:orderId" element={<PrepaidPaymentPage />} />
+          <Route path="/share/bot/:token" element={<div>Returned to share</div>} />
           <Route path="/app" element={<div data-testid="app-home">Home</div>} />
         </Routes>
       </MemoryRouter>,
@@ -138,16 +143,31 @@ it("renders the QR, bank transfer details, and switches to paid on realtime orga
   await unmount();
 });
 
+it("shows the B07 refund notice for a second transfer", async () => {
+  mocks.getOrder.mockResolvedValueOnce({ ...pendingOrder, status: "paid", overpaidAmount: 299000 });
+  const { container, unmount } = await renderPage();
+  await vi.waitFor(() =>
+    expect(container.textContent).toContain(
+      "Đã nhận thừa 299.000 đ. AIKING sẽ liên hệ để hoàn lại.",
+    ),
+  );
+  await unmount();
+});
+
 it("shows the underpaid banner and remaining shortfall amount", async () => {
   mocks.getOrder.mockResolvedValueOnce({
     ...pendingOrder,
     status: "underpaid",
     receivedAmount: 100_000,
+    payment: { ...pendingOrder.payment, qrUrl: "https://example.test/shortfall-qr" },
   });
 
   const { container, unmount } = await renderPage();
   await vi.waitFor(() => expect(container.textContent).toContain("Underpaid"));
-  expect(container.textContent).toContain("Remaining balance to activate your plan");
+  expect(container.textContent).toContain("Còn thiếu 199.000 đ");
+  expect(container.querySelector("img[alt='Bank transfer QR code']")?.getAttribute("src")).toBe(
+    "https://example.test/shortfall-qr",
+  );
   expect(container.textContent).toContain("199,000");
   await unmount();
 });
@@ -169,4 +189,35 @@ it("offers creating a replacement order when expired", async () => {
     expect(mocks.createOrder).toHaveBeenCalledWith({ tier: "standard", interval: "month" }),
   );
   await unmount();
+});
+
+it("returns a confirmed order to its share", async () => {
+  mocks.getOrder.mockResolvedValue({ ...pendingOrder, status: "paid" });
+  const { container, unmount } = await renderPage(
+    "/billing/pay/ord_1?next=%2Fshare%2Fbot%2Ftest-token",
+  );
+  await vi.waitFor(() => expect(container.textContent).toContain("Returned to share"));
+  await unmount();
+});
+
+it("E02 reloads the same QR after a network interruption", async () => {
+  mocks.getOrder
+    .mockResolvedValueOnce(pendingOrder)
+    .mockRejectedValueOnce(new Error("Failed to fetch"))
+    .mockResolvedValue(pendingOrder);
+  for (const online of [true, false, true]) {
+    const page = await renderPage();
+    if (online)
+      await vi.waitFor(() =>
+        expect(
+          page.container.querySelector("img[alt='Bank transfer QR code']")?.getAttribute("src"),
+        ).toBe(pendingOrder.payment.qrUrl),
+      );
+    else
+      await vi.waitFor(() =>
+        expect(page.container.textContent).toContain("Could not reach the server"),
+      );
+    await page.unmount();
+  }
+  expect(mocks.createOrder).not.toHaveBeenCalled();
 });

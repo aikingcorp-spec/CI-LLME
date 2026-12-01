@@ -5,12 +5,14 @@ import {
   openNewSpace,
   rpc,
   signup,
+  useHostedSpaceCreation,
 } from "../helpers/helpers";
 
 test("a new space starts empty, is renamed in its settings, and is deleted with its bots", async ({
   page,
 }, testInfo) => {
   const stamp = Date.now();
+  await useHostedSpaceCreation(page);
   await signup(page, `spaces-delete-${stamp}@rakazo.test`, "password12", "Space Owner");
   await completeOnboarding(page);
 
@@ -80,10 +82,13 @@ test("a new space starts empty, is renamed in its settings, and is deleted with 
   await expect(sidebar.getByText("Temporary", { exact: true })).toBeVisible();
   await expect(sidebar.getByText("Typo space", { exact: true })).toHaveCount(0);
 
-  // Back leads to Spaces, which lists every Space and explains what one is.
+  // General lists the spaces and links back to each one.
   await settings.getByRole("button", { name: "Back", exact: true }).click();
-  await expect(settings).toHaveAttribute("data-settings-section", "spaces");
-  await expect(settings.getByTestId("settings-nav-spaces")).toHaveAttribute("aria-current", "page");
+  await expect(settings).toHaveAttribute("data-settings-section", "general");
+  await expect(settings.getByTestId("settings-nav-general")).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
   await captureScreenshot(page, testInfo, "settings-spaces");
   await settings.getByRole("button", { name: "Manage Temporary" }).click();
   await expect(settings).toHaveAttribute("data-settings-section", "space");

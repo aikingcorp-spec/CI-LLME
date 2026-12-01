@@ -1,6 +1,7 @@
 import { ORPCError } from "@orpc/server";
 import {
   archiveBot,
+  backUpArtifactRemoval,
   carriedBotModelPin,
   defaultVaultItemTitle,
   forgetBotSecret,
@@ -15,6 +16,7 @@ import {
   normalizeSecretDestination,
   pageUrlOrigin,
   relabelVaultItem,
+  removeStoredArtifacts,
   revealBotSecret,
   SpaceVaultNotInUseError,
   stopCancelledGroupRuns,
@@ -52,6 +54,7 @@ import type { Prisma } from "@rakazo/db";
 import {
   botProfileLabelsChanged,
   commitBotUpdate,
+  effectiveBillingStatus,
   IsolationError,
   isRecordNotFound,
   recordSecurityEvent,
@@ -72,12 +75,19 @@ import { deleteAgentSecret, listAgentSecrets, putAgentSecret } from "../bots/age
 import { loadBotForRemoval } from "../bots/bot-removal.js";
 import {
   createBotShare,
+  importBotFile,
   importBotShare,
   listBotShares,
+  portableBotSnapshot,
   previewBotShare,
   revokeBotShare,
 } from "../bots/bot-shares.js";
-import { createBotFromTemplate, listBotTemplates } from "../bots/bot-templates.js";
+import {
+  createBotFromTemplate,
+  listBotTemplates,
+  templatePlanTier,
+  updateFromTemplate,
+} from "../bots/bot-templates.js";
 import { botIntroPrompt } from "../bots/hidden-turns.prompt.js";
 import {
   botEmailAddress,
@@ -346,6 +356,33 @@ export async function enqueueBotIntroRun(deps: RouterDeps, actor: Actor, bot: Bo
 export function botsRoutes(ctx: RouterContext) {
   const { deps, repos, botModelValidation, removeBot, agentImportServices, groupRepos, authed } =
     ctx;
+  async function cloudPlan(actor: Actor) {
+    const row = await deps.prisma.space.findUniqueOrThrow({
+      where: { id: actor.spaceId },
+      select: {
+        organization: {
+          select: {
+            billing: {
+              select: { status: true, prepaid: true, trialEndsAt: true, currentPeriodEndsAt: true },
+            },
+          },
+        },
+      },
+    });
+    return effectiveBillingStatus(row.organization.billing);
+  }
+  async function canCreateShare(actor: Actor) {
+    if (deps.billing) return (await cloudPlan(actor)) === "active";
+    return Boolean(
+      deps.localDeviceId && (await deps.remoteRegistry?.list())?.portal.edition === "team",
+    );
+  }
+  async function requiresSharePlan(actor: Actor) {
+    if (!deps.billing) return false;
+    const status = await cloudPlan(actor);
+    return status !== "active" && status !== "trialing";
+  }
+
   return {
     bots: {
       list: authed.bots.list.handler(async ({ context }) => repos.listBots(context.actor)),
@@ -374,8 +411,21 @@ export function botsRoutes(ctx: RouterContext) {
         agentImportSetupState(agentImportServices as AgentImportServices, context.actor, input),
       ),
       templates: authed.bots.templates.handler(async ({ context }) =>
-        listBotTemplates(agentImportServices, context.actor),
+        listBotTemplates(
+          agentImportServices,
+          context.actor,
+          await templatePlanTier(deps.prisma, context.actor, Boolean(deps.billing)),
+        ),
       ),
+      updateFromTemplate: authed.bots.updateFromTemplate.handler(async ({ context, input }) => {
+        await updateFromTemplate(
+          agentImportServices,
+          context.actor,
+          input,
+          await templatePlanTier(deps.prisma, context.actor, Boolean(deps.billing)),
+        );
+        return repos.getBotView(context.actor, input.botId);
+      }),
       // Like an import, the bot starts inert: no intro run, and its routines are paused.
       createFromTemplate: authed.bots.createFromTemplate.handler(async ({ context, input }) =>
         createBotFromTemplate(
@@ -383,6 +433,7 @@ export function botsRoutes(ctx: RouterContext) {
           () => managedAppCatalog(deps.connectors, context.actor, "bots.createFromTemplate"),
           context.actor,
           input,
+          await templatePlanTier(deps.prisma, context.actor, Boolean(deps.billing)),
           context.signal,
         ),
       ),
@@ -672,32 +723,54 @@ export function botsRoutes(ctx: RouterContext) {
       }),
     },
     botShares: {
+      exportFile: authed.botShares.exportFile.handler(async ({ context, input }) => ({
+        format: "vnbot.bot" as const,
+        snapshot: await portableBotSnapshot(deps.prisma, context.actor, input),
+      })),
+      importFile: authed.botShares.importFile.handler(({ context, input }) =>
+        importBotFile(
+          agentImportServices,
+          context.actor,
+          input.file.snapshot,
+          input.importKey,
+          context.signal,
+        ),
+      ),
+      canCreate: authed.botShares.canCreate.handler(({ context }) => canCreateShare(context.actor)),
       list: authed.botShares.list.handler(({ context, input }) =>
         listBotShares(deps.prisma, context.actor, input.botId),
       ),
-      create: authed.botShares.create.handler(async ({ context, input }) =>
-        createBotShare(
+      create: authed.botShares.create.handler(async ({ context, input }) => {
+        if (!(await canCreateShare(context.actor)))
+          throw new ClientError(
+            "FORBIDDEN",
+            "Cần gói Starter, gói Team hoặc máy Team để tạo link chia sẻ.",
+          );
+        return createBotShare(
           { prisma: deps.prisma, events: deps.events },
           context.actor,
           input,
           await resolveShareWebOrigin(deps),
-        ),
-      ),
+        );
+      }),
       revoke: authed.botShares.revoke.handler(({ context, input }) =>
         revokeBotShare({ prisma: deps.prisma, events: deps.events }, context.actor, input.shareId),
       ),
-      preview: authed.botShares.preview.handler(({ context, input }) =>
-        previewBotShare(deps.prisma, context.actor, input.token),
-      ),
-      import: authed.botShares.import.handler(({ context, input }) =>
-        importBotShare(
+      preview: authed.botShares.preview.handler(async ({ context, input }) => ({
+        ...(await previewBotShare(deps.prisma, context.actor, input.token)),
+        requiresPlan: await requiresSharePlan(context.actor),
+      })),
+      import: authed.botShares.import.handler(async ({ context, input }) => {
+        if (await requiresSharePlan(context.actor))
+          throw new ClientError("FORBIDDEN", "Chọn gói Starter hoặc gói Team để nhận bot.");
+        return importBotShare(
           { prisma: deps.prisma, events: deps.events },
           agentImportServices,
           context.actor,
           input.token,
           context.signal,
-        ),
-      ),
+        );
+      }),
     },
     groups: {
       create: authed.groups.create.handler(async ({ context, input }) =>
@@ -763,7 +836,13 @@ export function botsRoutes(ctx: RouterContext) {
         return { ok: true as const };
       }),
       remove: authed.groups.remove.handler(async ({ context, input }) => {
-        const removed = await groupRepos.removeGroup(context.actor, input.groupId);
+        const cleanupContext = (botId: string) =>
+          computerContext(context.actor, botId, `group-remove:${input.groupId}`);
+        const removed = await groupRepos.removeGroup(
+          context.actor,
+          input.groupId,
+          (tx, botId, keys) => backUpArtifactRemoval(tx, deps.jobs, cleanupContext(botId), keys),
+        );
         try {
           await stopCancelledGroupRuns(deps, context.actor, removed);
         } finally {
@@ -779,23 +858,12 @@ export function botsRoutes(ctx: RouterContext) {
               removed.memory.generation,
             ).catch((error) => getLogger().error("group memory cleanup", error));
           }
-          // The group row is already gone, so a retry could no longer find these.
-          const cleanup = await Promise.allSettled(
-            removed.artifactStorageKeys.map((storageKey) =>
-              deps.artifacts.remove(
-                storageKey,
-                computerContext(
-                  context.actor,
-                  removed.contextBotId,
-                  `group-remove:${input.groupId}`,
-                ),
-              ),
-            ),
+          await removeStoredArtifacts(
+            deps.artifacts,
+            deps.jobs,
+            removed.artifactStorageKeys,
+            cleanupContext(removed.contextBotId),
           );
-          for (const result of cleanup) {
-            if (result.status === "rejected")
-              getLogger().error("group artifact cleanup", result.reason);
-          }
           await forgetPageShareSecrets(deps.secrets, removed.pageShareSecrets);
         }
         return { ok: true as const };

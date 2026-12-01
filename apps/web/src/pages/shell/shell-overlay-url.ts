@@ -26,7 +26,7 @@ export type ShellOverlay =
   | { kind: "settings"; section: SettingsSection; spaceId: string | null }
   | { kind: "integrations" }
   | { kind: "skills" }
-  | { kind: "templates" }
+  | { kind: "templates"; templateId?: string }
   | { kind: "import" }
   | { kind: "mcp"; serverId?: string }
   | null;
@@ -57,7 +57,10 @@ export function readShellOverlay(params: URLSearchParams): ShellOverlay {
   }
   if (params.has("integrations")) return { kind: "integrations" };
   if (params.has("skills")) return { kind: "skills" };
-  if (params.has("templates")) return { kind: "templates" };
+  if (params.has("templates")) {
+    const templateId = params.get("templates");
+    return templateId ? { kind: "templates", templateId } : { kind: "templates" };
+  }
   if (params.has("import")) return { kind: "import" };
   if (params.has("mcp")) {
     const serverId = params.get("mcp");
@@ -77,6 +80,8 @@ export function withShellOverlay(params: URLSearchParams, overlay: ShellOverlay)
     if (overlay.spaceId) next.set("space", overlay.spaceId);
   } else if (overlay?.kind === "mcp") {
     next.set("mcp", overlay.serverId ?? "");
+  } else if (overlay?.kind === "templates" && overlay.templateId) {
+    next.set("templates", overlay.templateId);
   } else if (overlay) {
     next.set(overlay.kind, "");
   }

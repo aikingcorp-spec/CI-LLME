@@ -602,18 +602,18 @@ it("retries a failed sweep on the next pass", async () => {
   expect(prisma.bot.findMany).toHaveBeenCalledTimes(2);
 });
 
-it("reads the worker model-credit billing flag from deployment settings", async () => {
+it.each([
+  { modelCreditsEnabled: true, prepaidPlansEnabled: false },
+  { modelCreditsEnabled: false, prepaidPlansEnabled: true },
+])("requires model access for a billed deployment %o", async (settings) => {
   const { prisma } = strategicPrisma({ bots: [candidate] });
   Object.assign(prisma, {
-    deploymentSettings: { findUnique: vi.fn(async () => ({ modelCreditsEnabled: true })) },
+    deploymentSettings: { findUnique: vi.fn(async () => settings) },
   });
   vi.mocked(memberHasModelAccess).mockResolvedValueOnce(false);
   const { jobs, enqueue } = publisher();
   await createStrategicInitiativeReconciler({ prisma, jobs })();
   await flush();
-  expect(prisma.deploymentSettings.findUnique).toHaveBeenCalledWith({
-    where: { id: "default" },
-    select: { modelCreditsEnabled: true },
-  });
+  expect(memberHasModelAccess).toHaveBeenCalled();
   expect(enqueue).not.toHaveBeenCalled();
 });

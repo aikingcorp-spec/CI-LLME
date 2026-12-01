@@ -250,8 +250,13 @@ export function createRepos(
           spaceId: actor.spaceId,
           archivedAt: options.archived ? { not: null } : null,
         },
-        omit: { instructionHistory: options.botId === undefined },
+        omit: { templateSnapshot: true, instructionHistory: options.botId === undefined },
         include: {
+          agentImports: {
+            where: { source: "template", userId: actor.userId },
+            select: { id: true },
+            take: 1,
+          },
           thread: { include: { reads: readStateFor(actor.userId) } },
           runs: activeRunSelection,
           computer: { select: { scope: true } },
@@ -296,6 +301,7 @@ export function createRepos(
       );
       return {
         ...mapped,
+        ...(bot.agentImports.length > 0 && { fromTemplate: true }),
         threadStatus: threadRunStatus(bot.runs, mapped.threadId),
         ...(options.botId !== undefined && botHistory(bot)),
       };

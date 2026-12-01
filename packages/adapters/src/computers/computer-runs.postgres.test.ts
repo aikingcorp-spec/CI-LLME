@@ -67,6 +67,7 @@ describePostgres("computer runs (PostgreSQL)", () => {
       home: new LocalAgentHomeStore(dataDir),
       jobs: {
         enqueue: vi.fn().mockResolvedValue(undefined),
+        enqueueIn: vi.fn().mockResolvedValue(undefined),
         cancel: vi.fn().mockResolvedValue(undefined),
         cancelIn: vi.fn().mockResolvedValue(undefined),
         close: vi.fn().mockResolvedValue(undefined),
@@ -83,14 +84,101 @@ describePostgres("computer runs (PostgreSQL)", () => {
     };
     // Starts run in the signed-in user's request, so they also prove the tenant policy.
     const start = () => runAsTenant(tenant, () => provisionComputer(deps, computer.id, context));
-    const sleep = () => runAsSystem("idle job", () => sleepComputerIfIdle(deps, computer.id));
+    const sleep = (deadline = false) =>
+      runAsSystem("idle job", () => sleepComputerIfIdle(deps, computer.id, deadline));
     const runs = () =>
       system.computerRun.findMany({
         where: { computerId: computer.id },
         orderBy: { startedAt: "asc" },
       });
-    return { id, computer, sandbox, tenant, start, sleep, runs };
+    return { id, computer, sandbox, tenant, start, sleep, runs, jobs: deps.jobs };
   }
+
+  it.each(["B15 expiry", "E07 allowance"])(
+    "stops and refuses a cloud computer at %s",
+    async (scenario) => {
+      const o = await owner();
+      Object.assign(o.sandbox, { billsWhileRunning: () => true });
+      vi.useFakeTimers({ toFake: ["Date"] });
+      try {
+        const start = new Date();
+        const expires = scenario === "B15 expiry";
+        const end = new Date(start.getTime() + (expires ? 1 : 200) * 3600000);
+        await system.billingAccount.create({
+          data: {
+            organizationId: o.id,
+            customerId: o.id,
+            prepaid: true,
+            status: "active",
+            byokTier: "standard",
+            byokPriceCents: 299000,
+            currentPeriodStartsAt: start,
+            currentPeriodEndsAt: end,
+          },
+        });
+        await o.start();
+        const deadline = vi
+          .mocked(o.jobs.enqueue)
+          .mock.calls.map(([job]) => job)
+          .find((job) => job.name === "computer.sleep" && job.payload.allowanceDeadline);
+        expect(deadline?.availableAt).toEqual(
+          expires ? end : new Date(start.getTime() + 25 * 3600000),
+        );
+        const bot = await system.bot.create({
+          data: {
+            spaceId: o.id,
+            userId: o.id,
+            name: "Busy",
+            color: "ink",
+            computerId: o.id,
+            thread: { create: { spaceId: o.id, userId: o.id } },
+          },
+          include: { thread: true },
+        });
+        const task = await system.task.create({
+          data: {
+            spaceId: o.id,
+            userId: o.id,
+            botId: bot.id,
+            threadId: bot.thread!.id,
+            prompt: "Work",
+            status: "running",
+          },
+        });
+        const expiresAt = new Date(deadline!.availableAt!.getTime() + 3600000);
+        const run = await system.run.create({
+          data: {
+            spaceId: o.id,
+            userId: o.id,
+            botId: bot.id,
+            taskId: task.id,
+            threadId: bot.thread!.id,
+            status: "running",
+            trigger: "user",
+            leaseExpiresAt: expiresAt,
+          },
+        });
+        await system.computerExecutionLease.create({
+          data: { computerId: o.id, botId: bot.id, runId: run.id, expiresAt, fence: 1 },
+        });
+        vi.setSystemTime(deadline!.availableAt!);
+        await o.sleep(true);
+        expect((await o.runs())[0]?.endReason).toBe("allowance");
+        await expect(o.start()).rejects.toThrow(expires ? /hết hạn/ : /hết hạn mức/);
+        await system.billingAccount.update({
+          where: { organizationId: o.id },
+          data: {
+            currentPeriodStartsAt: new Date(),
+            currentPeriodEndsAt: new Date(Date.now() + 30 * 86400000),
+          },
+        });
+        await o.start();
+        expect((await o.runs()).at(-1)?.endedAt).toBeNull();
+      } finally {
+        vi.useRealTimers();
+      }
+    },
+  );
 
   it("opens a run when the computer starts and ends it when idle shutdown stops it", async () => {
     const o = await owner();

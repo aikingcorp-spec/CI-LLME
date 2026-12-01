@@ -32,10 +32,11 @@ export function createComputerPermissionSetup(deps: {
   openSettings: () => Promise<unknown>;
   restart: () => void;
 }) {
+  let dismissed = false;
   let pending: { valid: () => boolean; promise: Promise<void> } | undefined;
 
   async function prepare(valid: () => boolean) {
-    if (deps.platform !== "darwin" || !valid()) return;
+    if (dismissed || deps.platform !== "darwin" || !valid()) return;
     const accessibility = deps.permissions.isTrustedAccessibilityClient(false);
     const screen = deps.permissions.getMediaAccessStatus("screen") === "granted";
     if (accessibility && screen) return;
@@ -49,7 +50,10 @@ export function createComputerPermissionSetup(deps: {
       const screen = deps.permissions.getMediaAccessStatus("screen") === "granted";
       const action = await deps.showSetup(accessibility && screen);
       if (!valid()) return;
-      if (action === "later") return;
+      if (action === "later") {
+        dismissed = true;
+        return;
+      }
       if (action === "restart") {
         deps.restart();
         return;

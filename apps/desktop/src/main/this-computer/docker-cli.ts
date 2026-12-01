@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import { existsSync } from "node:fs";
 import { realpath } from "node:fs/promises";
 import path from "node:path";
 import type { DesktopSetupLink } from "@rakazo/contracts";
@@ -28,12 +29,20 @@ export interface DockerApp {
 }
 
 /** The desktop app that ships this docker CLI, so setup can start it instead of asking the person to. */
-export function dockerAppFor(platform: string, binaryRealPath: string): DockerApp | null {
+export function dockerAppFor(
+  platform: string,
+  binaryRealPath: string,
+  exists: (file: string) => boolean = existsSync,
+): DockerApp | null {
   if (platform === "darwin") {
     if (binaryRealPath.includes("/OrbStack.app/") || binaryRealPath.includes("/.orbstack/")) {
       return { name: "OrbStack", command: "/usr/bin/open", args: ["-b", "dev.kdrag0n.MacVirt"] };
     }
-    if (binaryRealPath.includes("/Docker.app/")) {
+    // Homebrew can supply the CLI while Docker Desktop supplies its daemon.
+    if (
+      binaryRealPath.includes("/Docker.app/") ||
+      (binaryRealPath.includes("/Cellar/docker/") && exists("/Applications/Docker.app"))
+    ) {
       return {
         name: "Docker Desktop",
         command: "/usr/bin/open",
@@ -336,6 +345,7 @@ export type DockerFailureKind =
 
 const DAEMON_DOWN = [
   "cannot connect to the docker daemon",
+  "failed to connect to the docker api",
   "is the docker daemon running",
   "error during connect",
   "docker desktop is starting",

@@ -3,6 +3,7 @@ import type { ComputerSize } from "@rakazo/contracts";
 import type { ComputerProviderDefinition } from "../../../computers/computer-provider-descriptor.js";
 
 export const BOAT_MACHINE_TYPES: Record<ComputerSize, SandboxTypeEnum> = {
+  small: "small",
   standard: "default",
   large: "large",
   xlarge: "xlarge",
@@ -11,7 +12,11 @@ export const BOAT_MACHINE_TYPES: Record<ComputerSize, SandboxTypeEnum> = {
 export function boatComputerSize(
   type: SandboxTypeEnum | null | undefined,
 ): ComputerSize | undefined {
-  return type === "default" ? "standard" : type === "large" || type === "xlarge" ? type : undefined;
+  return type === "default"
+    ? "standard"
+    : type === "small" || type === "large" || type === "xlarge"
+      ? type
+      : undefined;
 }
 
 export const boatComputer: ComputerProviderDefinition = {
@@ -26,6 +31,7 @@ export const boatComputer: ComputerProviderDefinition = {
     storedHomeIsBackup: false,
     readStoppedFiles: true,
     sizedUsage: true,
+    smallComputer: { vcpus: 2, memoryGb: 4, hourlyCostMicros: 18000 },
   },
   env: {
     boatApiKey: { name: "BOAT_API_KEY", required: true },

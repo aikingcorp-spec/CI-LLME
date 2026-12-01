@@ -3,7 +3,7 @@ import type { Actor } from "@rakazo/contracts";
 import { MOBILE_BILLING_CALLBACK_URL } from "@rakazo/contracts";
 import { getLogger } from "@rakazo/logging";
 import type { Hono } from "hono";
-import { readBoundedBody } from "../http/http-body.js";
+import { readBoundedBytes } from "../http/http-body.js";
 import type { BillingService } from "./billing.js";
 import { BILLING_RETURN_PATH } from "./billing.js";
 
@@ -14,16 +14,25 @@ export function mountBillingRoutes(
   app: Hono,
   deps: {
     billing: BillingService;
-    provider: Pick<BillingProvider, "parseWebhook" | "customerForPayment">;
+    provider: Pick<BillingProvider, "parseWebhook" | "customerForPayment"> & {
+      parseWebhookBytes?(
+        body: Uint8Array,
+        headers: Headers,
+      ): ReturnType<BillingProvider["parseWebhook"]>;
+    };
     webOrigin: string;
     authenticate: (request: Request) => Promise<Actor | null>;
   },
 ): void {
   // The payload only names the customer; sync re-reads the subscription from the provider.
   app.post(BILLING_WEBHOOK_PATH, async (c) => {
-    const raw = await readBoundedBody(c.req.raw, BILLING_WEBHOOK_MAX_BODY_BYTES);
+    const raw = await readBoundedBytes(c.req.raw, BILLING_WEBHOOK_MAX_BODY_BYTES, undefined, {
+      preallocateFromContentLength: false,
+    });
     if (raw === null) return c.json({ error: "Payload too large" }, 413);
-    const parsed = deps.provider.parseWebhook(raw, c.req.raw.headers);
+    const parsed = deps.provider.parseWebhookBytes
+      ? deps.provider.parseWebhookBytes(raw, c.req.raw.headers)
+      : deps.provider.parseWebhook(new TextDecoder().decode(raw), c.req.raw.headers);
     if (parsed === null) return c.json({ error: "Invalid signature" }, 400);
     if (parsed === "ignored") return c.json({ ok: true, success: true });
     if ("prepaidTransfer" in parsed) {

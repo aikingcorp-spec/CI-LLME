@@ -5585,6 +5585,9 @@ describe("user computer screen control", () => {
     }
     const linux = fixture({ ...ownRun, userDevices: devices("linux").gateway });
     await linux.run();
+    expect(linux.instructions()).toContain(
+      "controlling apps on screen is not available on Linux yet",
+    );
     expect(linux.offeredTools()).toContain("user_computer_shell");
     expect(linux.offeredTools()).not.toContain("user_computer_observe");
     const disabled = fixture({

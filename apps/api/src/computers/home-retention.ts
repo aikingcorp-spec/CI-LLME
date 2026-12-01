@@ -27,6 +27,7 @@ const NO_CREDITS = { mode: null, balanceMicros: 0n, byokFreeUntil: null };
 type Account = {
   billing: {
     status: string | null;
+    prepaid?: boolean;
     paidAt: Date | null;
     endedAt: Date | null;
     currentPeriodEndsAt: Date | null;
@@ -51,7 +52,7 @@ type Warning = { organizationId: string; reason: HomeDeletionReason; ids: string
  * organization can run bots (a plan, credits or a free period) or owes a payment.
  */
 export function homeDeletionDue(account: Account, lastUsedAt: Date, now = new Date()): Due | null {
-  if (planIsLive(account, now)) return null;
+  if ((account.billing?.prepaid && account.billing.paidAt) || planIsLive(account, now)) return null;
   const { billing, modelCredits } = account;
   const credited = modelCredits?.lots[0]?.createdAt;
   const since = credited ? latest(credited, lastUsedAt) : lastUsedAt;
@@ -165,6 +166,7 @@ async function dueDates(db: Db, where: Prisma.ComputerWhereInput, now: Date, cur
                 select: {
                   status: true,
                   paidAt: true,
+                  prepaid: true,
                   endedAt: true,
                   currentPeriodEndsAt: true,
                   updatedAt: true,

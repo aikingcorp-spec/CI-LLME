@@ -9,7 +9,7 @@ const describePostgres =
   process.env.VERIFY_DATABASE === "1" && process.env.DATABASE_URL ? describe : describe.skip;
 
 describePostgres("ticket board app wiring", () => {
-  it("serves the board over HTTP once the account turns it on in Labs", async () => {
+  it("serves the board over HTTP with either Labs preference", async () => {
     const dataDir = await mkdtemp(join(tmpdir(), "rakazo-board-test-"));
     const handles = await createApp({
       databaseUrl: process.env.DATABASE_URL!,
@@ -55,9 +55,8 @@ describePostgres("ticket board app wiring", () => {
           json: { me: { ticketBoardEnabled: enabled } },
         });
         const boards = await call("boards/list");
-        expect(boards.status).toBe(enabled ? 200 : 404);
-        if (enabled) expect(await boards.json()).toMatchObject({ json: expect.any(Array) });
-        else expect(await boards.json()).toMatchObject({ json: { code: "NOT_FOUND" } });
+        expect(boards.status).toBe(200);
+        expect(await boards.json()).toMatchObject({ json: expect.any(Array) });
       }
     } finally {
       await handles.stop();

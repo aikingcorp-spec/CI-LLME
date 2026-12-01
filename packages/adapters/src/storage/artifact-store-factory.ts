@@ -91,7 +91,7 @@ export class DeploymentArtifactStore implements ArtifactStore {
   describe() {
     return (this.object ?? this.local).describe();
   }
-  put(artifact: ArtifactPut, context: AdapterContext) {
+  async put(artifact: ArtifactPut, context: AdapterContext) {
     return (this.object ?? this.local).put(artifact, context);
   }
   private forId(id: string): ArtifactStore {

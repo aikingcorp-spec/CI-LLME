@@ -111,40 +111,21 @@ function launch(extraEnv: Record<string, string> = {}) {
   });
 }
 
-test("setup offers this computer first without an unavailable Cloud choice", async () => {
+test("a first launch prepares this computer without a server picker", async () => {
   app = await launch();
   if (process.env.RAKAZO_E2E_EXECUTABLE) {
     expect(await app.evaluate(({ app }) => app.isPackaged)).toBe(true);
   }
   const setup = await app.firstWindow();
 
+  // A fresh install goes straight to this computer; the server picker is only for reopening setup.
   await expect(setup.getByRole("heading", { name: "Welcome to VNBot" })).toBeVisible();
-  await expect(setup.getByText("Choose which server this app should use.")).toBeVisible();
+  await expect(setup.getByText("Choose which server this app should use.")).toBeHidden();
+  await expect(setup.locator("#instance-choices")).toBeHidden();
   await expect(setup.locator("#mode-cloud")).toHaveCount(0);
-  await expect(setup.getByText("This computer", { exact: true })).toBeVisible();
-  await expect(setup.getByText("Your data stays on this computer.")).toBeVisible();
-  await expect(setup.getByText("Existing instance", { exact: true })).toBeVisible();
   await expect(setup.locator(".card")).toHaveCount(0);
-
-  await expect(setup.getByRole("radio", { name: /This computer/ })).toBeChecked();
-  await expect(setup.locator("#panel-new")).toHaveJSProperty("hidden", false);
-  await expect(setup.locator("#panel-existing")).toBeHidden();
-  await expect(setup.getByRole("button", { name: "Check connection" })).toBeHidden();
-  await expect(setup.getByRole("button", { name: "Continue" })).toBeEnabled();
   await setup.screenshot({
-    path: path.join(import.meta.dirname, "screenshots", "00-setup-cloud.png"),
-  });
-
-  // This computer runs the stack itself at the local address.
-  await setup.getByRole("radio", { name: /This computer/ }).check();
-  // The panel is empty until a start begins, so check the attribute rather than the box.
-  await expect(setup.locator("#panel-new")).toHaveJSProperty("hidden", false);
-  await expect(setup.locator("#stack")).toBeHidden();
-  await expect(setup.getByRole("button", { name: "Check connection" })).toBeHidden();
-  await expect(setup.locator("#panel-existing")).toBeHidden();
-
-  await setup.screenshot({
-    path: path.join(import.meta.dirname, "screenshots", "01-setup-new-instance.png"),
+    path: path.join(import.meta.dirname, "screenshots", "00-setup-first-run.png"),
   });
 
   // Linux CI verifies the layout state; the macOS CI job also captures the native controls.

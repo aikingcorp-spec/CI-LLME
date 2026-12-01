@@ -400,7 +400,13 @@ describe("Team run checkpoints", () => {
     expect(exportWorkspace).not.toHaveBeenCalled();
     expect(updateMany).toHaveBeenCalledExactlyOnceWith({
       where: { id: "team" },
-      data: { homeRevision: revision, homeRevisionAt: expect.any(Date) },
+      data: {
+        homeRevision: revision,
+        homeRevisionAt: expect.any(Date),
+        backupSkippedReason: null,
+        backupSkippedLimit: null,
+        backupSkippedSize: null,
+      },
     });
   });
 
@@ -511,7 +517,13 @@ describe("checkpointAndStopComputer", () => {
     expect(commit).toHaveBeenCalledOnce();
     expect(updateMany).toHaveBeenCalledWith({
       where: { id: "computer-1" },
-      data: { homeRevision: "revision-1", homeRevisionAt: expect.any(Date) },
+      data: {
+        homeRevision: "revision-1",
+        homeRevisionAt: expect.any(Date),
+        backupSkippedReason: null,
+        backupSkippedLimit: null,
+        backupSkippedSize: null,
+      },
     });
     expect(stop.mock.calls).toEqual([[ref, context]]);
     expect(stop.mock.calls[0]).toHaveLength(2);

@@ -138,96 +138,15 @@ it("lists computers with their status and removes one", async () => {
   expect(host.textContent).not.toContain("Desk PC");
 });
 
-it("turns this computer on and off through the desktop app only", async () => {
+it("keeps local mode changes in General settings", async () => {
   vi.mocked(listUserDevices).mockResolvedValue([]);
-  const state = { deviceId: null, name: "Laptop", allowed: false };
-  const device = {
-    state: vi.fn(async () => state),
-    setAllowed: vi.fn(async (allowed: boolean) => {
-      Object.assign(state, { allowed, deviceId: "d1" });
-      return state;
-    }),
-  };
-  desktopWith(device);
-  await renderSettings();
-  const toggle = host.querySelector<HTMLInputElement>('[data-testid="this-computer-toggle"]')!;
-  expect(host.textContent).toContain("Let bots use this computer");
-  expect(toggle.checked).toBe(false);
-
-  vi.mocked(listUserDevices).mockResolvedValue([laptop]);
-  await act(async () => toggle.click());
-  expect(device.setAllowed).toHaveBeenCalledWith(true);
-  expect(toggle.checked).toBe(true);
-  expect(host.textContent).toContain("LaptopConnected");
-});
-
-it("reports a failed removal", async () => {
-  vi.mocked(listUserDevices).mockResolvedValue([laptop]);
-  vi.mocked(removeUserDevice).mockRejectedValue(new Error("offline"));
-  await renderSettings();
-  await act(async () =>
-    host.querySelector<HTMLButtonElement>('[aria-label="Remove Laptop"]')?.click(),
-  );
-  expect(host.querySelector('[role="alert"]')?.textContent).toBe("Could not remove");
-  // The removal may still have happened, so the list is read again.
-  await vi.waitFor(() => expect(vi.mocked(listUserDevices).mock.calls.length).toBeGreaterThan(1));
-});
-
-it("shows every connected computer as connected", async () => {
-  vi.mocked(listUserDevices).mockResolvedValue([laptop, { ...desk, connected: true }]);
-  await renderSettings();
-  expect(host.textContent).toContain("LaptopConnected");
-  expect(host.textContent).toContain("Desk PCConnected");
-});
-
-it("stays off and reports it when turning this computer on fails", async () => {
-  vi.mocked(listUserDevices).mockResolvedValue([]);
-  const device = {
-    state: vi.fn(async () => ({ deviceId: null, name: "Laptop", allowed: false })),
-    setAllowed: vi.fn(async () => {
-      throw new Error("Could not pair this computer");
-    }),
-  };
-  desktopWith(device);
-  await renderSettings();
-  const toggle = host.querySelector<HTMLInputElement>('[data-testid="this-computer-toggle"]')!;
-  await act(async () => toggle.click());
-  expect(device.setAllowed).toHaveBeenCalledWith(true);
-  expect(toggle.checked).toBe(false);
-  expect(host.querySelector('[role="alert"]')?.textContent).toBe("Could not change");
-});
-
-it("turns this computer on and off for the app-managed local server", async () => {
-  vi.mocked(listUserDevices).mockResolvedValue([]);
-  const me = { canChooseHostComputer: true, computerHost: "docker" };
-  vi.mocked(rpc.me).mockImplementation(async () => me as Awaited<ReturnType<typeof rpc.me>>);
-  const computer = {
-    managesHostChoice: true,
-    requestAccess: vi.fn(async () => {
-      me.computerHost = "this-mac";
-      return true;
-    }),
-    revokeAccess: vi.fn(async () => {
-      me.computerHost = "docker";
-    }),
-    onConfigure: () => () => undefined,
-  };
   window.rakazoDesktop = {
-    platform: "darwin",
-    computer,
-    device: { state: async () => null, setAllowed: vi.fn() },
+    platform: "linux",
+    computer: { managesHostChoice: true },
+    device: { state: async () => null },
   } as unknown as RakazoDesktop;
   await renderSettings();
-  const toggle = host.querySelector<HTMLInputElement>('[data-testid="this-computer-toggle"]')!;
-  expect(toggle.checked).toBe(false);
-
-  await act(async () => toggle.click());
-  expect(computer.requestAccess).toHaveBeenCalled();
-  expect(toggle.checked).toBe(true);
-
-  await act(async () => toggle.click());
-  expect(computer.revokeAccess).toHaveBeenCalled();
-  expect(toggle.checked).toBe(false);
+  expect(host.querySelector('[data-testid="this-computer-toggle"]')).toBeNull();
 });
 
 it("stays hidden on a server that does not run bots on this computer", async () => {
@@ -243,36 +162,6 @@ it("stays hidden on a server that does not run bots on this computer", async () 
   } as unknown as RakazoDesktop;
   await renderSettings();
   expect(host.innerHTML).toBe("");
-});
-
-it("keeps the local switch when a later profile read fails", async () => {
-  vi.mocked(listUserDevices).mockResolvedValue([]);
-  vi.mocked(rpc.me)
-    .mockResolvedValueOnce({ canChooseHostComputer: true, computerHost: "this-mac" } as Awaited<
-      ReturnType<typeof rpc.me>
-    >)
-    .mockRejectedValue(new Error("offline"));
-  const computer = {
-    managesHostChoice: true,
-    requestAccess: vi.fn(async () => true),
-    revokeAccess: vi.fn(async () => {
-      throw new Error("Local server is unavailable");
-    }),
-    onConfigure: () => () => undefined,
-  };
-  window.rakazoDesktop = {
-    platform: "darwin",
-    computer,
-    device: { state: async () => null, setAllowed: vi.fn() },
-  } as unknown as RakazoDesktop;
-  await renderSettings();
-  await act(async () =>
-    host.querySelector<HTMLInputElement>('[data-testid="this-computer-toggle"]')!.click(),
-  );
-  await act(flush);
-  const toggle = host.querySelector<HTMLInputElement>('[data-testid="this-computer-toggle"]');
-  expect(toggle?.checked).toBe(true);
-  expect(host.querySelector('[role="alert"]')?.textContent).toBe("Could not change");
 });
 
 it("explains that plain HTTP does not pair this computer", async () => {

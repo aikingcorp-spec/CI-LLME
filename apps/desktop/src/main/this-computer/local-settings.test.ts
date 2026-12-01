@@ -51,6 +51,18 @@ describe("local computer choice", () => {
     expect(events).toEqual(["revoke", "save docker", "settled"]);
   });
 
+  it("keeps the existing grant when an active computer refuses a mode switch", async () => {
+    const revoke = vi.fn();
+    const choice = createLocalComputerChoice({
+      save: async () => {
+        throw new Error("busy");
+      },
+      revoke,
+      settled: vi.fn(),
+    });
+    await expect(choice.switchToIsolation()).rejects.toThrow("busy");
+    expect(revoke).not.toHaveBeenCalled();
+  });
   it("refreshes and reports a failed save", async () => {
     const settled = vi.fn();
     const choice = createLocalComputerChoice({

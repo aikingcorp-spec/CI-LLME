@@ -1,3 +1,4 @@
+import type { HOST_COMPUTER_PERMISSION_DENIED } from "@rakazo/contracts";
 import { boundedSandboxCommandTimeoutMs } from "@rakazo/core/node/sandbox-command";
 import { z } from "zod";
 import { hostScreenMethods } from "../screens/host-screen.js";
@@ -123,7 +124,7 @@ export interface HostComputerEnvironment {
 export type HostComputerFrame<T> =
   | { value: T }
   | { done: true }
-  | { error: string }
+  | { error: string; code?: typeof HOST_COMPUTER_PERMISSION_DENIED }
   | { heartbeat: true };
 
 /**

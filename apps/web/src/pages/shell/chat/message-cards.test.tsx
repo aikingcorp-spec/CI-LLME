@@ -7,7 +7,10 @@ import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const calls = vi.hoisted(() => ({
-  begin: vi.fn(async () => ({ connectionId: "connection", authorizationUrl: null })),
+  begin: vi.fn(async () => ({
+    connectionId: "connection",
+    authorizationUrl: null as string | null,
+  })),
   complete: vi.fn(async () => ({ status: "connected" })),
   mark: vi.fn(async () => ({ ok: true })),
   oauthBegin: vi.fn(async () => ({
@@ -40,12 +43,18 @@ vi.mock("@lingui/react/macro", () => ({
 }));
 
 import { connectMcpOauth } from "../../../lib/integrations/mcp-connect";
+import { IntegrationCallbackPage } from "../../integrations/IntegrationCallback";
 import { AppConnectCard, ChoiceCard, McpApprovalCard } from "./message-cards";
 
 function popupFlow({ focused }: { focused: boolean }) {
   const channels: FakeChannel[] = [];
   class FakeChannel {
     onmessage: ((event: MessageEvent) => void) | null = null;
+    postMessage(data: unknown) {
+      for (const peer of channels)
+        if (peer !== this && peer.name === this.name)
+          peer.onmessage?.(new MessageEvent("message", { data }));
+    }
     close = vi.fn();
     constructor(public name: string) {
       channels.push(this);
@@ -348,4 +357,55 @@ describe("the onboarding choice card", () => {
       await card.cleanup();
     }
   });
+});
+
+it("E03 releases a denied app sign-in and lets the customer retry", async () => {
+  const { channels } = popupFlow({ focused: true });
+  vi.spyOn(window, "close").mockImplementation(() => {});
+  const callback = createRoot(document.createElement("div"));
+  const initialUrl = window.location.href;
+  calls.begin.mockResolvedValueOnce({
+    connectionId: "connection",
+    authorizationUrl: "https://identity.example.test",
+  });
+  calls.complete.mockResolvedValueOnce({ status: "pending" });
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  try {
+    await act(async () =>
+      root.render(
+        <AppConnectCard
+          botId="bot"
+          threadId="chat"
+          block={{
+            kind: "app_connect",
+            name: "Drive",
+            provider: "drive",
+            description: "",
+            logo: null,
+            status: "pending",
+          }}
+        />,
+      ),
+    );
+    await act(async () => host.querySelector("button")!.click());
+    const attempt = channels[0]!.name.replace("vnbot-app-auth-", "");
+    window.history.replaceState(
+      null,
+      "",
+      `/integrations/callback?error=access_denied&attempt=${attempt}`,
+    );
+    await act(async () => callback.render(<IntegrationCallbackPage />));
+    expect(window.close).toHaveBeenCalledOnce();
+    expect(host.textContent).toContain("Bạn chưa cấp quyền cho ứng dụng.");
+    expect(host.querySelector("button")?.textContent).toBe("Thử lại");
+    await act(async () => host.querySelector("button")!.click());
+    expect(host.textContent).toContain("Connected");
+  } finally {
+    window.history.replaceState(null, "", initialUrl);
+    await act(async () => {
+      callback.unmount();
+      root.unmount();
+    });
+  }
 });

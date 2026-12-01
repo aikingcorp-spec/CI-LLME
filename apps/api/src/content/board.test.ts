@@ -1,6 +1,6 @@
 import { createRouterClient } from "@orpc/server";
 import type { Actor } from "@rakazo/contracts";
-import { describe, expect, it, vi } from "vitest";
+import { expect, it, vi } from "vitest";
 import type { RouterDeps } from "../router.js";
 import { createRouter } from "../router.js";
 
@@ -10,47 +10,6 @@ const actor: Actor = {
   email: "user@rakazo.test",
   isDeploymentOwner: true,
 };
-
-describe("ticket board off for the account", () => {
-  it.each([[], ["unknown"]])(
-    "refuses every route and stream after reading only the account's labs (%j)",
-    async (...labs) => {
-      const query = vi.fn(() => {
-        throw new Error("Unexpected database access");
-      });
-      const findUnique = vi.fn(async () => ({ labs }));
-      const follow = vi.fn();
-      const prisma = new Proxy(
-        { user: { findUnique } },
-        { get: (target, key) => (key === "user" ? target.user : query) },
-      );
-      const client = createRouterClient(
-        createRouter({ prisma, env: {}, boardEvents: { follow } } as unknown as RouterDeps),
-        { context: { actor } },
-      );
-      const calls = [
-        () => client.boards.list(),
-        () => client.boards.get(),
-        () => client.boards.rename({ name: "Launch" }),
-        () => client.boards.subscribe(),
-        () => client.tickets.list({}),
-        () => client.tickets.get({ id: "ticket-1" }),
-        () => client.tickets.create({ title: "Launch", assigneeBotId: "bot-1" }),
-        () => client.tickets.update({ id: "ticket-1", assigneeBotId: "bot-1" }),
-        () => client.tickets.move({ id: "ticket-1", status: "doing" }),
-        () => client.tickets.comment({ ticketId: "ticket-1", body: "Ready" }),
-        () => client.tickets.comments({ ticketId: "ticket-1" }),
-      ];
-      for (const call of calls) await expect(call()).rejects.toMatchObject({ code: "NOT_FOUND" });
-      expect(findUnique).toHaveBeenCalledWith({
-        where: { id: actor.userId },
-        select: { labs: true },
-      });
-      expect(query).not.toHaveBeenCalled();
-      expect(follow).not.toHaveBeenCalled();
-    },
-  );
-});
 
 it("rejects an out-of-range ticket reference before querying tickets", async () => {
   const findFirst = vi.fn(async () => null);
@@ -83,7 +42,7 @@ it("refuses a signed-out caller before querying the board", async () => {
   expect(findUnique).not.toHaveBeenCalled();
 });
 
-it("serves the board to every account without reading labs when the deployment turns it on", async () => {
+it("serves the board to every account without reading labs with Labs disabled", async () => {
   const userLookup = vi.fn();
   const prisma = {
     user: { findUnique: userLookup },
@@ -100,7 +59,7 @@ it("serves the board to every account without reading labs when the deployment t
     },
   };
   const client = createRouterClient(
-    createRouter({ prisma, env: { deploymentLabs: ["board"] } } as unknown as RouterDeps),
+    createRouter({ prisma, env: { deploymentLabs: [] } } as unknown as RouterDeps),
     { context: { actor } },
   );
   await expect(client.boards.get()).resolves.toBeDefined();

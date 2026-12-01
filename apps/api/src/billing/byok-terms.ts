@@ -4,6 +4,8 @@ import {
   BYOK_TIERS,
   ByokTierSchema,
   byokTierPriceCents,
+  prepaidTierTerms,
+  SANDBOX_SIZE_HOURLY_COST_MICROS,
   sandboxAllowanceHours,
 } from "@rakazo/contracts";
 import type { BillingAccount } from "@rakazo/db";
@@ -76,11 +78,14 @@ export function byokTierOffers(
   sizeChoice: boolean,
   hourMicros?: number,
   catalog?: BillingByokCatalog | null,
+  prepaid = false,
 ) {
   return ByokTierSchema.options.flatMap((tier) => {
     const monthlyPriceCents = catalogTierPrice(tier, "month", catalog);
     if (monthlyPriceCents === null) return [];
-    const terms = BYOK_TIERS[tier];
+    const plan = prepaid ? prepaidTierTerms(tier) : null;
+    if (prepaid && !plan) return [];
+    const terms = plan ?? BYOK_TIERS[tier];
     return [
       {
         tier,
@@ -89,6 +94,14 @@ export function byokTierOffers(
         annualPriceCents: catalogTierPrice(tier, "year", catalog),
         computerSize: terms.computerSize,
         computerHours: sandboxAllowanceHours(terms.computerAllowanceCents, hourMicros),
+        ...(plan && {
+          hoursAtPlanSize: sandboxAllowanceHours(
+            plan.computerAllowanceCents,
+            SANDBOX_SIZE_HOURLY_COST_MICROS[plan.computerSize],
+          ),
+          memberLimit: plan.memberLimit,
+          storageLimitBytes: plan.storageLimitBytes,
+        }),
         ...(sizeChoice ? { computerSizeChoice: true as const } : {}),
       },
     ];

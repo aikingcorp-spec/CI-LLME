@@ -20,6 +20,7 @@ import {
   resolveSandboxProvider,
   sandboxProviderOptionsFromEnv,
   secretStoreOptionsFromEnv,
+  sepayEnvFromSource,
   webOriginFromEnv,
   workspaceSaveLimits,
 } from "@rakazo/adapters";
@@ -174,8 +175,9 @@ export interface AppEnv extends MessagingEnvironmentValues {
   stripeSecretKey: string | undefined;
   stripeWebhookSecret: string | undefined;
   stripePriceId: string | undefined;
-  /** Prepaid bank-transfer billing via SePay; all four core fields must be set together. */
+  /** Prepaid bank transfers require receiving bank details and at least one webhook credential. */
   sepayApiKey: string | undefined;
+  webhookSigningSecret?: string | undefined;
   sepayBankCode: string | undefined;
   sepayBankName: string | undefined;
   sepayAccountNumber: string | undefined;
@@ -193,6 +195,7 @@ export interface AppEnv extends MessagingEnvironmentValues {
    * enabled by accident.
    */
   phoneVerificationLogEnabled: boolean;
+  phoneDelivery?: ReturnType<typeof phoneDeliveryConfig>;
   /** Reports signups and plan payments to the affiliate program; off when unset. */
   dubApiKey: string | undefined;
   emailEmulator: boolean;
@@ -431,23 +434,8 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): AppEnv {
     stripeSecretKey: optional(source.STRIPE_SECRET_KEY),
     stripeWebhookSecret: optional(source.STRIPE_WEBHOOK_SECRET),
     stripePriceId: optional(source.STRIPE_PRICE_ID),
-    ...sepayEnvFromSource(source),
-    billingStandardMonthlyVnd: optionalPositiveInt(
-      source.BILLING_STANDARD_MONTHLY_VND,
-      "BILLING_STANDARD_MONTHLY_VND",
-    ),
-    billingStandardAnnualVnd: optionalPositiveInt(
-      source.BILLING_STANDARD_ANNUAL_VND,
-      "BILLING_STANDARD_ANNUAL_VND",
-    ),
-    billingProMonthlyVnd: optionalPositiveInt(
-      source.BILLING_PRO_MONTHLY_VND,
-      "BILLING_PRO_MONTHLY_VND",
-    ),
-    billingProAnnualVnd: optionalPositiveInt(
-      source.BILLING_PRO_ANNUAL_VND,
-      "BILLING_PRO_ANNUAL_VND",
-    ),
+    ...validatedSepayEnv(source),
+    phoneDelivery: phoneDeliveryConfig(source),
     phoneVerificationLogEnabled:
       source.PHONE_VERIFICATION_LOG_ENABLED === "true" &&
       (source.NODE_ENV !== "production" ||
@@ -560,6 +548,41 @@ function applePrivateKey(source: NodeJS.ProcessEnv): string | undefined {
   }
 }
 
+function phoneDeliveryConfig(source: NodeJS.ProcessEnv) {
+  const provider = optional(source.PHONE_VERIFICATION_PROVIDER);
+  if (!provider) return undefined;
+  if (provider === "emulator") {
+    if (
+      source.NODE_ENV === "production" &&
+      source.PHONE_VERIFICATION_ALLOW_LOG_IN_PRODUCTION !== "I_UNDERSTAND_CODES_ARE_LOGGED"
+    )
+      throw new Error(
+        "Phone emulator requires explicit permission to log verification codes in production",
+      );
+    return {
+      provider,
+      missing: optional(source.PHONE_VERIFICATION_EMULATOR_MISSING),
+      invalid: optional(source.PHONE_VERIFICATION_EMULATOR_INVALID),
+    } as const;
+  }
+  if (provider !== "zalo-zbs") throw new Error("Unknown PHONE_VERIFICATION_PROVIDER");
+  const mode = optional(source.ZBS_MODE) ?? "live";
+  if (mode !== "development" && mode !== "live") throw new Error("Invalid ZBS_MODE");
+  const appId = optional(source.ZBS_APP_ID),
+    secretKey = optional(source.ZBS_SECRET_KEY),
+    templateId = optional(source.ZBS_TEMPLATE_ID);
+  if (!appId || !secretKey || !templateId)
+    throw new Error("Phone delivery requires ZBS_APP_ID, ZBS_SECRET_KEY and ZBS_TEMPLATE_ID");
+  return {
+    provider,
+    appId,
+    secretKey,
+    templateId,
+    development: mode === "development",
+    initialRefreshToken: optional(source.ZBS_INITIAL_REFRESH_TOKEN),
+  } as const;
+}
+
 function optional(value: string | undefined): string | undefined {
   const trimmed = value?.trim();
   return trimmed || undefined;
@@ -595,34 +618,29 @@ function sandboxFallbackReasonFromEnv(
   return parsed.success ? parsed.data : undefined;
 }
 
-function sepayEnvFromSource(source: NodeJS.ProcessEnv) {
-  const sepayApiKey = optional(source.SEPAY_API_KEY);
-  const sepayBankCode = optional(source.SEPAY_BANK_CODE);
-  const sepayBankName = optional(source.SEPAY_BANK_NAME);
-  const sepayAccountNumber = optional(source.SEPAY_ACCOUNT_NUMBER);
-  const sepayAccountHolder = optional(source.SEPAY_ACCOUNT_HOLDER);
-  const sepayOrderCodePrefix = optional(source.SEPAY_ORDER_CODE_PREFIX);
-  const requiredFields = [sepayApiKey, sepayBankCode, sepayAccountNumber, sepayAccountHolder];
-  if (requiredFields.some(Boolean) && !requiredFields.every(Boolean)) {
-    throw new Error(
-      "SEPAY_API_KEY, SEPAY_BANK_CODE, SEPAY_ACCOUNT_NUMBER and SEPAY_ACCOUNT_HOLDER must be configured together",
-    );
-  }
-  return {
+function validatedSepayEnv(source: NodeJS.ProcessEnv) {
+  const env = sepayEnvFromSource(source);
+  const {
     sepayApiKey,
+    webhookSigningSecret,
     sepayBankCode,
-    sepayBankName,
     sepayAccountNumber,
     sepayAccountHolder,
-    sepayOrderCodePrefix,
-  };
+  } = env;
+  const requiredFields = [
+    sepayApiKey || webhookSigningSecret,
+    sepayBankCode,
+    sepayAccountNumber,
+    sepayAccountHolder,
+  ];
+  if (requiredFields.some(Boolean) && !requiredFields.every(Boolean)) {
+    throw new Error(
+      "SEPAY_API_KEY or BILLING_WEBHOOK_SIGNING_SECRET, plus SEPAY_BANK_CODE, SEPAY_ACCOUNT_NUMBER and SEPAY_ACCOUNT_HOLDER must be configured together",
+    );
+  }
+  return env;
 }
 
-function optionalPositiveInt(value: string | undefined, key: string): number | undefined {
-  const raw = optional(value);
-  if (!raw) return undefined;
-  if (!/^\d+$/.test(raw) || !Number.isSafeInteger(Number(raw)) || Number(raw) <= 0) {
-    throw new Error(`${key} must be a positive whole number`);
-  }
-  return Number(raw);
+export function templateCatalogUrl(source = process.env) {
+  return source.VNBOT_BOT_CATALOG_URL ?? "https://vnbot.run/kho-bot/catalog.json";
 }

@@ -44,8 +44,8 @@ it("lists Messaging before any chat provider is mounted", async () => {
     expect(ids).toContain("messaging");
     expect(ids).not.toContain("billing");
     expect(ids).not.toContain("organization");
-    expect(ids.indexOf("vault")).toBeLessThan(ids.indexOf("messaging"));
-    expect(ids.indexOf("messaging")).toBeLessThan(ids.indexOf("memory"));
+    expect(ids.indexOf("memory")).toBeLessThan(ids.indexOf("messaging"));
+    expect(ids.indexOf("messaging")).toBeLessThan(ids.indexOf("vault"));
   } finally {
     await act(async () => root.unmount());
     container.remove();

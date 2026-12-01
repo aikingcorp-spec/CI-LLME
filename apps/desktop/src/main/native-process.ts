@@ -11,6 +11,7 @@ export function createNativeProcess(input: {
   cwd: string;
   env: NodeJS.ProcessEnv;
   ready(signal: AbortSignal): Promise<void>;
+  onMessage?: (value: unknown) => void;
   startupTimeoutMs?: number;
   stopTimeoutMs?: number;
 }): NativeRuntimeService {
@@ -19,13 +20,17 @@ export function createNativeProcess(input: {
     async start(signal) {
       if (owned) throw new Error("Native process already exists.");
       signal.throwIfAborted();
+      const output = smokeOutput(input);
       const child = spawn(input.executable, input.args, {
         cwd: input.cwd,
         env: input.env,
         shell: false,
         windowsHide: true,
-        stdio: smokeOutput(input),
+        stdio: input.onMessage
+          ? [...(output === "ignore" ? (["ignore", "ignore", "ignore"] as const) : output), "ipc"]
+          : output,
       });
+      if (input.onMessage) child.on("message", input.onMessage);
       let resolveExit: () => void = () => {};
       const exited = new Promise<void>((resolve) => {
         resolveExit = resolve;
@@ -76,7 +81,11 @@ export function createNativeProcess(input: {
         }
       };
       if (!current.done) {
-        current.child.kill("SIGTERM");
+        if (input.onMessage && current.child.connected)
+          current.child.send("shutdown", (error) => {
+            if (error && !current.done) current.child.kill("SIGTERM");
+          });
+        else current.child.kill("SIGTERM");
         if (!(await wait())) {
           current.child.kill("SIGKILL");
           if (!(await wait())) throw new Error("Native process did not stop.");

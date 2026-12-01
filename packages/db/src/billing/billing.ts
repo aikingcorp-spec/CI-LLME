@@ -227,6 +227,17 @@ function organizationModelAccess(
   );
 }
 
+/** Both prepaid BYOK and hosted-credit deployments require plan access for model work. */
+export async function deploymentRequiresModelPlan(
+  prisma: Pick<PrismaClient, "deploymentSettings">,
+) {
+  const settings = await prisma.deploymentSettings.findUnique({
+    where: { id: "default" },
+    select: { modelCreditsEnabled: true, prepaidPlansEnabled: true },
+  });
+  return Boolean(settings?.modelCreditsEnabled || settings?.prepaidPlansEnabled);
+}
+
 export async function spaceHasModelAccess(prisma: PrismaClient, spaceId: string) {
   const space = await prisma.space.findUnique({
     where: { id: spaceId },
@@ -403,7 +414,7 @@ export async function syncBillingSnapshot(
 
 /** Billable seats: every organization member but guests, never fewer than one. */
 export async function organizationSeatCount(
-  prisma: PrismaClient,
+  prisma: Pick<PrismaClient, "member">,
   organizationId: string,
 ): Promise<number> {
   const members = await prisma.member.count({
@@ -507,7 +518,7 @@ export async function keepOrganizationTrialUse(prisma: PrismaClient, organizatio
  * older accounts need no backfill.
  */
 export async function ownerHadTrial(
-  prisma: PrismaClient,
+  prisma: Pick<PrismaClient, "member" | "user">,
   userId: string,
   plan: "byok" | "managed",
   forOrganizationId?: string,
@@ -545,7 +556,7 @@ export async function ownerHadTrial(
 
 /** Whether the organization's owner has used their one trial, whichever member is asking. */
 export async function organizationOwnerHadTrial(
-  prisma: PrismaClient,
+  prisma: Pick<PrismaClient, "member" | "user">,
   organizationId: string,
   plan: "byok" | "managed",
 ): Promise<boolean> {

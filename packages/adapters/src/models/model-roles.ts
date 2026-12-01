@@ -38,7 +38,8 @@ export function deploymentModelRole(
     };
   }
   // No computer model means the main model works the screen itself.
-  if (role === "computer") return { primary: null, backups: [] };
+  if (role === "computer" || defaults.settings?.prepaidPlansEnabled)
+    return { primary: null, backups: [] };
   const admin = adminDeploymentModel(defaults.settings, defaults.env);
   const provider =
     admin?.provider ?? defaults.settings?.defaultModelProvider ?? defaults.deployment?.provider;

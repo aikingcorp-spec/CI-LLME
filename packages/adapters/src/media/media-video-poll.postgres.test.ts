@@ -16,6 +16,7 @@ import { createArtifactStore } from "../storage/artifact-store-factory.js";
 import { FakeMediaGenerationProvider } from "./media-generation-provider.js";
 import { generateMediaFromTool } from "./media-generation-tools.js";
 import type { MediaSourceRecord } from "./media-sources.js";
+import { hostedMediaPrice } from "./media-usage.js";
 import {
   MEDIA_POLL_DEADLINE_MS,
   mediaDelivery,
@@ -240,6 +241,8 @@ describePostgres("background video delivery (PostgreSQL)", () => {
       age,
       stall,
       limits,
+      process,
+      run,
       recovered,
       submit,
       check,
@@ -287,6 +290,35 @@ describePostgres("background video delivery (PostgreSQL)", () => {
     h.enqueued.length = 0;
     await h.reconcile();
     expect(h.recovered()).not.toContain(jobId);
+  });
+
+  it("completes a customer-key image without a hosted ledger charge", async () => {
+    const h = await setup();
+    const source = { kind: "connection", connectionId: "fixture", model: "fixture-image" } as const;
+    const result = await runAsTenant(h.tenant, () =>
+      generateMediaFromTool({
+        name: "generate_image",
+        args: { prompt: "a lighthouse" },
+        executionId: randomUUID(),
+        provider: h.media,
+        source,
+        prisma,
+        run: h.run,
+        context: {
+          operationId: randomUUID(),
+          traceId: "test",
+          ...h.tenant,
+          botId: h.run.botId,
+          signal: new AbortController().signal,
+        },
+        price: hostedMediaPrice(prisma, { record: source, provider: h.media }, h.run.spaceId),
+        ...mediaDelivery(h.process(), h.run, { providerId: h.media.id, operationId: "image" }),
+      }),
+    );
+    expect(result).toMatchObject({ status: "completed", artifactId: expect.any(String) });
+    expect(await asSystem(prisma).mediaCharge.count({ where: { organizationId: h.user.id } })).toBe(
+      0,
+    );
   });
 
   it("records what a video made on the owner's own key cost, with its model", async () => {

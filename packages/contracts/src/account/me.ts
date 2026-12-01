@@ -11,8 +11,11 @@ import { ThreadSnapshotSchema } from "../threads/thread.js";
 import { AvatarStyleSchema, ChatPreferencesSchema } from "./preferences.js";
 
 export const SandboxFallbackReasonSchema = z.enum([
-  "docker-missing",
-  "docker-permission-denied",
+  "platform-unavailable",
+  "runtime-missing",
+  "runtime-stopped",
+  "low-disk",
+  "runtime-permission-denied",
   "supervisor-failed",
 ]);
 export type SandboxFallbackReason = z.infer<typeof SandboxFallbackReasonSchema>;
@@ -52,6 +55,9 @@ export const MeSchema = z.object({
   /** Kind of those credentials, e.g. "AWS IAM"; set with hostCredentialProvider. */
   hostCredentialSource: z.string().nullable(),
   computerHost: z.enum(["docker", "this-mac"]).nullable(),
+  computerModeNoticePending: z.boolean().optional(),
+  computerHostRequested: z.boolean().optional(),
+  memberComputerDisabled: z.boolean().optional(),
   canChooseHostComputer: z.boolean(),
   sandboxProvider: z.string(),
   /** Why local Docker sandboxes were unavailable on this desktop install. Absent on older servers or when Docker is active. */

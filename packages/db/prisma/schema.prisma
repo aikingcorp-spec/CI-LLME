@@ -549,7 +549,26 @@ model RateLimit {
   @@map("rateLimit")
 }
 
+model OrganizationStorage {
+  organizationId String @id
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  usedBytes BigInt @default(0)
+  computerBytes BigInt @default(0)
+  @@map("organization_storage")
+}
+
+model StorageWarning {
+  id String @id
+  organizationId String
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  emailSent Boolean @default(false)
+  alertSent Boolean @default(false)
+  @@map("storage_warnings")
+}
+
 model Organization {
+  storage OrganizationStorage?
+  storageWarnings StorageWarning[]
   id           String              @id
   name         String
   slug         String
@@ -603,7 +622,20 @@ model BillingAccount {
   createdAt           DateTime     @default(now())
   updatedAt           DateTime     @updatedAt
 
+  /// Generated from the prepaid period end. Passing this deadline requires operator review.
+  retentionEndsAt DateTime? @default(dbgenerated())
+
+  @@index([retentionEndsAt])
   @@map("billing_accounts")
+}
+
+/// Shared by all accounts requesting or verifying a code for this number.
+model PhoneCodeLimit {
+  phoneNumber String @id
+  issuedAt DateTime[] @default([])
+  failedChecks Int @default(0)
+  lockedUntil DateTime?
+  @@map("phone_code_limits")
 }
 
 /// Short-lived one-time code challenge for phone verification; code is stored salted/hashed only.
@@ -630,6 +662,7 @@ model PhoneVerificationChallenge {
 
 /// Durable anti-abuse ledger enforcing one free trial per canonical phone number, surviving account deletion.
 model PhoneTrialGrant {
+  normalizedEmail String?
   phoneNumber    String   @id
   userId         String
   organizationId String
@@ -637,10 +670,18 @@ model PhoneTrialGrant {
 
   @@index([userId])
   @@index([organizationId])
+  @@index([normalizedEmail])
   @@map("phone_trial_grants")
 }
 
 /// Provider-neutral prepaid plan order (bank transfer or manual invoice).
+model BillingTransferCursor {
+  key String @id
+  since DateTime
+  cursor String?
+  @@map("billing_transfer_cursors")
+}
+
 model BillingOrder {
   id              String           @id @default(cuid())
   organizationId  String
@@ -684,6 +725,7 @@ model BillingOrder {
 
 /// Immutable idempotent ledger of verified inbound transfers received from a billing webhook.
 model BillingPayment {
+  refunds BillingRefundRecord[]
   id              String        @id @default(cuid())
   /// Opaque provider identifier (from adapter describe().id).
   provider        String
@@ -1021,7 +1063,9 @@ model SpaceInvite {
 }
 
 model DeploymentSettings {
+  storageLimits Json @default("{}")
   modelCreditsEnabled             Boolean  @default(false)
+  prepaidPlansEnabled             Boolean  @default(false)
   id                              String   @id @default("default")
   /// Deprecated: retained for rolling-release compatibility; never authorizes app users.
   ownerUserId                     String?
@@ -1032,6 +1076,7 @@ model DeploymentSettings {
   deploymentModelId               String?
   deploymentModelCredentialCipher String?
   computerHost                    String?
+  computerModeNoticeOwnerId       String?
   /// Provider id for new computers chosen in Settings; null keeps SANDBOX_PROVIDER.
   computerProvider                String?
   /// That provider's encrypted connection settings, owned by the deployment rather than a user.
@@ -1224,6 +1269,7 @@ model SpaceVoicePreference {
 }
 
 model Bot {
+  templateSnapshot Json?
   meetingSessions MeetingSession[]
   screenGeneration Int @default(0)
   id                String            @id @default(cuid())
@@ -2143,6 +2189,9 @@ model Computer {
   homeRevision            String                   @default("empty")
   /// When the sandbox was read for `homeRevision`; null when an older release saved it.
   homeRevisionAt          DateTime?
+  backupSkippedReason     String?
+  backupSkippedLimit      BigInt?
+  backupSkippedSize       BigInt?
   /// When a damaged system last made Rakazo stop and start the computer by itself. Tried once
   /// until a later save shows the computer works again.
   autoRecoveredAt         DateTime?
@@ -2154,6 +2203,7 @@ model Computer {
   homeStorageId           String?                  @unique
   homeStorageKey          String?
   homeStorageRevision     String?
+  homeArchiveBytes BigInt @default(0)
   kind                    String
   providerRef             String?
   state                   String                   @default("stopped")
@@ -2193,6 +2243,7 @@ model Computer {
 /// A stored revision of a computer's home, kept so its owner can restore an earlier one. Saves
 /// prune these; clearing or deleting the stored home deletes them with it.
 model ComputerHomeVersion {
+  archiveBytes BigInt @default(0)
   id         String   @id @default(cuid())
   computerId String
   computer   Computer @relation(fields: [computerId], references: [id], onDelete: Cascade)
@@ -3459,4 +3510,25 @@ model BotShareClaim {
   @@index([recipientUserId, importedAt])
   @@index([recipientSpaceId])
   @@map("bot_share_claims")
+}
+
+model BillingRefundRecord {
+  id String @id @default(cuid())
+  paymentId String
+  payment BillingPayment @relation(fields: [paymentId],references:[id],onDelete:Restrict)
+  amountVnd Int
+  operator String
+  reason String
+  recordedAt DateTime @default(now())
+  @@index([paymentId])
+  @@map("billing_refund_records")
+}
+
+/// A null expiry marks a single-use refresh whose outcome requires operator recovery.
+model PhoneDeliveryCredential {
+  id         String    @id
+  pairCipher String?
+  expiresAt  DateTime?
+
+  @@map("phone_delivery_credentials")
 }

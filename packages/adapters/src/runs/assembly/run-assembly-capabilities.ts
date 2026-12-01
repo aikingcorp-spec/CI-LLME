@@ -535,6 +535,7 @@ export async function resolveRunCapabilities(
   const graphicalToolsAllowed = graphical && acceptsImages && !heldForTakeover;
   const pageBrowserAllowed =
     (graphical ||
+      deps.sandbox.describe().capabilities.localModeBrowser ||
       (sandboxKindCapabilities(parts.computer.computerKind).runsOnUserMachine &&
         Boolean(deps.sandbox.pageBrowser))) &&
     browser.describe().capabilities.page &&
@@ -574,7 +575,7 @@ export async function resolveRunCapabilities(
   ) {
     const device = await deps.userDevices.connected(userComputerOwnerId).catch(() => null);
     if (device) {
-      userComputer = "connected";
+      userComputer = device.platform === "linux" ? "connected-linux" : "connected";
       userComputerShell = !device.screenOnly;
       // The macOS and Windows desktops fetch a screen driver; Linux has none yet.
       const computers = await deps.userDevices.list(userComputerOwnerId);
@@ -919,7 +920,7 @@ export async function loadComputerInstructions(
         .catch(() => undefined)
     : undefined;
   const hostInstruction = hostEnvironment
-    ? hostComputerInstruction(computerKind, hostEnvironment)
+    ? hostComputerInstruction(computerKind, hostEnvironment, parts.capabilities.userComputer)
     : undefined;
   const computerInstruction = [
     COMPUTER_USE_INSTRUCTION,

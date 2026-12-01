@@ -1,9 +1,12 @@
-import { describe, expect, it } from "vitest";
+import { createHmac } from "node:crypto";
+import { describe, expect, it, vi } from "vitest";
 import {
   buildSepayQrUrl,
   matchSepayOrderCode,
   parseSepayTransactionDate,
   SepayBillingProvider,
+  sepayBillingConfigFromEnv,
+  sepayEnvFromSource,
   verifySepayApiKey,
 } from "./sepay-billing.js";
 
@@ -123,7 +126,7 @@ describe("SepayBillingProvider", () => {
       capabilities: {
         trials: true,
         portal: false,
-        modelCredits: true,
+        modelCredits: false,
         prepaid: true,
         currency: "vnd",
       },
@@ -198,6 +201,21 @@ describe("SepayBillingProvider", () => {
     ).toBe("ignored");
   });
 
+  it("matches a receiving account typed with spaces or another letter case", () => {
+    const spaced = new SepayBillingProvider({
+      ...TEST_CONFIG,
+      accountNumber: ` ${TEST_CONFIG.accountNumber.slice(0, 4)} ${TEST_CONFIG.accountNumber.slice(4)} `,
+    });
+    const headers = new Headers({ authorization: `Apikey ${TEST_CONFIG.apiKey}` });
+    expect(spaced.parseWebhook(makeWebhookPayload(), headers)).toMatchObject({
+      prepaidTransfer: { orderCode: expect.any(String) },
+    });
+    const va = new SepayBillingProvider({ ...TEST_CONFIG, accountNumber: "va00123" });
+    expect(va.parseWebhook(makeWebhookPayload({ subAccount: "VA00123" }), headers)).toMatchObject({
+      prepaidTransfer: { orderCode: expect.any(String) },
+    });
+  });
+
   it("round-trips synthetic staging webhooks through parseWebhook", () => {
     const synthetic = provider.buildSyntheticPrepaidWebhook({
       orderCode: "VNB2A4B6C8D",
@@ -215,4 +233,260 @@ describe("SepayBillingProvider", () => {
       },
     });
   });
+});
+
+describe("signed webhook delivery", () => {
+  const secret = "fixture-signing-secret";
+  const now = 1700000000;
+  const body = makeWebhookPayload();
+  const bytes = new TextEncoder().encode(`\ufeff${body}`);
+  const provider = new SepayBillingProvider({ ...TEST_CONFIG, webhookSigningSecret: secret });
+  function sign(timestamp = now, key = secret, raw = bytes) {
+    const digest = createHmac("sha256", key).update(`${timestamp}.`).update(raw).digest("hex");
+    return new Headers({
+      "X-SePay-Signature": `sha256=${digest}`,
+      "X-SePay-Timestamp": String(timestamp),
+    });
+  }
+  it.each([-300, 0, 300])("accepts signed original bytes at offset %i", (offset) => {
+    vi.spyOn(Date, "now").mockReturnValue(now * 1000);
+    expect(provider.parseWebhookBytes(bytes, sign(now + offset))).toMatchObject({
+      prepaidTransfer: { providerEventId: "92704" },
+    });
+  });
+  it.each([-301, 301])("rejects a signed timestamp at offset %i", (offset) => {
+    vi.spyOn(Date, "now").mockReturnValue(now * 1000);
+    expect(provider.parseWebhookBytes(bytes, sign(now + offset))).toBeNull();
+  });
+  it("rejects wrong keys, changed bytes, malformed signatures and missing timestamps", () => {
+    vi.spyOn(Date, "now").mockReturnValue(now * 1000);
+    const malformed = sign();
+    malformed.set("X-SePay-Signature", "sha256=abc");
+    const incomplete = sign();
+    incomplete.delete("X-SePay-Timestamp");
+    for (const headers of [
+      sign(now, "wrong"),
+      sign(now, secret, new TextEncoder().encode(body)),
+      malformed,
+      incomplete,
+    ]) {
+      expect(provider.parseWebhookBytes(bytes, headers)).toBeNull();
+    }
+  });
+  it("accepts a configured API key without signature headers and fails closed without credentials", () => {
+    const headers = new Headers({ authorization: `Apikey ${TEST_CONFIG.apiKey}` });
+    expect(provider.parseWebhook(body, headers)).toMatchObject({
+      prepaidTransfer: { providerEventId: "92704" },
+    });
+    expect(
+      new SepayBillingProvider({ ...TEST_CONFIG, apiKey: "" }).parseWebhook(body, headers),
+    ).toBeNull();
+  });
+  it("supports signing-secret-only configuration and synthetic deliveries", () => {
+    const config = sepayBillingConfigFromEnv({
+      sepayApiKey: undefined,
+      webhookSigningSecret: secret,
+      sepayBankCode: "MB",
+      sepayBankName: "MB",
+      sepayAccountNumber: TEST_CONFIG.accountNumber,
+      sepayAccountHolder: "Test",
+    });
+    expect(config).toBeDefined();
+    const adapter = new SepayBillingProvider(config!);
+    const event = adapter.buildSyntheticPrepaidWebhook({
+      orderCode: "VNB7K2Q9XM4",
+      amountMinor: 1000,
+    });
+    expect(adapter.parseWebhook(event.rawBody, event.headers)).toMatchObject({
+      prepaidTransfer: { amountMinor: 1000 },
+    });
+  });
+  it.each(["", null, "9999", `VA${TEST_CONFIG.accountNumber}`])(
+    "ignores unmatched receiver %s",
+    (accountNumber) => {
+      expect(
+        provider.parseWebhook(
+          makeWebhookPayload({ accountNumber }),
+          new Headers({ authorization: `Apikey ${TEST_CONFIG.apiKey}` }),
+        ),
+      ).toBe("ignored");
+    },
+  );
+  it("accepts a matching virtual account", () => {
+    const adapter = new SepayBillingProvider({ ...TEST_CONFIG, accountNumber: "VA00123" });
+    expect(
+      adapter.parseWebhook(
+        makeWebhookPayload({ subAccount: "VA00123" }),
+        new Headers({ authorization: `Apikey ${TEST_CONFIG.apiKey}` }),
+      ),
+    ).toMatchObject({ prepaidTransfer: { accountNumber: "VA00123" } });
+  });
+  it("rejects an order prefix longer than five characters at startup", () => {
+    expect(() => new SepayBillingProvider({ ...TEST_CONFIG, orderCodePrefix: "ABCDEF" })).toThrow(
+      /5/,
+    );
+  });
+  it.each(["VNBT7K2Q9XM4", "VNBT 7K2Q9XM4", "vnbt-7k2q-9xm4"])(
+    "reads staging code from %s",
+    (content) => {
+      const staging = new SepayBillingProvider({ ...TEST_CONFIG, orderCodePrefix: "VNBT" });
+      const headers = new Headers({ authorization: `Apikey ${TEST_CONFIG.apiKey}` });
+      expect(staging.parseWebhook(makeWebhookPayload({ content }), headers)).toMatchObject({
+        prepaidTransfer: { orderCode: "VNBT7K2Q9XM4" },
+      });
+    },
+  );
+});
+
+it("reads every ascending page at the saved cursor, paces retries, and accepts incoming VA payments", async () => {
+  vi.useFakeTimers();
+  try {
+    const calls: Array<{ url: URL; time: number }> = [];
+    const row = {
+      id: "uuid-in",
+      transaction_date: "2026-11-26 14:30:00",
+      account_number: "main",
+      va: TEST_CONFIG.accountNumber,
+      transfer_type: "in",
+      amount_in: 199000,
+      transaction_content: "VNB7K2Q9XM4",
+      reference_number: "bank-ref",
+      bank_brand_name: "MB",
+    };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: URL, init: RequestInit) => {
+        expect(new Headers(init.headers).get("authorization")).toBe("Bearer fixture");
+        calls.push({ url: new URL(url), time: Date.now() });
+        if (calls.length === 1)
+          return new Response(null, { status: 429, headers: { "retry-after": "1" } });
+        const more = calls.length === 2;
+        return Response.json({
+          status: "success",
+          data: more
+            ? [row]
+            : [
+                { ...row, id: "other", va: null },
+                { ...row, id: "uuid-out", transfer_type: "out" },
+              ],
+          meta: { pagination: { has_more: more } },
+        });
+      }),
+    );
+    const provider = new SepayBillingProvider({
+      ...TEST_CONFIG,
+      transactionsToken: "fixture",
+      transactionsBaseUrl: "https://sandbox.example.test/v2",
+    });
+    const consume = vi.fn();
+    const done = provider.incomingTransfers!.read(
+      { cursor: "old", since: new Date(), signal: new AbortController().signal },
+      consume,
+    );
+    await vi.runAllTimersAsync();
+    expect(await done).toBe("uuid-out");
+    expect(
+      calls.map((c) => [
+        c.url.pathname,
+        c.url.searchParams.get("page"),
+        c.url.searchParams.get("since_id"),
+        c.url.searchParams.get("transaction_date_sort"),
+      ]),
+    ).toEqual(["1", "1", "2"].map((page) => ["/v2/transactions", page, "old", "asc"]));
+    expect(calls[1]!.time - calls[0]!.time).toBeGreaterThanOrEqual(1000);
+    expect(calls[2]!.time - calls[1]!.time).toBeGreaterThanOrEqual(334);
+    expect(consume.mock.calls).toEqual([
+      [
+        expect.objectContaining({
+          providerEventId: "uuid-in",
+          orderCode: "VNB7K2Q9XM4",
+          amountMinor: 199000,
+          referenceCode: "bank-ref",
+          accountNumber: TEST_CONFIG.accountNumber,
+        }),
+      ],
+    ]);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+// SePay only carries a bank reference when the bank sends one (docs.sepay.vn/xem-giao-dich.html).
+it("keeps reading transfers the bank sent without a reference number", async () => {
+  vi.useFakeTimers();
+  try {
+    const row = {
+      id: "uuid-no-ref",
+      transaction_date: "2026-11-26 14:30:00",
+      account_number: TEST_CONFIG.accountNumber,
+      transfer_type: "in",
+      amount_in: 199000,
+      transaction_content: "VNB7K2Q9XM4",
+      bank_brand_name: "MB",
+    };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        Response.json({
+          status: "success",
+          data: [
+            { ...row, reference_number: null },
+            { ...row, id: "uuid-empty-ref", reference_number: "" },
+          ],
+          meta: { pagination: { has_more: false } },
+        }),
+      ),
+    );
+    const provider = new SepayBillingProvider({
+      ...TEST_CONFIG,
+      transactionsToken: "fixture",
+      transactionsBaseUrl: "https://sandbox.example.test/v2",
+    });
+    const consume = vi.fn();
+    const done = provider.incomingTransfers!.read(
+      { cursor: "old", since: new Date(), signal: new AbortController().signal },
+      consume,
+    );
+    await vi.runAllTimersAsync();
+    expect(await done).toBe("uuid-empty-ref");
+    expect(consume.mock.calls.map(([t]) => [t.providerEventId, t.referenceCode])).toEqual([
+      ["uuid-no-ref", null],
+      ["uuid-empty-ref", null],
+    ]);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("configures reconciliation with its own token and receiving account", () => {
+  const env = {
+    transactionsToken: "fake-token",
+    transactionsBaseUrl: "https://example.test",
+    sepayApiKey: undefined,
+    sepayBankCode: "MB",
+    sepayBankName: undefined,
+    sepayAccountNumber: TEST_CONFIG.accountNumber,
+    sepayAccountHolder: "Test",
+  };
+  expect(sepayBillingConfigFromEnv(env)).toMatchObject({
+    transactionsToken: "fake-token",
+    transactionsBaseUrl: "https://example.test",
+    bankName: "MB",
+  });
+  expect(sepayBillingConfigFromEnv({ ...env, sepayAccountHolder: undefined })).toBeUndefined();
+});
+
+it("reconciles token-only transactions at the same overridden prices as checkout", () => {
+  const shared = sepayEnvFromSource({
+    SEPAY_TRANSACTIONS_TOKEN: " token ",
+    SEPAY_BANK_CODE: "MB",
+    SEPAY_ACCOUNT_NUMBER: "123",
+    SEPAY_ACCOUNT_HOLDER: "Example",
+    BILLING_PRO_ANNUAL_VND: "123456",
+  });
+  // The full-access transactions token stays with the worker, which adds it itself.
+  expect(shared).not.toHaveProperty("transactionsToken");
+  const config = sepayBillingConfigFromEnv({ ...shared, transactionsToken: "token" });
+  expect(config?.transactionsToken).toBe("token");
+  expect(config?.catalog?.tiers.pro?.annualAmount).toBe(123456);
 });

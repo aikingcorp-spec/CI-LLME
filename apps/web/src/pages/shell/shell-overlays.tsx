@@ -10,12 +10,14 @@ import { parseLabs } from "@rakazo/contracts";
 import type { connectedAppMarks } from "@rakazo/core";
 import { writeSaved } from "@rakazo/core/query";
 import type { RefObject } from "react";
+import { useBilling } from "../../components/billing/SubscriptionGate";
 import { lazyOverlay } from "../../components/ErrorBoundary";
 import { setLabs } from "../../lib/bootstrap";
 import { invalidateVoiceConsent } from "../../lib/calls/voice-consent";
 import type { SpaceQueries } from "../../lib/query/query";
 import { queryClient } from "../../lib/query/query";
 import type { createSpaceRpc, RpcClient } from "../../lib/query/rpc";
+import { VNBOT_PRICING_URL } from "../../lib/vnbot-links";
 import { FALLBACK_BOT_COLOR } from "./chat/chat-shared";
 import type { ShellOverlay } from "./shell-overlay-url";
 
@@ -62,6 +64,7 @@ export function AppOverlays({
   onConnectedAppsChange: (apps: ReturnType<typeof connectedAppMarks>) => void;
   onOpenBot: (bot: Bot) => void;
 }) {
+  const billing = useBilling();
   const openTemplates = () => setOverlay({ kind: "templates" });
   return (
     <>
@@ -84,6 +87,11 @@ export function AppOverlays({
       ) : null}
       {overlay?.kind === "templates" ? (
         <BotTemplatesDialog
+          initialTemplateId={overlay.templateId}
+          onPricing={() => {
+            if (billing.status) billing.showPlans();
+            else window.open(VNBOT_PRICING_URL, "_blank", "noopener,noreferrer");
+          }}
           onClose={() => setOverlay(null)}
           onOpenBot={(bot) => {
             setOverlay(null);
@@ -161,6 +169,7 @@ export function SettingsOverlays({
   peerBot: (botId: string) => { color: string; avatarSet?: BotAvatarSet } | undefined;
   openNewSpace: () => void;
 }) {
+  const { status: billingStatus } = useBilling();
   const voiceStatusKey = queries.voice.status.queryKey();
   return (
     <>
@@ -190,6 +199,7 @@ export function SettingsOverlays({
           email={user?.email}
           section={overlay.section}
           onSectionChange={(section) => setOverlay({ ...overlay, section })}
+          hasPaidPlan={billingStatus?.state === "active"}
           billingEnabled={bootstrapMe?.billingEnabled === true}
           sandboxProvider={bootstrapMe?.sandboxProvider}
           computerSettingsEnabled={bootstrapMe?.computerSettingsEnabled === true}

@@ -1,7 +1,15 @@
 import { randomUUID } from "node:crypto";
 import type { OrganizationRole } from "@rakazo/contracts";
+import { PLAN_MEMBER_LIMIT, PREPAID_TIERS, prepaidTierTerms } from "@rakazo/contracts";
 import { ClientError } from "@rakazo/core";
-import { GUEST_ROLE, isOwnerRole, LIVE_ORGANIZATION } from "../billing/billing.js";
+import {
+  effectiveBillingStatus,
+  GUEST_ROLE,
+  hasBillingAccess,
+  isOwnerRole,
+  LIVE_ORGANIZATION,
+  organizationSeatCount,
+} from "../billing/billing.js";
 import type { PrismaClient } from "../database/client.js";
 import { Prisma } from "../database/client.js";
 import { IsolationError } from "../database/scope.js";
@@ -114,6 +122,22 @@ export function organizationRole(role: string): OrganizationRole {
 /** Serializes one organization's membership changes, so each check holds until it commits. */
 async function lockOrganizationMembers(tx: Prisma.TransactionClient, organizationId: string) {
   await lockKey(tx, `organization-members:${organizationId}`);
+}
+
+async function requireAvailableSeat(tx: Prisma.TransactionClient, organizationId: string) {
+  const billing = await tx.billingAccount.findUnique({ where: { organizationId } });
+  if (!billing?.prepaid || !hasBillingAccess(effectiveBillingStatus(billing))) return;
+  const plan = prepaidTierTerms(billing.byokTier ?? "standard");
+  if (!plan || (await organizationSeatCount(tx, organizationId)) < plan.memberLimit) return;
+  const upgrade =
+    plan === PREPAID_TIERS.standard
+      ? ` Lên gói Team để làm việc cùng tối đa ${PREPAID_TIERS.pro.memberLimit} người.`
+      : " Liên hệ để dùng gói Business.";
+  throw new ClientError(
+    "CONFLICT",
+    `Gói ${plan.name} dành cho tối đa ${plan.memberLimit} người.${upgrade}`,
+    PLAN_MEMBER_LIMIT,
+  );
 }
 
 async function memberRole(
@@ -310,6 +334,7 @@ export async function createOrganizationInvitation(
         select: { id: true },
       });
       if (existing) throw new AlreadyOrganizationMemberError();
+      await requireAvailableSeat(tx, input.organizationId);
       const { mayEmail, send } = await invitationEmailAllowance(tx, {
         userId: input.userId,
         recipient,
@@ -490,6 +515,7 @@ export async function acceptOrganizationInvitation(
           select: { id: true, role: true },
         });
         if (existing && existing.role !== GUEST_ROLE) throw new AlreadyOrganizationMemberError();
+        await requireAvailableSeat(tx, organizationId);
         if (existing) {
           // A guest in some of its Spaces becomes a full member, keeping those Spaces.
           await tx.member.update({ where: { id: existing.id }, data: { role } });

@@ -31,14 +31,14 @@ describe("screen permissions", () => {
   it("passes once both are granted without asking for Screen Recording again", async () => {
     const api = permissions(true, ["granted", "granted"]);
     await ensureScreenPermissions(api);
-    expect(api.isTrustedAccessibilityClient).toHaveBeenCalledWith(true);
+    expect(api.isTrustedAccessibilityClient).toHaveBeenCalledWith(false);
     expect(api.requestScreenCapture).not.toHaveBeenCalled();
   });
 
-  it("asks for Screen Recording while it is missing and refuses until it is granted", async () => {
+  it("refuses missing Screen Recording without opening a separate OS prompt", async () => {
     const api = permissions(true, ["not-determined", "denied"]);
     await expect(ensureScreenPermissions(api)).rejects.toThrow(SCREEN_PERMISSION_MESSAGE);
-    expect(api.requestScreenCapture).toHaveBeenCalledOnce();
+    expect(api.requestScreenCapture).not.toHaveBeenCalled();
   });
 
   it("refuses without Accessibility", async () => {
@@ -102,14 +102,17 @@ describe("desktop screen", () => {
     const driver = vi.fn(async () => {
       throw new HostScreenError(SCREEN_DRIVER_DOWNLOAD_MESSAGE);
     });
+    const onMissingPermissions = vi.fn();
     const denied = createDesktopHostScreen({
       ...options,
       driver,
       platform: "darwin",
+      onMissingPermissions,
       permissions: permissions(false, ["granted"]),
     })!;
     await expect(denied.observe(scope, "TextEdit")).rejects.toThrow(SCREEN_PERMISSION_MESSAGE);
     expect(driver).not.toHaveBeenCalled();
+    expect(onMissingPermissions).toHaveBeenCalledOnce();
     const granted = createDesktopHostScreen({
       ...options,
       driver,
@@ -185,11 +188,13 @@ describe("screen driver download", () => {
   it("refuses anything but the pinned archive and tries again next time", async () => {
     const bin = path.join(dir, "bin");
     const fetch = serve(Buffer.from("tampered"));
-    const install = screenDriverInstaller({ dir: bin, fetch, release });
+    const onDownloadFailure = vi.fn();
+    const install = screenDriverInstaller({ dir: bin, fetch, release, onDownloadFailure });
     await expect(install()).rejects.toThrow(SCREEN_DRIVER_DOWNLOAD_MESSAGE);
     expect(await readdir(bin)).toEqual([]);
     fetch.mockImplementationOnce(async () => new Response("", { status: 503 }));
     await expect(install()).rejects.toThrow(SCREEN_DRIVER_DOWNLOAD_MESSAGE);
+    expect(onDownloadFailure).toHaveBeenCalledOnce();
     fetch.mockImplementationOnce(async () => new Response(new Uint8Array(archive)));
     await expect(install()).resolves.toBe(path.join(bin, release.driverSha256, "cua-driver"));
   });

@@ -27,8 +27,10 @@ import { ComputerHomeVersions } from "../../../components/computers/ComputerHome
 import { ErrorBoundary, SectionLoadFailed } from "../../../components/ErrorBoundary";
 import { PagesList } from "../../../components/pages/PagesList";
 import { botProfilePatch } from "../../../lib/bots/bot-profile-patch";
+import { downloadArtifactBytes } from "../../../lib/pages/artifact-open";
 import { lazyComponent } from "../../../lib/platform/preload-recovery";
 import { useSpaceQueries } from "../../../lib/query/query";
+import { rpcForSpace } from "../../../lib/query/rpc";
 import { errorText } from "../../../lib/query/user-error";
 import { ROUTINE_PREVIEW_COUNT, RoutineList } from "../../routines/RoutineList";
 import { AvatarStudioPopover } from "./avatar-studio-popover";
@@ -210,6 +212,7 @@ export function BotSettings({
   const voices = useQuery({ ...queries.voice.voices.queryOptions({ input: {} }), ...refresh }).data;
   const credentialsQuery = useQuery({ ...queries.models.credentials.queryOptions(), ...refresh });
   const catalogQuery = useQuery({ ...queries.models.list.queryOptions(), ...refresh });
+  const canShare = useQuery(queries.botShares.canCreate.queryOptions()).data;
   const meQuery = useQuery({ ...queries.me.queryOptions(), ...refresh });
   const credentials = credentialsQuery.data ?? NO_CREDENTIALS;
   const catalog = catalogQuery.data ?? NO_CATALOG;
@@ -551,7 +554,24 @@ export function BotSettings({
                   <Trans>Get an email address</Trans>
                 </DropdownMenuItem>
               ) : null}
-              {onShare ? (
+              <DropdownMenuItem
+                onClick={() => {
+                  setError(null);
+                  void rpcForSpace(bot.spaceId)
+                    .botShares.exportFile({ botId: bot.id })
+                    .then((file) =>
+                      downloadArtifactBytes(
+                        "vnbot.bot.json",
+                        "application/json",
+                        new TextEncoder().encode(JSON.stringify(file)),
+                      ),
+                    )
+                    .catch((err) => setError(errorText(err)));
+                }}
+              >
+                <Trans>Xuất file bot</Trans>
+              </DropdownMenuItem>
+              {canShare && onShare ? (
                 <DropdownMenuItem onClick={onShare}>
                   <Trans>Share bot</Trans>
                 </DropdownMenuItem>

@@ -32,6 +32,7 @@ export const InstructionVersionSchema = z.object({
 });
 
 export const BotSchema = z.object({
+  fromTemplate: z.boolean().optional(),
   meetingsEnabled: z.boolean().optional(),
   id: Id,
   spaceId: Id,

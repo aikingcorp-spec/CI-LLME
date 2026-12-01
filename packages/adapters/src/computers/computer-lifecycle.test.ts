@@ -2308,6 +2308,18 @@ describe("Team Computer wake", () => {
     expect(harness.sandbox.provision).not.toHaveBeenCalled();
   });
 
+  it.each([
+    new SandboxUnresponsiveError("start failed", { reason: "memory" }),
+    new SandboxUnresponsiveError("start failed", { reason: "timeout" }),
+  ])("E08 explains trial computer overload on startup", async (failure) => {
+    const harness = wakeHarness("stopped");
+    vi.mocked(planComputerSize).mockResolvedValueOnce("small");
+    vi.mocked(harness.sandbox.provision).mockRejectedValueOnce(failure);
+    await expect(boot(harness)).rejects.toThrow(
+      "Máy bot dùng thử có cấu hình nhỏ. Hãy nâng gói để chạy tác vụ nặng.",
+    );
+  });
+
   it("starts the computer at the size its plan provides", async () => {
     const harness = wakeHarness("stopped");
     vi.mocked(planComputerSize).mockResolvedValueOnce("large");

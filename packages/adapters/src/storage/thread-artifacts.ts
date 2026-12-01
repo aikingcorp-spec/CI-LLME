@@ -128,7 +128,7 @@ export async function attachWorkspaceFileToThread(
       THREAD_LOCK_TRANSACTION_OPTIONS,
     ),
   ).catch(async (error) => {
-    await deps.artifacts.remove(stored.id, context).catch(() => undefined);
+    await bestEffort("discard uncommitted artifact", deps.artifacts.remove(stored.id, context));
     throw error;
   });
   await bestEffort(

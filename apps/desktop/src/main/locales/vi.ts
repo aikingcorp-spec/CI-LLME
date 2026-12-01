@@ -208,6 +208,10 @@ export const VI_MESSAGES: Record<string, string> = {
     "Docker đã cài nhưng chưa chạy. Bật dịch vụ Docker để tiếp tục.",
   "VNBot stopped unexpectedly.": "VNBot bị dừng đột ngột.",
   Reload: "Tải lại",
+  "If VNBot is already on in the list, switch it off and on again.":
+    "Nếu VNBot đã bật trong danh sách, hãy tắt rồi bật lại.",
+  "VNBot could not download or verify its screen driver. Check your connection, allow the VNBot driver download if blocked, then try again.":
+    "VNBot không tải được hoặc không xác minh được trình điều khiển màn hình. Hãy kiểm tra kết nối mạng, cho phép tải trình điều khiển của VNBot nếu bị chặn, rồi thử lại.",
   "Mac app control": "Điều khiển ứng dụng Mac",
   "Restart VNBot to finish setup": "Khởi động lại VNBot để hoàn tất thiết lập",
   "Set up Mac app control": "Thiết lập điều khiển ứng dụng Mac",

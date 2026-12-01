@@ -326,6 +326,36 @@ function reconnect(provider: BoatSandboxProvider, computer: ComputerRef, savedAt
 
 describe("BoatSandboxProvider", () => {
   describe("computer sizes", () => {
+    it("E08 reports a memory failure while executing a trial workload", async () => {
+      const api = new FakeBoatApi();
+      const command = vi.spyOn(api, "command");
+      const provider = new BoatSandboxProvider({ apiKey: "test-key" }, api);
+      const computer = await provider.provision(
+        { botId: "trial", homePath: "/unused", size: "small" },
+        context,
+      );
+      command.mockResolvedValue({
+        ok: true,
+        type: "command.finished",
+        success: false,
+        exitCode: 137,
+        stdout: "",
+        stderr: "Out of memory",
+        timedOut: false,
+      });
+      const events = [];
+      for await (const event of provider.execute(
+        { ...computer, startSize: "small" },
+        { argv: ["heavy-workload"] },
+        context,
+      ))
+        events.push(event);
+      expect(events).toContainEqual({
+        type: "stderr",
+        data: "Máy bot dùng thử có cấu hình nhỏ. Hãy nâng gói để chạy tác vụ nặng.",
+      });
+    });
+
     it("creates a new computer on the machine type for its size", async () => {
       const api = new FakeBoatApi();
       const provider = new BoatSandboxProvider({ apiKey: "test-key" }, api);
@@ -333,6 +363,10 @@ describe("BoatSandboxProvider", () => {
         provider.provision({ botId: "bot-a", homePath: "/unused", size: "large" }, context),
       ).resolves.toMatchObject({ size: "large" });
       expect(api.creates.at(-1)?.type).toBe("large");
+      await expect(
+        provider.provision({ botId: "trial", homePath: "/unused", size: "small" }, context),
+      ).resolves.toMatchObject({ size: "small" });
+      expect(api.creates.at(-1)?.type).toBe("small");
       await provider.provision({ botId: "bot-b", homePath: "/unused" }, context);
       expect(api.creates.at(-1)?.type).toBeUndefined();
     });
@@ -2719,10 +2753,10 @@ describe("BoatSandboxProvider", () => {
 
     await expect(
       readExport(provider.exportWorkspace(computer, context, { maxBytes: 29, maxFiles: 10 })),
-    ).rejects.toEqual(new WorkspaceTooLargeError("bytes"));
+    ).rejects.toEqual(new WorkspaceTooLargeError("bytes", 30));
     await expect(
       readExport(provider.exportWorkspace(computer, context, { maxBytes: 100, maxFiles: 2 })),
-    ).rejects.toEqual(new WorkspaceTooLargeError("files"));
+    ).rejects.toEqual(new WorkspaceTooLargeError("files", 3));
     expect(createDownloadUrl).not.toHaveBeenCalled();
     expect(fetchMock).not.toHaveBeenCalled();
     expect(archivesLeft(api, computer)).toEqual([]);

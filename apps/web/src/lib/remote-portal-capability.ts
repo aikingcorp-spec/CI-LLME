@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { loadRemoteEntry } from "./load-remote-entry";
 import { isRemotePortalHost } from "./remote-portal-host";
 
 /** The same web build works on a staged portal and a native computer. */
@@ -8,9 +9,8 @@ export function useRemotePortal(): boolean | null {
   useEffect(() => {
     if (official) return;
     let active = true;
-    void fetch("/api/remote-entry")
-      .then(async (response) => {
-        const value: unknown = response.ok ? await response.json() : null;
+    void loadRemoteEntry()
+      .then((value) => {
         if (active)
           setPortal(
             Boolean(

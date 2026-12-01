@@ -290,6 +290,11 @@ describe("reserved Graphile workloads", () => {
     const host = createReservedGraphileJobWorkerHost({} as Pool, { concurrency: 4 });
     await host.start(handlers());
     const configurations = run.mock.calls.map(([options]) => options);
+    expect(
+      configurations.every(
+        (config) => !config.crontab && !config.taskList.billing_reconcile_transfers,
+      ),
+    ).toBe(true);
     expect(configurations.map(({ concurrency }) => concurrency)).toEqual([4, 1, 100]);
     // The worker's own shutdown hands back runs first; Graphile must not kill the process.
     expect(configurations.map(({ noHandleSignals }) => noHandleSignals)).toEqual([
@@ -311,6 +316,22 @@ describe("reserved Graphile workloads", () => {
     expect(Object.keys(configurations[2].taskList)).toContain("computer.sleep");
     await host.stop();
     for (const { runner } of runners) expect(runner.stop).toHaveBeenCalled();
+  });
+
+  it("schedules transfer reconciliation only on the maintenance runner", async () => {
+    for (let i = 0; i < 3; i++) run.mockResolvedValueOnce(mockRunner().runner);
+    const reconcileTransfers = vi.fn(async () => {});
+    const host = createReservedGraphileJobWorkerHost({} as Pool, { reconcileTransfers });
+    await host.start(handlers());
+    try {
+      const scheduled = run.mock.calls.map(([config]) => config).filter((config) => config.crontab);
+      expect(scheduled).toHaveLength(1);
+      expect(scheduled[0].crontab).toContain("*/5 * * * * billing_reconcile_transfers");
+      await scheduled[0].taskList.billing_reconcile_transfers();
+      expect(reconcileTransfers).toHaveBeenCalledOnce();
+    } finally {
+      await host.stop();
+    }
   });
 
   it("stops runners already started if another workload cannot start", async () => {

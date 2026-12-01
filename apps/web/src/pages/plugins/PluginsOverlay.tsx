@@ -453,7 +453,7 @@ export function PluginsOverlay({
                   onClick={onOpenTemplates}
                 >
                   <LayoutTemplate />
-                  <Trans>Templates</Trans>
+                  <Trans>Kho bot</Trans>
                 </Button>
               ) : null}
               <AddMenu

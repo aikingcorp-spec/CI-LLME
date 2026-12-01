@@ -33,6 +33,7 @@ import type {
   ThinkingLevel,
 } from "@rakazo/contracts";
 import {
+  ConnectionSetupError,
   canonicalPiProviderId,
   MAX_MODEL_SETTINGS_PER_CONNECTION,
   modelOutputLeavesInputRoom,
@@ -436,16 +437,19 @@ type ConnectionCredentials = { apiKey?: string; headers?: Record<string, string>
  * What a client is told when a connection attempt fails. Every credential the attempt could have
  * sent is hidden here, so a client that does not hide them itself never receives them.
  */
-export function modelConnectionErrorMessage(
+export function modelConnectionRefusal(
   error: unknown,
   fallback: string,
   ...attempted: ConnectionCredentials[]
-): string {
-  if (!(error instanceof Error)) return fallback;
-  return sanitizeModelConnectionError(
+): ConnectionSetupError {
+  if (!(error instanceof Error)) return new ConnectionSetupError(fallback);
+  const message = sanitizeModelConnectionError(
     error.message,
     attempted.flatMap(({ apiKey, headers }) => [apiKey, ...Object.values(headers ?? {})]),
   );
+  return new ConnectionSetupError(message, {
+    code: error instanceof ConnectionSetupError ? error.code : undefined,
+  });
 }
 
 /** The key and headers a saved connection holds, which a request that leaves them out reuses. */
@@ -551,9 +555,7 @@ export function createModelConnector(deps: RouterDeps, codexCatalog: CodexLiveCa
         }
       }
     } catch (error) {
-      throw new ORPCError("BAD_REQUEST", {
-        message: modelConnectionErrorMessage(error, "Invalid model connection", ...attempted),
-      });
+      throw modelConnectionRefusal(error, "Invalid model connection", ...attempted);
     }
     if (input.provider === OPENAI_COMPATIBLE_PROVIDER_ID) {
       // Known race: this runs before persistModelCredential's transaction, so a pin saved in

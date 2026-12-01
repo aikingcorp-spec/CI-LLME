@@ -30,6 +30,7 @@ const baseBot = {
   createdAt: new Date("2026-08-19T00:00:00.000Z"),
   updatedAt: new Date("2026-08-19T00:00:00.000Z"),
   thread: { id: "thread-1", reads: [{ unread: false }], messages: [], runs: [] },
+  agentImports: [],
   runs: [],
   computer: null,
 };

@@ -282,7 +282,10 @@ export function createRunRuntime(
     /** Answers the lifecycle-mail job where account mail is configured. */
     meetingCalendarSync?: (job: BackgroundJobPayloads["meeting.calendar-sync"]) => Promise<void>;
     meetingWork?: (job: BackgroundJobPayloads["meeting.work"]) => Promise<unknown>;
-    lifecycleEmail?: (job: BackgroundJobPayloads["email.lifecycle"]) => Promise<void>;
+    storageWarning?: (id: string) => Promise<void>;
+    lifecycleEmail?: (
+      job: BackgroundJobPayloads["email.lifecycle" | "email.plan_expiry"],
+    ) => Promise<void>;
   },
 ) {
   const {
@@ -377,6 +380,7 @@ export function createRunRuntime(
     resolveModel: executor.resolveModel,
   });
   const jobHandlers = createBackgroundJobHandlers({
+    storageWarning: deps.storageWarning,
     pageRevisionWork: pageRevisions.work,
     executor,
     prisma: deps.prisma,

@@ -9,6 +9,7 @@ import type {
   BackgroundJobPayloads,
   UnreferencedMachine,
 } from "./types.js";
+import { PREPAID_REMINDER_DAYS } from "./types.js";
 
 /**
  * Files one direct message's backup settle lists by name, those past the attachment cap
@@ -17,6 +18,13 @@ import type {
 export const MESSAGING_INBOUND_SETTLE_MAX_ATTACHMENTS = 20;
 
 const payloadSchemas = {
+  "storage.warning": z.object({ id: z.string().uuid() }),
+  "artifact.remove": z.object({
+    spaceId: z.string().min(1),
+    userId: z.string().min(1),
+    botId: z.string().min(1).optional(),
+    key: z.string().min(1),
+  }),
   "page.revise": z.object({ requestId: z.string().min(1) }),
   "run.continue": z.object({ runId: z.string().min(1) }),
   "routine.wakeup": z.object({
@@ -25,7 +33,10 @@ const payloadSchemas = {
   }),
   "routine.retry": z.object({ runId: z.string().min(1) }),
   "computer.update": z.object({ updateId: z.string().min(1) }),
-  "computer.sleep": z.object({ computerId: z.string().min(1) }),
+  "computer.sleep": z.object({
+    computerId: z.string().min(1),
+    allowanceDeadline: z.boolean().optional(),
+  }),
   "computer.control-expire": z.object({
     computerId: z.string().min(1),
     leaseId: z.string().min(1),
@@ -151,6 +162,12 @@ const payloadSchemas = {
     ticketId: z.string().min(1),
     tokenDigest: z.string().min(1),
   }),
+  "email.plan_expiry": z.object({
+    kind: z.literal("plan-expiry"),
+    organizationId: z.string().min(1),
+    orderId: z.string().min(1),
+    day: z.literal(PREPAID_REMINDER_DAYS),
+  }),
   "email.lifecycle": z.object({
     kind: LifecycleEmailKind,
     organizationId: z.string().min(1),
@@ -260,6 +277,18 @@ export function computerSleepJob(computerId: string, availableAt: Date): Backgro
     payload: { computerId },
     availableAt,
     replaceKey: computerSleepJobKey(computerId),
+  };
+}
+
+/** Independent of idle checks, so activity cannot postpone a paid deadline. */
+export function computerAllowanceCheckJob(computerId: string, availableAt?: Date): BackgroundJob {
+  return {
+    name: "computer.sleep",
+    payload: { computerId, allowanceDeadline: true },
+    availableAt,
+    replaceKey: availableAt
+      ? `computer.allowance:${computerId}:${availableAt.getTime()}`
+      : `computer.allowance-start:${computerId}`,
   };
 }
 
@@ -592,9 +621,17 @@ export function prepaidPeriodJob(
  * a queue, so two that are due together run one after the other.
  */
 export function lifecycleEmailJob(
-  payload: BackgroundJobPayloads["email.lifecycle"],
+  payload: BackgroundJobPayloads["email.lifecycle" | "email.plan_expiry"],
   availableAt: Date,
 ): BackgroundJob {
+  if ("orderId" in payload)
+    return {
+      name: "email.plan_expiry",
+      payload,
+      availableAt,
+      replaceKey: `email.lifecycle:plan-expiry:${payload.orderId}:${payload.day}`,
+      maxAttempts: LIFECYCLE_EMAIL_MAX_ATTEMPTS,
+    };
   return {
     name: "email.lifecycle",
     payload,

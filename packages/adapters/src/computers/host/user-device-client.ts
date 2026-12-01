@@ -1,4 +1,4 @@
-import { USER_DEVICE_CONNECT_PATH } from "@rakazo/contracts";
+import { HOST_COMPUTER_PERMISSION_DENIED, USER_DEVICE_CONNECT_PATH } from "@rakazo/contracts";
 import { secureHttpOrigin } from "@rakazo/contracts/network-host";
 import WebSocket from "ws";
 import type { HostScreen } from "../screens/host-screen.js";
@@ -17,7 +17,8 @@ import {
 export const USER_DEVICE_MAX_MESSAGE_BYTES = HOST_COMPUTER_MAX_BYTES + 4096;
 const PING_INTERVAL_MS = 30_000;
 const BUSY_MESSAGE = "Local computer is busy. Try again shortly.";
-const NOT_ALLOWED_MESSAGE = "Not allowed on this computer";
+const NOT_ALLOWED_MESSAGE =
+  'Not allowed on this computer. In the desktop app, open Settings → Computers and turn on "Let bots use this computer".';
 
 export interface UserDeviceClientOptions {
   serverUrl: string;
@@ -101,7 +102,9 @@ export function startUserDeviceClient(options: UserDeviceClientOptions) {
     let ping: NodeJS.Timeout | undefined;
     refuseWaiting = () => {
       for (const id of authorizing)
-        void send(id, { error: NOT_ALLOWED_MESSAGE }).catch(() => undefined);
+        void send(id, { error: NOT_ALLOWED_MESSAGE, code: HOST_COMPUTER_PERMISSION_DENIED }).catch(
+          () => undefined,
+        );
       authorizing.clear();
     };
 
@@ -195,7 +198,9 @@ export function startUserDeviceClient(options: UserDeviceClientOptions) {
       const allowed = await options.authorize().catch(() => false);
       if (!authorizing.delete(id) || socket !== ws) return;
       if (!allowed) {
-        await send(id, { error: NOT_ALLOWED_MESSAGE }).catch(() => undefined);
+        await send(id, { error: NOT_ALLOWED_MESSAGE, code: HOST_COMPUTER_PERMISSION_DENIED }).catch(
+          () => undefined,
+        );
         return;
       }
       const call = runner.begin();

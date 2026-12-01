@@ -12,7 +12,12 @@ function fixture(sandboxProvider = "docker", nativeHostBridge = false) {
     token,
     sandboxProvider,
     nativeHostBridge,
-    prisma: { deploymentSettings: { upsert, updateMany } } as never,
+    prisma: {
+      deploymentSettings: { upsert, updateMany },
+      user: { findFirst: async () => null },
+      $transaction: (work: (tx: unknown) => unknown) =>
+        work({ deploymentSettings: { findUnique: async () => null, upsert } }),
+    } as never,
   });
   const request = (body = "{}", supplied: string | null = token) =>
     app.request(LOCAL_COMPUTER_HOST_PATH, {

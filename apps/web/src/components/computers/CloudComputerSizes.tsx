@@ -12,6 +12,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useSave, useSpaceQueries } from "../../lib/query/query";
 import { SettingsGroup, SettingsRow } from "../settings/SettingsRows";
+import { BackupWarning } from "./BackupWarning";
 
 export function useCloudComputers() {
   return useQuery(useSpaceQueries().cloudComputers.list.queryOptions());
@@ -104,10 +105,12 @@ function CloudComputerRow({
             aria-label={t`Size of ${name}`}
             data-testid={`computer-size-${computer.id}`}
             value={shown}
-            options={ComputerSizeSchema.options.map((size) => ({
-              value: size,
-              label: computerSizeLabel(size),
-            }))}
+            options={ComputerSizeSchema.options
+              .filter((size) => size !== "small" || available.includes(size))
+              .map((size) => ({
+                value: size,
+                label: computerSizeLabel(size),
+              }))}
             disabled={change.pending}
             onValueChange={(size) => {
               change.reset();
@@ -124,6 +127,7 @@ function CloudComputerRow({
         )
       }
     >
+      {computer.backupWarning && <BackupWarning backup={computer.backupWarning} />}
       {overPlan ? (
         <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
           <p className="text-body-sm text-muted-foreground">

@@ -12,6 +12,7 @@ for (const language of [
     name: "简体中文",
     general: "通用",
     account: "账户",
+    preferences: "偏好设置",
     label: "语言",
     data: "你的数据",
     import: "导入",
@@ -21,6 +22,7 @@ for (const language of [
     name: "繁體中文",
     general: "一般",
     account: "帳號",
+    preferences: "偏好設定",
     label: "語言",
     data: "你的資料",
     import: "匯入",
@@ -37,6 +39,12 @@ for (const language of [
     );
     await completeOnboarding(page, testInfo);
     const settings = await openUserSettings(page);
+    // Profiles from earlier releases retain their language and translation catalog.
+    await page.evaluate(
+      (locale) => localStorage.setItem("rakazo.uiLocale", locale),
+      language.locale,
+    );
+    await page.reload();
     const picker = settings.getByTestId("ui-locale-select");
     await picker.click();
     await page.getByRole("option", { name: language.name, exact: true }).click();
@@ -47,7 +55,9 @@ for (const language of [
       settings.getByRole("heading", { name: language.account, exact: true }),
     ).toBeVisible();
     await expect(settings.getByText(language.label, { exact: true })).toBeVisible();
-    await expect(settings.getByRole("heading", { name: "聊天", exact: true })).toBeVisible();
+    await expect(
+      settings.getByRole("heading", { name: language.preferences, exact: true }),
+    ).toBeVisible();
     await expect(picker).toHaveText(language.name);
     await expect(page.locator("html")).toHaveAttribute("lang", language.locale);
     await expect(page.locator("html")).toHaveAttribute("dir", "ltr");

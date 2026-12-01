@@ -45,7 +45,7 @@ export const BotTemplateSchema = z.strictObject({
       z.strictObject({
         name: z.string().min(1).max(80),
         prompt: z.string().min(1).max(4000),
-        crons: z.array(z.string().min(1)).min(1).max(5),
+        crons: z.array(z.string().min(1).max(120)).min(1).max(5),
       }),
     )
     .max(5),
@@ -54,7 +54,27 @@ export const BotTemplateSchema = z.strictObject({
 });
 export type BotTemplate = z.infer<typeof BotTemplateSchema>;
 
+export const CatalogTemplateSchema = BotTemplateSchema.extend({
+  category: z.string().trim().min(1).max(64),
+  requiredPlan: z.enum(["free", "standard", "pro"]),
+});
+export type CatalogTemplate = z.infer<typeof CatalogTemplateSchema>;
+export const TemplateCatalogSchema = z.strictObject({
+  version: z.literal(1),
+  templates: z
+    .array(CatalogTemplateSchema)
+    .min(1)
+    .max(64)
+    .refine((items) => new Set(items.map((item) => item.id)).size === items.length),
+});
 export const BotTemplateListingSchema = BotTemplateSchema.extend({
+  category: CatalogTemplateSchema.shape.category.optional(),
+  requiredPlan: CatalogTemplateSchema.shape.requiredPlan.optional(),
+  locked: z.boolean().optional(),
+  // The owner may have cleared the installed instructions since importing.
+  previous: BotTemplateSchema.extend({ instructions: z.string().max(BOT_INSTRUCTIONS_MAX_LENGTH) })
+    .nullable()
+    .optional(),
   /** The bot an earlier create made, while it exists. */
   botId: z.string().nullable(),
 });
@@ -81,6 +101,8 @@ export const BOT_TEMPLATE_IMPORT_KEY_PREFIX = "template:";
 export const BOT_TEMPLATE_CHANGED = "template_changed";
 
 export function isBotTemplateChanged(error: unknown): boolean {
+  if (error && typeof error === "object" && "code" in error && error.code === BOT_TEMPLATE_CHANGED)
+    return true;
   const data = error && typeof error === "object" && "data" in error ? error.data : undefined;
   return Boolean(
     data && typeof data === "object" && "reason" in data && data.reason === BOT_TEMPLATE_CHANGED,

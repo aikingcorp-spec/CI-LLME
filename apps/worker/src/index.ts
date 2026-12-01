@@ -1,10 +1,16 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import type { JobPublisher, JobQueueOrder, JobWorkerHost } from "@rakazo/adapter-kit";
 import {
+  createTransferReconciliationJob,
+  deliverStorageWarning,
   liveModelCatalogEnabled,
   registerPiBundledModules,
+  SepayBillingProvider,
+  sepayBillingConfigFromEnv,
+  sepayEnvFromSource,
   unwrapEnvFromKeyManager,
 } from "@rakazo/adapters";
+import { planExpiryEmail } from "@rakazo/auth/plan-expiry-email";
 import { loadRootEnv } from "@rakazo/core/node/load-root-env";
 import { stopOnShutdownSignals } from "@rakazo/core/node/shutdown-signals";
 import { startWorkerHealth } from "./health.js";
@@ -68,7 +74,7 @@ import {
   withRunWorker,
 } from "@rakazo/adapters";
 import { emailCopyAvailable } from "@rakazo/auth/email-copy";
-import { LIFECYCLE_EMAIL_KINDS } from "@rakazo/contracts";
+import { LIFECYCLE_EMAIL_KINDS, SandboxFallbackReasonSchema } from "@rakazo/contracts";
 import { abortableDelay, parseEnvFlag } from "@rakazo/core";
 import {
   MAX_SANDBOX_COMMAND_TIMEOUT_MS,
@@ -76,6 +82,7 @@ import {
 } from "@rakazo/core/node/sandbox-command";
 import { resolveEncryptionKey, resolveSupervisorToken } from "@rakazo/core/node/secrets-guard";
 import {
+  accountPreferencesChangesScope,
   createBoardEvents,
   createDb,
   databaseCapacityBackoffMs,
@@ -181,6 +188,7 @@ async function main() {
   const hostedCentralPortal = Boolean(
     process.env.STRIPE_SECRET_KEY?.trim() ||
       process.env.SEPAY_API_KEY?.trim() ||
+      process.env.BILLING_WEBHOOK_SIGNING_SECRET?.trim() ||
       (process.env.BILLING_EMULATOR === "true" && process.env.NODE_ENV !== "production") ||
       identityExchangeKind === "issuer" ||
       (identityExchangeKind !== "local" && process.env.RAKAZO_REMOTE_ACCESS?.trim()),
@@ -191,6 +199,13 @@ async function main() {
     { personalIntegrationKey: !hostedCentralPortal },
   );
   const sandbox = await createRunSandbox(sandboxProvider, {
+    unavailableReason: SandboxFallbackReasonSchema.safeParse(process.env.SANDBOX_FALLBACK_REASON)
+      .data,
+    onChoiceRequested: !process.env.RAKAZO_DESKTOP_STACK_TOKEN
+      ? undefined
+      : async (userId) => {
+          await events.publishSpaceChange?.(accountPreferencesChangesScope(userId), "preferences");
+        },
     ...sandboxOptions,
     supervisorUrl: process.env.SANDBOX_SUPERVISOR_URL ?? "http://127.0.0.1:7091",
     supervisorToken: sandboxProvider === "docker" ? resolveSupervisorToken(process.env) : undefined,
@@ -250,6 +265,8 @@ async function main() {
       : undefined;
   const lifecycleEmail = accountEmail
     ? createLifecycleEmailSender({
+        renderExpiry: (user, activity) =>
+          planExpiryEmail(user, { webOrigin: env.webOrigin }, "vi", { activity }),
         kinds: lifecycleEmailKinds,
         prisma,
         email: accountEmail,
@@ -268,6 +285,7 @@ async function main() {
     webOrigin: env.webOrigin,
   });
   const { executor, jobHandlers, messagingDelivery, teamChat } = createRunRuntime(env, connectors, {
+    storageWarning: (id) => deliverStorageWarning({ prisma, events, email: accountEmail }, id),
     pageRevisionRuntime: new PiAgentRuntime(),
     mediaGeneration,
     meetingWork: meetingProvider && meetings.work.bind(meetings),
@@ -315,12 +333,32 @@ async function main() {
     shutdownSignal: runDrain.signal,
   });
 
+  const sepayEnv = {
+    ...sepayEnvFromSource(process.env),
+    transactionsToken: process.env.SEPAY_TRANSACTIONS_TOKEN?.trim() || undefined,
+    transactionsBaseUrl: process.env.SEPAY_TRANSACTIONS_BASE_URL?.trim() || undefined,
+  };
+  let reconcileTransfers: (() => Promise<void>) | undefined;
+  if (sepayEnv.transactionsToken) {
+    const config = sepayBillingConfigFromEnv(sepayEnv);
+    if (config) {
+      reconcileTransfers = createTransferReconciliationJob(
+        { prisma, realtime, jobs, provider: new SepayBillingProvider(config) },
+        shutdown.signal,
+      );
+    } else {
+      logger.warn("Transfer reconciliation disabled: missing prepaid receiving account settings");
+    }
+  } else {
+    logger.info("Transfer reconciliation disabled: missing transactions token");
+  }
   const jobHost: JobWorkerHost =
     inMemoryJobs ??
     withRunWorker(
       new RunWorkerHost(prisma, realtime, runs, { pool }),
       createReservedGraphileJobWorkerHost(pool, {
         concurrency: parsePositiveInteger(process.env.GRAPHILE_WORKER_CONCURRENCY, 4),
+        ...(reconcileTransfers && { reconcileTransfers }),
       }),
     );
 

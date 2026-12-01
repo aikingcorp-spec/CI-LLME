@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 /** Owner-session revoke: DELETE `${USER_DEVICE_PATH}/:deviceId`. Device-token self revoke: DELETE `${USER_DEVICE_PATH}/self`. */
+export const HOST_COMPUTER_PERMISSION_DENIED = "HOST_COMPUTER_PERMISSION_DENIED";
 export const USER_DEVICE_PATH = "/api/devices";
 export const USER_DEVICE_PAIR_PATH = `${USER_DEVICE_PATH}/pair`;
 export const USER_DEVICE_CONNECT_PATH = `${USER_DEVICE_PATH}/connect`;

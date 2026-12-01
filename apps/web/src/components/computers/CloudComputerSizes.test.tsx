@@ -186,3 +186,17 @@ it("keeps the effective size allowed by a newer list while remembering the confi
   expect(savedSize("c1")).toBe("large");
   expect(size("c1")?.value).toBe("standard");
 });
+
+it("shows the measured backup size on the affected computer in settings", async () => {
+  cloudComputers.list.mockResolvedValue({
+    ...cloud,
+    computers: [
+      {
+        ...cloud.computers[1],
+        backupWarning: { reason: "bytes", size: 6657199309, limit: 5368709120 },
+      },
+    ],
+  });
+  await render();
+  expect(host.textContent).toContain("Máy bot chưa được sao lưu (6,2 GiB / giới hạn 5 GiB).");
+});

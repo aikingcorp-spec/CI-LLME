@@ -52,7 +52,6 @@ import type {
 import {
   appContract,
   canonicalPiProviderId,
-  hasLab,
   modelSupportsRole,
   OPENAI_COMPATIBLE_PROVIDER_ID,
 } from "@rakazo/contracts";
@@ -694,15 +693,6 @@ export function createRouterContext(deps: RouterDeps) {
     return next();
   });
 
-  const boardEnabled = authed.use(async ({ context, next }) => {
-    if (deps.env?.deploymentLabs?.includes("board")) return next();
-    const user = await deps.prisma.user.findUnique({
-      where: { id: context.actor.userId },
-      select: { labs: true },
-    });
-    if (!hasLab(user?.labs, "board")) throw new ORPCError("NOT_FOUND");
-    return next();
-  });
   const ticketDeps = {
     prisma: deps.prisma,
     onTicketChange: deps.ticketChanges,
@@ -740,7 +730,6 @@ export function createRouterContext(deps: RouterDeps) {
     agentSkills,
     authed,
     callsEnabled,
-    boardEnabled,
     ticketDeps,
   };
 }

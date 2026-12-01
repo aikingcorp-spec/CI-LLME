@@ -9,6 +9,7 @@ import type { FirstRunCode } from "../first-run-email.js";
 import { parseFirstRunCode, parseFirstRunEmail } from "../first-run-email.js";
 import { desktopDirection, desktopLocale, desktopMessages, t } from "../i18n.js";
 import { handleIpc } from "../ipc/ipc.js";
+import { PRODUCTION_PORTAL_ORIGIN } from "../public-distribution.js";
 import { dismissSplash } from "../splash.js";
 import { dockerDownloadUrl, isDesktopSetupLink } from "../this-computer/docker-cli.js";
 import type { createAppOpener } from "../windows/app-opener.js";
@@ -22,6 +23,7 @@ import {
 } from "./setup-config.js";
 import { writeSetup } from "./setup-store.js";
 
+let selectCloud = false;
 let setupSaveInProgress = false;
 function createSetupWindow() {
   const icon = developmentIcon();
@@ -49,13 +51,14 @@ function createSetupWindow() {
   return win;
 }
 /** Hide the app while setup is open; do not clear the saved target until a new one opens. */
-export function showSetupWindow(error: string | null = null) {
+export function showSetupWindow(error: string | null = null, cloud = false) {
+  selectCloud = cloud;
   desktop.setupError = error;
 
   let win: BrowserWindow;
   if (desktop.setupWindow !== null && !desktop.setupWindow.isDestroyed()) {
     // A save the page is awaiting answers with the error itself; reloading would drop what was typed.
-    if (error !== null && !setupSaveInProgress) desktop.setupWindow.reload();
+    if ((cloud || error !== null) && !setupSaveInProgress) desktop.setupWindow.reload();
     win = desktop.setupWindow;
   } else {
     win = createSetupWindow();
@@ -168,7 +171,10 @@ export function registerSetupIpc({
   handleIpc("desktop.setup.state", () => ({
     defaultLocalUrl: desktop.localStack.webUrl(),
     cloudUrl: RAKAZO_CLOUD_URL,
-    saved: desktop.currentSetup,
+    saved: selectCloud
+      ? { mode: "existing", serverUrl: PRODUCTION_PORTAL_ORIGIN }
+      : desktop.currentSetup,
+    selectCloud,
     firstRun:
       desktop.currentSetup === null &&
       desktop.currentTargetUrl === null &&

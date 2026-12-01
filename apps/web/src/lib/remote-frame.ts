@@ -1,3 +1,5 @@
+import { loadRemoteEntry } from "./load-remote-entry";
+
 const DEVICE = /^[A-Za-z0-9_-]{1,256}$/;
 const LOCAL_PAGE = /^\/(?:app(?:\/|$)|invite\/|onboarding(?:\/|$))/;
 
@@ -109,20 +111,17 @@ export async function requestRemoteHostSwitch(): Promise<boolean> {
   let origin = pinnedPortalOrigin;
   if (!origin) {
     try {
-      const response = await fetch("/api/remote-entry");
-      if (response.ok) {
-        const value: unknown = await response.json();
-        if (
-          value &&
-          typeof value === "object" &&
-          "portalOrigin" in value &&
-          typeof value.portalOrigin === "string"
-        ) {
-          const url = new URL(value.portalOrigin);
-          if (url.protocol === "https:" && url.origin === value.portalOrigin) {
-            origin = url.origin;
-            pinnedPortalOrigin = origin;
-          }
+      const value = await loadRemoteEntry();
+      if (
+        value &&
+        typeof value === "object" &&
+        "portalOrigin" in value &&
+        typeof value.portalOrigin === "string"
+      ) {
+        const url = new URL(value.portalOrigin);
+        if (url.protocol === "https:" && url.origin === value.portalOrigin) {
+          origin = url.origin;
+          pinnedPortalOrigin = origin;
         }
       }
     } catch {

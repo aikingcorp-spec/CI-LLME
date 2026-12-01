@@ -833,7 +833,7 @@ export class LocalStackController extends StackLifecycle {
 /** Contexts Docker Desktop and OrbStack create for their own local daemon. */
 const LOCAL_DOCKER_CONTEXTS = new Set(["default", "desktop-linux", "orbstack"]);
 
-function usesLocalDaemon(env: NodeJS.ProcessEnv): boolean {
+export function usesLocalDaemon(env: NodeJS.ProcessEnv): boolean {
   if (env.DOCKER_HOST?.trim()) return false;
   const context = env.DOCKER_CONTEXT?.trim();
   return !context || LOCAL_DOCKER_CONTEXTS.has(context);

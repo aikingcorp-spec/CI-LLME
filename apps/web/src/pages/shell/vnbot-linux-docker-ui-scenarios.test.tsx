@@ -7,7 +7,6 @@ import type { ComponentProps, ReactNode } from "react";
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createQueryRoot } from "../../lib/query/query-root.test-support";
-import { rpc } from "../../lib/query/rpc";
 import { HostComputerPrompt } from "./host-computer-prompt";
 
 vi.mock("@lingui/react/macro", () => ({
@@ -97,83 +96,35 @@ function makeMe(overrides: Partial<Me>): Me {
 }
 
 describe("VNBot 0.6.0 Linux Docker HostComputerPrompt scenarios", () => {
-  it("distinguishes docker-missing, docker-permission-denied, and supervisor-failed with honest Vietnamese translations", async () => {
+  it.each([
+    ["runtime-missing", "sudo apt install docker.io"],
+    ["runtime-permission-denied", "sudo usermod"],
+    ["runtime-stopped", "đã thử khởi động Docker"],
+    ["low-disk", "3 GB"],
+    ["supervisor-failed", "dịch vụ"],
+  ] as const)("explains %s at first demand", async (reason, text) => {
     linuxDesktop();
-    const cases = [
-      {
-        reason: "docker-missing" as const,
-        expectedText:
-          "Docker is not installed or not running on this machine. Allow this computer to let bots work directly with your local files and tools.",
-        msgid:
-          "Docker is not installed or not running on this machine. Allow {hostLabel} to let bots work directly with your local files and tools.",
-        expectedViFragment: "Docker chưa được cài hoặc chưa chạy",
-      },
-      {
-        reason: "docker-permission-denied" as const,
-        expectedText:
-          "Docker is installed, but this account does not have permission to use it. Allow this computer to let bots work directly with files on this machine, or grant Docker access and restart the app.",
-        msgid:
-          "Docker is installed, but this account does not have permission to use it. Allow {hostLabel} to let bots work directly with files on this machine, or grant Docker access and restart the app.",
-        expectedViFragment: "chưa có quyền dùng",
-      },
-      {
-        reason: "supervisor-failed" as const,
-        expectedText:
-          "Could not start the isolated computer service for bots. Allow this computer to let bots work directly with files on this machine, or restart the app to try again.",
-        msgid:
-          "Could not start the isolated computer service for bots. Allow {hostLabel} to let bots work directly with files on this machine, or restart the app to try again.",
-        expectedViFragment: "Không bật được máy riêng cho bot",
-      },
-    ];
-
-    for (const scenario of cases) {
-      await act(async () => {
-        root.render(
-          <HostComputerPrompt
-            initialMe={makeMe({
-              sandboxProvider: "none",
-              sandboxFallbackReason: scenario.reason,
-            })}
-          />,
-        );
-        await flush();
-      });
-
-      const dialogText = host.querySelector('[role="dialog"]')?.textContent ?? "";
-      expect(dialogText).toContain(scenario.expectedText);
-      expect(dialogText).not.toContain("Docker limits access");
-
-      const vi = viTranslationFor(scenario.msgid);
-      expect(vi).toBeDefined();
-      expect(vi).toContain(scenario.expectedViFragment);
-      expect(vi).toContain("{hostLabel}");
-      expect(vi?.toLowerCase()).not.toContain("rakazo");
-      expect(vi).not.toContain("—");
-    }
-  });
-
-  it("defaults fresh Linux installs with Docker straight to Docker without prompting for host access", async () => {
-    const { revokeAccess, requestAccess } = linuxDesktop();
-    const updatedMe = makeMe({ sandboxProvider: "docker", computerHost: "docker" });
-    vi.mocked(rpc.me).mockResolvedValue(updatedMe);
-    const onMeUpdated = vi.fn();
-
-    await act(async () => {
+    await act(async () =>
       root.render(
         <HostComputerPrompt
-          initialMe={makeMe({ sandboxProvider: "docker", computerHost: null })}
-          onMeUpdated={onMeUpdated}
+          initialMe={makeMe({ computerHostRequested: true, sandboxFallbackReason: reason })}
         />,
-      );
-      await flush();
-    });
-
-    expect(revokeAccess).toHaveBeenCalledTimes(1);
-    expect(requestAccess).not.toHaveBeenCalled();
-    expect(host.querySelector('[role="dialog"]')).toBeNull();
-    expect(onMeUpdated).toHaveBeenCalledWith(updatedMe);
+      ),
+    );
+    expect(host.textContent).toContain(text);
+    expect(host.querySelector('button[aria-label="Bảo mật dữ liệu"]')?.textContent).toContain(
+      "Khuyên dùng",
+    );
   });
-
+  it("leaves the machine undecided until its first computer request", async () => {
+    const { revokeAccess, requestAccess } = linuxDesktop();
+    await act(async () =>
+      root.render(<HostComputerPrompt initialMe={makeMe({ sandboxProvider: "docker" })} />),
+    );
+    expect(host.querySelector('[role="dialog"]')).toBeNull();
+    expect(revokeAccess).not.toHaveBeenCalled();
+    expect(requestAccess).not.toHaveBeenCalled();
+  });
   it("preserves an upgraded 0.5.1 Linux customer's computerHost=this-mac choice when Docker becomes available", async () => {
     const { revokeAccess } = linuxDesktop();
 
@@ -199,3 +150,58 @@ describe("VNBot 0.6.0 Linux Docker HostComputerPrompt scenarios", () => {
     expect(slow).toBe("Việc này có thể mất vài phút.");
   });
 });
+
+it.each(["win32", "darwin"] as const)(
+  "A01 recommends Tiện lợi on %s only when a bot needs a computer",
+  async (platform) => {
+    linuxDesktop();
+    window.rakazoDesktop = { ...window.rakazoDesktop!, platform };
+    const me = makeMe({ sandboxFallbackReason: "runtime-missing" });
+    await act(async () => root.render(<HostComputerPrompt initialMe={me} />));
+    expect(host.querySelector('[role="dialog"]')).toBeNull();
+    await act(async () =>
+      root.render(<HostComputerPrompt initialMe={{ ...me, computerHostRequested: true }} />),
+    );
+    expect(host.querySelector('button[aria-label="Tiện lợi"]')?.textContent).toContain(
+      "Khuyên dùng",
+    );
+    expect(host.querySelector("a")?.textContent).toContain("cài Docker");
+  },
+);
+
+it("A18 hides the first-use dialog from invited accounts", async () => {
+  linuxDesktop();
+  await act(async () =>
+    root.render(
+      <HostComputerPrompt
+        initialMe={makeMe({ canChooseHostComputer: false, computerHostRequested: true })}
+      />,
+    ),
+  );
+  expect(host.querySelector('[role="dialog"]')).toBeNull();
+});
+
+it.each(["win32", "darwin"] as const)(
+  "A02 saves isolation before retrying stopped Docker on %s",
+  async (platform) => {
+    const retryIsolation = vi.fn(async () => undefined);
+    const { revokeAccess, requestAccess } = linuxDesktop({ retryIsolation });
+    window.rakazoDesktop = { ...window.rakazoDesktop!, platform };
+    await act(async () =>
+      root.render(
+        <HostComputerPrompt
+          initialMe={makeMe({
+            computerHostRequested: true,
+            sandboxFallbackReason: "runtime-stopped",
+          })}
+        />,
+      ),
+    );
+    const button = host.querySelector<HTMLButtonElement>('button[aria-label="Bảo mật dữ liệu"]');
+    expect(button?.disabled).toBe(false);
+    await act(async () => button?.click());
+    expect(revokeAccess).toHaveBeenCalledWith("switch-mode");
+    expect(retryIsolation).toHaveBeenCalledOnce();
+    expect(requestAccess).not.toHaveBeenCalled();
+  },
+);

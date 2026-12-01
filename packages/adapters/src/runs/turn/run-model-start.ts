@@ -98,7 +98,8 @@ export async function startRunModel(
   registerSecrets: (values: string[]) => void,
 ) {
   const modelAccessDenied = async () =>
-    (await modelCreditBillingEnabled(deps)) && !(await memberHasModelAccess(deps.prisma, run));
+    (selected.adminSettings?.prepaidPlansEnabled || (await modelCreditBillingEnabled(deps))) &&
+    !(await memberHasModelAccess(deps.prisma, run));
   let start: Awaited<ReturnType<typeof backups.startOnBackup>>;
   let primaryFailure = { message: MISSING_MODEL_RUN_ERROR, accountFailure: true };
   let retryPrimary: unknown;

@@ -321,11 +321,14 @@ export interface SandboxKindCapabilities {
   maxFileBytes?: number;
   /** The provider confirms machine size for size-based allowance accounting. */
   sizedUsage?: boolean;
+  smallComputer?: { vcpus: number; memoryGb: number; hourlyCostMicros: number };
   /** On the desktop app's own server, the person may give bots the host machine instead. */
   offersHostComputer?: boolean;
 }
 
 export interface SandboxCapabilities {
+  /** A page browser can request the machine owner’s local mode before provisioning. */
+  localModeBrowser?: boolean;
   graphical: boolean;
   pty: boolean;
   snapshots: boolean;
@@ -1021,13 +1024,17 @@ export interface VoiceTranscribeRequest {
   signal?: AbortSignal;
 }
 
+export const PREPAID_REMINDER_DAYS = [-7, -3, -1, 0, 7, 21, 29] as const;
+
 export interface BackgroundJobPayloads {
   "run.continue": { runId: string };
+  "storage.warning": { id: string };
+  "artifact.remove": { spaceId: string; userId: string; botId?: string; key: string };
   "page.revise": { requestId: string };
   "routine.wakeup": { routineId: string; scheduledFor: string };
   /** Run a failed routine run once more; the payload names the failed run. */
   "routine.retry": { runId: string };
-  "computer.sleep": { computerId: string };
+  "computer.sleep": { computerId: string; allowanceDeadline?: boolean };
   "computer.update": { updateId: string };
   "computer.control-expire": { computerId: string; leaseId: string };
   "skill.teaching-expire": { skillId: string };
@@ -1159,6 +1166,12 @@ export interface BackgroundJobPayloads {
    * message when it schedules: only it holds the templates and the key that signs the
    * unsubscribe link. The address is read when the mail is sent.
    */
+  "email.plan_expiry": {
+    kind: "plan-expiry";
+    organizationId: string;
+    orderId: string;
+    day: (typeof PREPAID_REMINDER_DAYS)[number];
+  };
   "email.lifecycle": {
     kind: LifecycleEmailKind;
     organizationId: string;
@@ -2016,6 +2029,8 @@ export interface BillingSyntheticPrepaidWebhookInput {
 
 /** One-time verification code sent to a phone number over any delivery channel (SMS, OA, log). */
 export interface PhoneVerificationMessage {
+  /** Stable challenge identifier for delivery reconciliation. */
+  trackingId?: string;
   /** Canonical E.164 phone number, e.g. `+84901234567`. */
   phoneNumber: string;
   /** Plain one-time code to deliver; adapters never persist it. */

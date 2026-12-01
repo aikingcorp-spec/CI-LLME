@@ -145,7 +145,7 @@ export function RunErrorSheet({
             <>
               {[
                 [t`Status`, diagnostic.status],
-                [t`Provider message`, diagnostic.message],
+                [t`Provider message`, error.summary],
                 [t`Limit`, diagnostic.limit],
                 [t`Resets`, diagnostic.resets],
               ].map(([label, value]) =>
@@ -161,7 +161,7 @@ export function RunErrorSheet({
               <RunErrorTextAction
                 label={t`Copy`}
                 onPress={() => {
-                  void Clipboard.setStringAsync(error.details);
+                  void Clipboard.setStringAsync(error.summary);
                 }}
               />
             </>

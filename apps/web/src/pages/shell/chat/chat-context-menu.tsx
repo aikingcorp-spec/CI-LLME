@@ -1,9 +1,11 @@
 import type { Bot, BotSection, Group } from "@rakazo/contracts";
 import { chatSnoozed } from "@rakazo/core";
 import { ContextMenu } from "@rakazo/ui-web";
+import { useQuery } from "@tanstack/react-query";
 import type { ComponentProps, Dispatch, ReactNode, SetStateAction } from "react";
 import { Suspense, useCallback, useEffect, useState } from "react";
 import { lazyOverlay } from "../../../components/ErrorBoundary";
+import { useSpaceQueries } from "../../../lib/query/query";
 import type { createSpaceRpc } from "../../../lib/query/rpc";
 import type { ShellDialogsState } from "../shell-dialogs";
 import type { SnoozeChat } from "../sidebar/use-chat-snooze";
@@ -122,6 +124,8 @@ export function ChatContextMenu({
   navigate: (path: string) => void;
 }) {
   const chat = bot ?? group;
+  const queries = useSpaceQueries();
+  const canShare = useQuery(queries.botShares.canCreate.queryOptions()).data;
   if (!chat) return null;
   const target = bot
     ? { kind: "bot" as const, chat: bot }
@@ -188,7 +192,7 @@ export function ChatContextMenu({
         });
       }}
       onShare={
-        bot
+        canShare && bot
           ? () => {
               dialogs.setShareTarget(bot);
               onClose();

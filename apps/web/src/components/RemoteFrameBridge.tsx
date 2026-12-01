@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useLocation } from "react-router-dom";
+import { loadRemoteEntry } from "../lib/load-remote-entry";
 import { remoteFramePage, setPinnedRemotePortalOrigin } from "../lib/remote-frame";
 
 /** Only the local server's pinned portal may receive navigation, never cookies or tokens. */
@@ -9,10 +10,8 @@ export function RemoteFrameBridge({ authenticated }: { authenticated: boolean })
   useEffect(() => {
     if (window.parent === window) return;
     let active = true;
-    void fetch("/api/remote-entry")
-      .then(async (response) => {
-        if (!response.ok) return;
-        const value: unknown = await response.json();
+    void loadRemoteEntry()
+      .then((value) => {
         if (
           !value ||
           typeof value !== "object" ||

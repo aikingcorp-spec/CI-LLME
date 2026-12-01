@@ -988,6 +988,16 @@ describe("Composer", () => {
     },
   );
 
+  it("keeps the message field and inserted picker inside one responsive container", () => {
+    const field = renderComposer(async () => true);
+    type(field, "/s");
+    const picker = container!.querySelector('[data-testid="slash-picker"]');
+    expect(picker).not.toBeNull();
+    // Chromium drops the grid children when an in-flow sibling precedes the query container.
+    const responsiveContainer = field.closest('[class~="@container/composer"]');
+    expect(responsiveContainer?.contains(picker)).toBe(true);
+  });
+
   it.each(["Enter", "Tab"])("picks the highlighted slash row with %s instead of sending", (key) => {
     const onSend = vi.fn().mockResolvedValue(true);
     const onSlashAction = vi.fn();

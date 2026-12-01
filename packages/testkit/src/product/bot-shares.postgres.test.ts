@@ -1,10 +1,11 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { ComposioConnector, FakeComposioClient } from "@rakazo/adapters";
+import { ComposioConnector, FakeComposioClient, SepayBillingProvider } from "@rakazo/adapters";
 import type {
   Bot,
   BotSharePreview,
+  BotShareSnapshot,
   BotShareSummary,
   CreateBotShareOutput,
   ImportBotShareOutput,
@@ -41,6 +42,12 @@ describeIntegration("bot share links (postgres)", () => {
       agentRuntime: "scripted",
       wakeupDriver: "memory",
       composio,
+      billing: new SepayBillingProvider({
+        bankCode: "TEST",
+        bankName: "Test",
+        accountNumber: "000",
+        accountHolder: "Fixture",
+      }),
     });
     app = handles.app;
     db = asSystem(handles.prisma);
@@ -53,8 +60,8 @@ describeIntegration("bot share links (postgres)", () => {
   });
 
   it("snapshots only instructions, skills, and paused routines without secrets, connections, memory, or chat history", async () => {
-    const ownerCookie = await signup(app, `share-owner-${stamp}@example.test`);
-    const recipientCookie = await signup(app, `share-recip-${stamp}@example.test`);
+    const ownerCookie = await fundedSignup(`share-owner-${stamp}@example.test`);
+    const recipientCookie = await fundedSignup(`share-recip-${stamp}@example.test`);
     const owner = await ownerOf(ownerCookie);
     const recipient = await ownerOf(recipientCookie);
 
@@ -112,11 +119,41 @@ describeIntegration("bot share links (postgres)", () => {
       },
     });
 
+    const file = await rpc<{ format: string; snapshot: BotShareSnapshot }>(
+      app,
+      ownerCookie,
+      "botShares/exportFile",
+      { botId: sourceBot.id },
+    );
+    expect(file.format).toBe("vnbot.bot");
+    expect(file.snapshot.skills[0]?.content).toBe(skillContent);
+    expect(JSON.stringify(file)).not.toContain("super-secret-value-999");
+    const fileCookie = await signup(app, "file-" + stamp + "@example.test");
+    const copy = await rpc<Bot>(app, fileCookie, "botShares/importFile", {
+      file,
+      importKey: "fixture-file-import",
+    });
+    expect(copy.id).not.toBe(sourceBot.id);
+    expect(await rpc(app, fileCookie, "botShares/exportFile", { botId: copy.id })).toEqual(file);
+    expect(
+      await db.routine.findMany({ where: { botId: copy.id }, select: { active: true } }),
+    ).toEqual([{ active: false }]);
     const created = await rpc<CreateBotShareOutput>(app, ownerCookie, "botShares/create", {
       botId: sourceBot.id,
       maxRecipients: 2,
     });
     const token = tokenFromShareUrl(created.url);
+    const { organizationId } = await db.space.findUniqueOrThrow({ where: { id: owner.spaceId } });
+    await db.billingAccount.update({ where: { organizationId }, data: { status: "trialing" } });
+    expect(
+      (await raw(app, ownerCookie, "botShares/create", { botId: sourceBot.id, maxRecipients: 1 }))
+        .status,
+    ).toBe(403);
+    const noPlan = await signup(app, "unpaid-" + stamp + "@example.test");
+    expect(await rpc(app, noPlan, "botShares/preview", { token })).toMatchObject({
+      requiresPlan: true,
+    });
+    expect((await raw(app, noPlan, "botShares/import", { token })).status).toBe(403);
 
     // Mutate the source bot after creation to prove the link holds a frozen snapshot.
     await rpc(app, ownerCookie, "bots/update", {
@@ -179,9 +216,9 @@ describeIntegration("bot share links (postgres)", () => {
   });
 
   it("allows exactly one recipient to win a concurrent race for the last slot", async () => {
-    const ownerCookie = await signup(app, `race-owner-${stamp}@example.test`);
-    const recipACookie = await signup(app, `race-a-${stamp}@example.test`);
-    const recipBCookie = await signup(app, `race-b-${stamp}@example.test`);
+    const ownerCookie = await fundedSignup(`race-owner-${stamp}@example.test`);
+    const recipACookie = await fundedSignup(`race-a-${stamp}@example.test`);
+    const recipBCookie = await fundedSignup(`race-b-${stamp}@example.test`);
     const recipA = await ownerOf(recipACookie);
     const recipB = await ownerOf(recipBCookie);
 
@@ -216,11 +253,11 @@ describeIntegration("bot share links (postgres)", () => {
   });
 
   it("enforces email allowlist, expiry, and revocation without creating a bot", async () => {
-    const ownerCookie = await signup(app, `guard-owner-${stamp}@example.test`);
+    const ownerCookie = await fundedSignup(`guard-owner-${stamp}@example.test`);
     const allowedEmail = `guard-allowed-${stamp}@example.test`;
     const blockedEmail = `guard-blocked-${stamp}@example.test`;
-    const allowedCookie = await signup(app, allowedEmail);
-    const blockedCookie = await signup(app, blockedEmail);
+    const allowedCookie = await fundedSignup(allowedEmail);
+    const blockedCookie = await fundedSignup(blockedEmail);
     const blocked = await ownerOf(blockedCookie);
 
     const sourceBot = await rpc<Bot>(app, ownerCookie, "bots/create", {
@@ -242,10 +279,23 @@ describeIntegration("bot share links (postgres)", () => {
     expect(JSON.stringify(await blockedRes.json())).toContain("BOT_SHARE_EMAIL_NOT_ALLOWED");
     expect(await db.bot.count({ where: blocked })).toBe(0);
 
+    expect(
+      (await raw(app, allowedCookie, "botShares/preview", { token: allowlistToken })).status,
+    ).toBe(403);
+    expect(
+      (await raw(app, allowedCookie, "botShares/import", { token: allowlistToken })).status,
+    ).toBe(403);
+    await db.user.update({ where: { email: allowedEmail }, data: { emailVerified: true } });
     const allowedRes = await rpc<ImportBotShareOutput>(app, allowedCookie, "botShares/import", {
       token: allowlistToken,
     });
     expect(allowedRes.created).toBe(true);
+
+    await rpc(app, ownerCookie, "botShares/revoke", { shareId: allowlistShare.share.id });
+    expect(
+      (await raw(app, allowedCookie, "botShares/preview", { token: allowlistToken })).status,
+    ).toBe(409);
+    expect(await db.bot.findUnique({ where: { id: allowedRes.bot.id } })).toBeTruthy();
 
     // Expiry
     const expiringShare = await rpc<CreateBotShareOutput>(app, ownerCookie, "botShares/create", {
@@ -281,6 +331,26 @@ describeIntegration("bot share links (postgres)", () => {
     expect(JSON.stringify(await revokedRes.json())).toContain("BOT_SHARE_REVOKED");
     expect(await db.bot.count({ where: blocked })).toBe(0);
   });
+
+  async function fundedSignup(email: string) {
+    const cookie = await signup(app, email);
+    const { userId } = await ownerOf(cookie);
+    const { organizationId } = await db.member.findFirstOrThrow({
+      where: { userId, role: "owner" },
+    });
+    await db.billingAccount.upsert({
+      where: { organizationId },
+      create: {
+        organizationId,
+        customerId: organizationId,
+        prepaid: true,
+        status: "active",
+        byokTier: "standard",
+      },
+      update: { status: "active" },
+    });
+    return cookie;
+  }
 
   async function ownerOf(cookie: string) {
     const me = await rpc<{ userId: string; spaceId: string }>(app, cookie, "me");

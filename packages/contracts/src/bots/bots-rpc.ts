@@ -41,6 +41,7 @@ import {
   VaultUse,
 } from "./bot-secrets.js";
 import {
+  BotFileSchema,
   BotSharePreviewSchema,
   BotShareSummarySchema,
   BotShareTokenSchema,
@@ -70,6 +71,9 @@ export const botsRpc = {
     importCreate: oc.input(AgentImportCreateInput).output(BotSchema),
     importSetupState: oc.input(AgentImportSetupStateInput).output(AgentImportSetupStateSchema),
     templates: oc.output(z.array(BotTemplateListingSchema)),
+    updateFromTemplate: oc
+      .input(CreateBotFromTemplateInput.omit({ name: true }).extend({ botId: z.string().min(1) }))
+      .output(BotSchema),
     createFromTemplate: oc.input(CreateBotFromTemplateInput).output(CreateBotFromTemplateOutput),
     duplicate: oc.input(botId).output(BotSchema),
     reorder: oc.input(ReorderBotsInput).output(z.object({ ok: z.literal(true) })),
@@ -117,6 +121,11 @@ export const botsRpc = {
       .output(z.object({ secret: z.string(), url: z.string().optional() })),
   },
   botShares: {
+    exportFile: oc.input(botId).output(BotFileSchema),
+    importFile: oc
+      .input(z.strictObject({ file: BotFileSchema, importKey: z.string().min(8).max(100) }))
+      .output(BotSchema),
+    canCreate: oc.output(z.boolean()),
     list: oc.input(botId).output(z.array(BotShareSummarySchema)),
     create: oc.input(CreateBotShareInput).output(CreateBotShareOutput),
     revoke: oc.input(z.object({ shareId: Id })).output(BotShareSummarySchema),

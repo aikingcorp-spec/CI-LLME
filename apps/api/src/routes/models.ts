@@ -67,7 +67,7 @@ import {
   startModelConnect,
 } from "../models/model-connect-analytics.js";
 import {
-  modelConnectionErrorMessage,
+  modelConnectionRefusal,
   modelConnectionTarget,
   persistModelCredential,
   prepareAllowedThinkingLevels,
@@ -90,10 +90,7 @@ function probeRefusal(
   attempted: { apiKey?: string; headers?: Record<string, string> },
 ): unknown {
   return error instanceof ConnectionSetupError
-    ? new ClientError(
-        "BAD_REQUEST",
-        modelConnectionErrorMessage(error, "Could not list models", attempted),
-      )
+    ? modelConnectionRefusal(error, "Could not list models", attempted)
     : error;
 }
 

@@ -7,11 +7,17 @@ export const COMPUTER_RATE_LIMIT_ERROR = "Too many computer requests. Try again 
 /** The organization spent this period's computer allowance; computers start again at renewal. */
 export const COMPUTER_ALLOWANCE_USED_ERROR = "No computer hours left.";
 
+export const PREPAID_COMPUTER_EXPIRED = "Gói VNBot đã hết hạn. Mở mục Thanh toán để gia hạn.";
+export const PREPAID_COMPUTER_EXHAUSTED =
+  "Bạn đã dùng hết hạn mức máy bot đám mây. Mở mục Thanh toán để nâng gói.";
+
 /** The deployment's computer provider account cannot start computers, such as when it is unpaid. */
 export const COMPUTER_PROVIDER_UNAVAILABLE_ERROR =
   "Computers are unavailable right now. Try again later.";
 
 /** A running computer did not answer a request; its work may or may not have happened. */
+export const TRIAL_COMPUTER_OVERLOADED =
+  "Máy bot dùng thử có cấu hình nhỏ. Hãy nâng gói để chạy tác vụ nặng.";
 export const COMPUTER_UNRESPONSIVE_ERROR = "The computer stopped responding. Try again.";
 
 /** The computer did not start or could not be set up; a later start may work. */
@@ -27,7 +33,11 @@ export const COMPUTER_RECOVERY_REQUIRED_ERROR =
 
 /** Whether an error says the computer hours are spent, which only a plan change can fix. */
 export function isComputerAllowanceUsed(message: string | null | undefined): boolean {
-  return message?.startsWith(COMPUTER_ALLOWANCE_USED_ERROR) ?? false;
+  return (
+    Boolean(message?.startsWith(COMPUTER_ALLOWANCE_USED_ERROR)) ||
+    message === PREPAID_COMPUTER_EXPIRED ||
+    message === PREPAID_COMPUTER_EXHAUSTED
+  );
 }
 
 export const RUN_TRIGGERS = [

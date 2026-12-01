@@ -38,6 +38,7 @@ import {
   findAutoReviewPreference,
   findDefaultVoiceCredential,
   isRecordNotFound,
+  isSpaceOrganizationOwner,
   listApprovalRules,
   listAuditEvents,
   listVoicePreferences,
@@ -53,6 +54,7 @@ import {
   saveApprovalRule,
   saveAutoReviewPreference,
   selectVoicePreference,
+  spaceStorageUsage,
   voicePreferenceTarget,
   withTransactionRetry,
 } from "@rakazo/db";
@@ -146,6 +148,31 @@ export function accountRoutes(ctx: RouterContext) {
       }),
     },
     health: os.health.handler(async () => ({ ok: true as const, version: "0.1.0" })),
+    dismissComputerModeNotice: authed.dismissComputerModeNotice.handler(async ({ context }) => {
+      const { actor } = context;
+      if (
+        !(
+          (await machineOwnerUserId(deps.prisma)) === actor.userId &&
+          (await isSpaceOrganizationOwner(deps.prisma, actor))
+        )
+      )
+        throw new ClientError(
+          "FORBIDDEN",
+          "Chỉ chủ máy mới có thể ẩn thông báo.",
+          "MACHINE_OWNER_REQUIRED",
+        );
+      await runAsSystem("dismiss the machine owner upgrade notice", () =>
+        deps.prisma.deploymentSettings.updateMany({
+          where: { id: "default", computerModeNoticeOwnerId: actor.userId },
+          data: { computerModeNoticeOwnerId: null },
+        }),
+      );
+      await deps.events.publishSpaceChange?.(
+        accountPreferencesChangesScope(actor.userId),
+        "preferences",
+      );
+      return { ok: true as const };
+    }),
     me: authed.me.handler(async ({ context }): Promise<Me> => meDto(deps, context.actor)),
     cloudComputers: {
       list: authed.cloudComputers.list.handler(
@@ -161,7 +188,7 @@ export function accountRoutes(ctx: RouterContext) {
       selectFunding: authed.billing.selectFunding.handler(async ({ context, input }) => {
         const billing = requireBilling(deps);
         const started =
-          input.funding === "credits"
+          input.funding === "credits" && billing.modelCreditsEnabled
             ? await startModelConnect(deps, context.actor, "credits", undefined, {
                 surface: input.surface,
                 appVersion: input.appVersion,
@@ -188,6 +215,16 @@ export function accountRoutes(ctx: RouterContext) {
         // A failed claim fails the request, so the client keeps the code and sends it again.
         if (input?.referralCode) await billing.claimReferral(context.actor, input.referralCode);
         return billing.status(context.actor);
+      }),
+      storageUsage: authed.billing.storageUsage.handler(async ({ context }) => {
+        const usage = await spaceStorageUsage(deps.prisma, context.actor.spaceId);
+        return {
+          ...usage,
+          usedPercent:
+            usage.limitBytes === null
+              ? null
+              : Math.round((usage.usedBytes * 100) / usage.limitBytes),
+        };
       }),
       computerUsage: authed.billing.computerUsage.handler(async ({ context }) =>
         requireBilling(deps).computerUsage(context.actor),

@@ -59,6 +59,7 @@ export const accountRpc = {
     revoke: oc.input(RemoteHostDeviceInput).output(RemoteHostCommandSchema),
   },
   me: oc.output(MeSchema),
+  dismissComputerModeNotice: oc.output(z.object({ ok: z.literal(true) })),
   preferences: {
     update: oc
       .input(

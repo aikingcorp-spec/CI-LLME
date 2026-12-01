@@ -14,6 +14,6 @@ export const WINDOWS_LINKS_FILE: "windows-links.json";
 
 export const WINDOWS_MSVC_RUNTIME_DLLS: readonly string[];
 
-export const LINUX_SUPERVISOR_ENTRY: "infra/sandboxes/supervisor/dist/index.js";
+export const SUPERVISOR_ENTRY: "infra/sandboxes/supervisor/dist/index.js";
 
-export const LINUX_COMPUTER_IMAGE_CONTEXT_FILES: readonly string[];
+export const COMPUTER_IMAGE_CONTEXT_FILES: readonly string[];

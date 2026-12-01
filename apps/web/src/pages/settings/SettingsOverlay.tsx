@@ -1,6 +1,7 @@
 import { useLingui } from "@lingui/react/macro";
 import { useTimeout } from "@rakazo/chat-ui/hooks";
 import type { BotAvatarSet, LabFeature, SpaceMemoryConfig } from "@rakazo/contracts";
+import { canManageOrganizationMembers } from "@rakazo/core";
 import {
   Button,
   Dialog,
@@ -8,10 +9,11 @@ import {
   DialogContent,
   DialogDescription,
   DialogTitle,
+  SectionHeading,
 } from "@rakazo/ui-web";
 import { useQuery } from "@tanstack/react-query";
 import { ChevronLeft, ChevronRight, XIcon } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { AuditLog } from "../../components/audit/AuditLog";
 import { PlanUsage } from "../../components/billing/PlanUsage";
 import {
@@ -52,6 +54,8 @@ import { BillingSettingsPanel } from "./BillingSettingsPanel";
 import { LabsSettingsPanel } from "./LabsSettingsPanel";
 import { MemorySettingsOverlay } from "./MemorySettingsOverlay";
 import { MessagingSettingsPanel } from "./MessagingSettingsPanel";
+import type { OrganizationPage } from "./OrganizationSettingsPanel";
+import { OrganizationOptionsMenu, OrganizationSettingsPanel } from "./OrganizationSettingsPanel";
 import { PaymentWalletSettingsPanel } from "./PaymentWalletSettingsPanel";
 import { SpaceSettingsPanel } from "./SpaceSettingsPanel";
 import { SpacesSettingsPanel } from "./SpacesSettingsPanel";
@@ -81,6 +85,7 @@ export function SettingsOverlay({
   labsAvailable,
   onLabsChange,
   billingEnabled = false,
+  hasPaidPlan = false,
   sandboxProvider,
   onSandboxProviderChange,
   canConfigureComputers = false,
@@ -119,6 +124,7 @@ export function SettingsOverlay({
   labsAvailable: readonly LabFeature[];
   onLabsChange: (labs: LabFeature[], client: RpcClient) => Promise<void>;
   billingEnabled?: boolean;
+  hasPaidPlan?: boolean;
   sandboxProvider?: string | null;
   onSandboxProviderChange?: (sandboxProvider: string) => void;
   /** Admins choose where new computers run. */
@@ -152,11 +158,17 @@ export function SettingsOverlay({
   const [recoveryHold, setRecoveryHold] = useState<object | null>(null);
   const keepComputerRecovery = recoveryHold !== null;
   const edition = useRemoteEdition();
+  const { organizations, activeOrganizationId } = useOrganizations();
+  const organization = organizations.find((candidate) => candidate.id === activeOrganizationId);
+  const managesOrganization = Boolean(organization && canManageOrganizationMembers(organization));
+  const showOrganization =
+    managesOrganization && ((billingEnabled && hasPaidPlan) || edition === "team");
+  const [organizationPage, setOrganizationPage] = useState<OrganizationPage>("main");
   const showConnection = canCreateSpace && edition !== "free";
   const showActivity = isMachineOwner && edition === "team";
   const showUpdates = isMachineOwner;
   useEffect(() => {
-    if (!canCreateSpace) return;
+    if (!canCreateSpace && !managesOrganization) return;
     let active = true;
     void rpc.remoteHosts
       ?.list?.()
@@ -167,7 +179,7 @@ export function SettingsOverlay({
     return () => {
       active = false;
     };
-  }, [canCreateSpace]);
+  }, [canCreateSpace, managesOrganization]);
   const showComputerSetup =
     computerSettingsEnabled &&
     (canConfigureComputers ||
@@ -193,7 +205,7 @@ export function SettingsOverlay({
     (requestedSection === "computer" && !showComputer) ||
     (requestedSection === "billing" && !billingEnabled) ||
     (requestedSection === "wallet" && !paymentWalletProvider) ||
-    requestedSection === "organization" ||
+    (requestedSection === "organization" && !showOrganization) ||
     (requestedSection === "labs" && labsAvailable.length === 0)
       ? "general"
       : requestedSection;
@@ -210,10 +222,12 @@ export function SettingsOverlay({
   }, [section, releaseComputerRecovery]);
 
   useEffect(() => {
+    if (section !== "organization") setOrganizationPage("main");
     if (section === "usage") usageRef.current?.focus();
   }, [section]);
 
   const navItems = useSettingsNavItems({
+    organization: showOrganization,
     isMachineOwner,
     connection: showConnection,
     activity: showActivity,
@@ -343,27 +357,36 @@ export function SettingsOverlay({
               aria-label={t`Settings`}
               className="flex min-w-0 flex-1 flex-row gap-1 overflow-x-auto py-3 md:w-[200px] md:shrink-0 md:flex-none md:flex-col md:overflow-y-auto md:border-e md:border-border md:bg-sidebar md:px-3 md:py-4"
             >
-              {navItems.map((item) => {
+              {navItems.map((item, index) => {
                 const Icon = item.icon;
                 // A space's page is reached from General, so General stays marked.
                 const active = item.id === (section === "space" ? "general" : section);
                 return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    data-testid={`settings-nav-${item.id}`}
-                    aria-current={active ? "page" : undefined}
-                    disabled={panelBusy}
-                    onClick={() => onSectionChange(item.id)}
-                    className={`flex min-h-11 shrink-0 items-center gap-2.5 rounded-lg px-2.5 py-2 text-start text-body transition-colors disabled:pointer-events-none disabled:opacity-50 md:min-h-0 ${
-                      active
-                        ? "bg-accent text-accent-foreground"
-                        : "text-muted-foreground hover:bg-accent hover:text-foreground"
-                    }`}
-                  >
-                    <Icon className="size-4 shrink-0" strokeWidth={1.75} />
-                    <span className="whitespace-nowrap">{item.label}</span>
-                  </button>
+                  <Fragment key={item.id}>
+                    {navItems[index - 1]?.group !== item.group && (
+                      <SectionHeading
+                        variant="label"
+                        className="shrink-0 self-center px-2.5 md:mt-2 md:self-start"
+                      >
+                        {item.group}
+                      </SectionHeading>
+                    )}
+                    <button
+                      type="button"
+                      data-testid={`settings-nav-${item.id}`}
+                      aria-current={active ? "page" : undefined}
+                      disabled={panelBusy}
+                      onClick={() => onSectionChange(item.id)}
+                      className={`flex min-h-11 shrink-0 items-center gap-2.5 rounded-lg px-2.5 py-2 text-start text-body transition-colors disabled:pointer-events-none disabled:opacity-50 md:min-h-0 ${
+                        active
+                          ? "bg-accent text-accent-foreground"
+                          : "text-muted-foreground hover:bg-accent hover:text-foreground"
+                      }`}
+                    >
+                      <Icon className="size-4 shrink-0" strokeWidth={1.75} />
+                      <span className="whitespace-nowrap">{item.label}</span>
+                    </button>
+                  </Fragment>
                 );
               })}
             </nav>
@@ -409,6 +432,9 @@ export function SettingsOverlay({
                 </div>
               </div>
               <div className="flex shrink-0 items-center gap-1">
+                {section === "organization" && organizationPage === "main" && (
+                  <OrganizationOptionsMenu onActivityLog={() => setOrganizationPage("log")} />
+                )}
                 <DialogClose
                   aria-label={closeLabel}
                   disabled={panelBusy}
@@ -482,6 +508,13 @@ export function SettingsOverlay({
                       onNewSpace={onNewSpace && (() => leaveSettings(onNewSpace))}
                     />
                   ) : null}
+                  {section === "organization" && (
+                    <OrganizationSettingsPanel
+                      page={organizationPage}
+                      onPageChange={setOrganizationPage}
+                      onBusyChange={setVoiceBusy}
+                    />
+                  )}
                   {section === "connection" && showConnection ? <RemoteSettings /> : null}
                   {section === "space" && space ? (
                     <SpaceSettingsPanel

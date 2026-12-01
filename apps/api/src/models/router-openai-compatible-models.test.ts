@@ -121,6 +121,7 @@ describe("OpenAI-compatible model probes", () => {
     expect(await response.json()).toMatchObject({
       json: {
         code: "BAD_REQUEST",
+        data: { kind: "key" },
         message: "Model server returned 401. You can still Connect with an explicit model id.",
       },
     });
@@ -610,6 +611,7 @@ describe("openai-compatible enabled models", () => {
       spawnKey: null,
       thread: { id: "thread-1", reads: [], messages: [], runs: [] },
       computer: null,
+      agentImports: [],
       runs: [],
     };
   }

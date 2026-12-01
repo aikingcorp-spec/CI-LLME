@@ -3,7 +3,8 @@ import type { IncomingMessage } from "node:http";
 import { networkInterfaces } from "node:os";
 import type { Duplex } from "node:stream";
 import type { UserDeviceSummary } from "@rakazo/contracts";
-import { USER_DEVICE_CONNECT_PATH } from "@rakazo/contracts";
+import { HOST_COMPUTER_PERMISSION_DENIED, USER_DEVICE_CONNECT_PATH } from "@rakazo/contracts";
+import { ClientError } from "@rakazo/core";
 import type { PrismaClient } from "@rakazo/db";
 import { recordSecurityEvent, runAsSystem } from "@rakazo/db";
 import { getLogger } from "@rakazo/logging";
@@ -709,7 +710,10 @@ async function* framesToValues<T>(
     signal.throwIfAborted();
     const frame = hostFrame<T>(raw);
     if (!frame) throw new Error("Your computer sent an invalid response");
-    if ("error" in frame) throw new Error(frame.error);
+    if ("error" in frame) {
+      if (frame.code) throw new ClientError("FORBIDDEN", frame.error, frame.code);
+      throw new Error(frame.error);
+    }
     if ("heartbeat" in frame) continue;
     if ("done" in frame) return;
     yield frame.value;
@@ -721,7 +725,10 @@ async function* framesToValues<T>(
 function hostFrame<T>(value: unknown): HostComputerFrame<T> | null {
   if (!value || typeof value !== "object") return null;
   const frame = value as Record<string, unknown>;
-  if (typeof frame.error === "string") return { error: frame.error };
+  if (typeof frame.error === "string")
+    return frame.code === HOST_COMPUTER_PERMISSION_DENIED
+      ? { error: frame.error, code: frame.code }
+      : { error: frame.error };
   if (frame.heartbeat === true) return { heartbeat: true };
   if (frame.done === true) return { done: true };
   if ("value" in frame) return { value: frame.value as T };

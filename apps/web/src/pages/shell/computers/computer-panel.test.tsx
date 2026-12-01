@@ -198,3 +198,12 @@ it("shows no disk warning while the disk has room", async () => {
   });
   expect(container.querySelector('[data-testid="computer-disk-warning"]')).toBeNull();
 });
+
+it("shows the backup limit until the next saved status", async () => {
+  await render({ ...computer("running"), backupWarning: { reason: "bytes", limit: 5368709120 } });
+  expect(container.textContent).toContain("vượt giới hạn 5 GiB");
+  await render({ ...computer("running"), backupWarning: { reason: "files", limit: 1000000 } });
+  expect(container.textContent).toContain("1.000.000 file");
+  await render(computer("running"));
+  expect(container.textContent).not.toContain("chưa được sao lưu");
+});

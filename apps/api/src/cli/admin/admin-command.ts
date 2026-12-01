@@ -26,10 +26,11 @@ export type AdminCommand = {
   usage: string;
   /** Flags it takes besides `--json`. */
   flags: readonly string[];
+  stringFlags?: readonly string[];
   /** The run for these arguments, or null when they do not fit. */
   parse(
     args: readonly string[],
-    flags: Readonly<Record<string, boolean>>,
+    flags: Readonly<Record<string, boolean | string>>,
   ): ((context: AdminContext) => Promise<AdminResult>) | null;
 };
 

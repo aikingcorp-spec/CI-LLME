@@ -53,23 +53,24 @@ test("account voice uses an eligible saved connection and can be turned off", as
   const settings = await openUserSettings(page, "voice");
   const account = settings.getByRole("combobox", { name: "Account voice", exact: true });
   await expect(account).toBeVisible();
-  await expect(account.getByRole("option", { name: "Text connection", exact: true })).toHaveCount(
-    0,
-  );
+  await account.click();
+  await expect(page.getByRole("option", { name: "Text connection", exact: true })).toHaveCount(0);
   await expect(
     settings
       .getByTestId("native-voice-settings")
       .getByRole("combobox", { name: "Voice", exact: true }),
   ).toHaveCount(0);
-  await account.selectOption("linked");
+  await page.getByRole("option", { name: "Saved account", exact: true }).click();
   const voice = settings
     .getByTestId("native-voice-settings")
     .getByRole("combobox", { name: "Voice", exact: true });
   await expect(voice).toBeVisible();
-  await voice.selectOption("ember");
-  await expect(voice).toHaveValue("ember");
+  await voice.click();
+  await page.getByRole("option", { name: "ember", exact: true }).click();
+  await expect(voice).toHaveText("ember");
   await captureScreenshot(page, testInfo, "account-voice-settings");
-  await account.selectOption("");
+  await account.click();
+  await page.getByRole("option", { name: "Off", exact: true }).click();
   await expect(voice).toHaveCount(0);
-  await expect(account).toHaveValue("");
+  await expect(account).toHaveText("Off");
 });

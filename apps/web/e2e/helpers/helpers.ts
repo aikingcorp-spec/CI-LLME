@@ -83,15 +83,7 @@ export async function signup(
   if (!response.ok()) throw new Error(`sign-up ${response.status()}: ${await response.text()}`);
   const verify = signupRequiresEmailVerification(await response.json());
   if (verify) {
-    const emailApi = process.env.API_URL ?? "http://127.0.0.1:3110";
-    const outbox = await page.request.get(`${emailApi}/__e2e/emails`);
-    if (!outbox.ok()) throw new Error(`e2e emails ${outbox.status()}`);
-    const messages = (await outbox.json()) as Array<{ to?: string; text?: string }>;
-    const verifyUrl = messages
-      .filter((item) => item.to?.toLowerCase() === email.toLowerCase())
-      .flatMap((item) => item.text?.match(/https?:\/\/\S+\/api\/auth\/verify-email\S*/g) ?? [])
-      .at(-1);
-    if (!verifyUrl) throw new Error(`missing verification email for ${email}`);
+    const verifyUrl = await verificationLink(page, email);
     const verified = await page.request.get(verifyUrl, { maxRedirects: 0 });
     if (verified.status() >= 400) {
       throw new Error(`verify-email ${verified.status()}: ${await verified.text()}`);
@@ -103,6 +95,27 @@ export async function signup(
     if (!signIn.ok()) throw new Error(`sign-in ${signIn.status()}: ${await signIn.text()}`);
   }
   await page.goto("/onboarding");
+}
+
+/** Select the supported password form for journeys that exercise password or passkey controls. */
+export async function usePasswordSignIn(page: Page) {
+  await page.route("**/api/auth/capabilities", async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...(await response.json()), emailCode: false } });
+  });
+}
+
+async function verificationLink(page: Page, email: string) {
+  const emailApi = process.env.API_URL ?? "http://127.0.0.1:3110";
+  const outbox = await page.request.get(`${emailApi}/__e2e/emails`);
+  if (!outbox.ok()) throw new Error(`e2e emails ${outbox.status()}`);
+  const messages = (await outbox.json()) as Array<{ to?: string; text?: string }>;
+  const verifyUrl = messages
+    .filter((item) => item.to?.toLowerCase() === email.toLowerCase())
+    .flatMap((item) => item.text?.match(/https?:\/\/\S+\/api\/auth\/verify-email\S*/g) ?? [])
+    .at(-1);
+  if (!verifyUrl) throw new Error(`missing verification email for ${email}`);
+  return verifyUrl;
 }
 
 /** Opens the email form when the server offers a provider chooser first. */
@@ -128,7 +141,25 @@ export async function signupThroughForm(
   await page.getByPlaceholder("Your name").fill(name);
   await page.getByPlaceholder("Your email address").fill(email);
   await page.getByPlaceholder("Password").fill(password);
+  const signedUp = page.waitForResponse(
+    (response) =>
+      new URL(response.url()).pathname === "/api/auth/sign-up/email" &&
+      response.request().method() === "POST",
+  );
   await page.getByRole("button", { name: "Create account" }).click();
+  if (signupRequiresEmailVerification(await (await signedUp).json())) {
+    await expect(page.getByRole("heading", { name: "Check your email" })).toBeVisible();
+    await page.goto(await verificationLink(page, email));
+    await page.goto("/sign-in");
+    await openEmailSignIn(page);
+    await page.getByLabel("Email", { exact: true }).fill(email);
+    await page.getByLabel("Password", { exact: true }).fill(password);
+    await page.getByRole("button", { name: "Sign in", exact: true }).click();
+    // As signup() does: on the shared CI host only the first account owns the machine, and the
+    // shell skips onboarding for everyone else, so open it the way a new account's sign-up does.
+    await page.waitForURL(/\/app/, { timeout: 20_000 });
+    await page.goto("/onboarding");
+  }
 }
 
 /** Brings the window back into view, which reads live lists again as returning to the tab does. */
@@ -232,6 +263,20 @@ export async function openNewBot(page: Page) {
 export async function openNewGroup(page: Page) {
   await page.getByTestId("create-menu-trigger").click();
   await page.getByTestId("create-new-group").click();
+}
+
+/** Hosted organization members can create spaces without being the first user on the CI host.
+ * Keep all memberships, writes, and subsequent reads on the real API. */
+export async function useHostedSpaceCreation(page: Page) {
+  for (const path of ["me", "bootstrap"] as const) {
+    await page.route(`**/rpc/${path}`, async (route) => {
+      const response = await route.fetch();
+      const body = await response.json();
+      const me = path === "me" ? body.json : body.json?.me;
+      if (me) me.canCreateSpace = true;
+      await route.fulfill({ response, json: body });
+    });
+  }
 }
 
 export async function openNewSpace(page: Page) {

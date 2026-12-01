@@ -514,6 +514,7 @@ describe("model credential persistence", () => {
         await expect(response.json()).resolves.toMatchObject({
           json: {
             code: "BAD_REQUEST",
+            data: { kind: "key" },
             message: "API key was rejected by the provider.",
           },
         });

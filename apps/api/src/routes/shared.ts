@@ -65,11 +65,12 @@ export async function meDto(deps: RouterDeps, actor: Actor): Promise<Me> {
     ]);
   // Where the deployment runs computers once an admin's choice in Settings applies.
   const sandboxProvider = effectiveSandboxProvider(setup.settings, deps.env.sandboxProvider);
-  const nativeHostBridge =
-    sandboxProvider === "none" &&
-    deps.env.nativeHostBridge === true &&
+  const choiceOwner =
+    Boolean(deps.env.desktopHostChoiceEnabled) &&
     ownerUserId === actor.userId &&
     (await isSpaceOrganizationOwner(deps.prisma, actor));
+  const nativeHostBridge =
+    sandboxProvider === "none" && deps.env.nativeHostBridge === true && choiceOwner;
   const localHostOwner = ownerUserId === null ? true : ownerUserId === actor.userId;
   const isMachineOwner = !isHostedCentralPortal(deps) ? localHostOwner : admin;
   const canCreateSpace = !guestOnly && (!isHostedCentralPortal(deps) ? localHostOwner : true);
@@ -108,9 +109,22 @@ export async function meDto(deps: RouterDeps, actor: Actor): Promise<Me> {
     ...hostComputerAvailability({
       sandboxProvider,
       nativeHostBridge,
-      desktopHostChoiceEnabled: Boolean(deps.env.desktopHostChoiceEnabled),
-      storedHost: setup.settings?.computerHost,
+      desktopHostChoiceEnabled: choiceOwner,
+      storedHost: choiceOwner ? setup.settings?.computerHost : null,
     }),
+    ...(choiceOwner &&
+    setup.settings?.computerHost === "this-mac" &&
+    setup.settings.computerModeNoticeOwnerId === actor.userId
+      ? { computerModeNoticePending: true }
+      : {}),
+    ...(choiceOwner && setup.settings?.computerHost === "requested"
+      ? { computerHostRequested: true }
+      : {}),
+    ...(deps.env.desktopHostChoiceEnabled &&
+    !choiceOwner &&
+    setup.settings?.computerHost === "this-mac"
+      ? { memberComputerDisabled: true, sandboxProvider: "none" }
+      : {}),
     ...(sandboxProvider === "none" && deps.env.sandboxFallbackReason
       ? { sandboxFallbackReason: deps.env.sandboxFallbackReason }
       : {}),

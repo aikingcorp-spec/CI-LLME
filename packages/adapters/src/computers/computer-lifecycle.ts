@@ -7,6 +7,7 @@ import type {
   SandboxProvider,
 } from "@rakazo/adapter-kit";
 import {
+  computerAllowanceCheckJob,
   computerControlExpireJobKey,
   machineCleanupJobKey,
   SandboxAllowanceUsedError,
@@ -16,7 +17,7 @@ import {
   SandboxUnresponsiveError,
 } from "@rakazo/adapter-kit";
 import type { ComputerSize, ComputerUpdate } from "@rakazo/contracts";
-import { COMPUTER_RECOVERY_REQUIRED_ERROR } from "@rakazo/contracts";
+import { COMPUTER_RECOVERY_REQUIRED_ERROR, TRIAL_COMPUTER_OVERLOADED } from "@rakazo/contracts";
 import {
   ACTIVE_RUN_STATUSES,
   abortableDelay,
@@ -46,7 +47,7 @@ import {
   removeDeletedBotWorkspaces,
   restoreComputerWorkspace,
 } from "./computer-workspace.js";
-import { sandboxAllowanceUsedUp } from "./sandbox/sandbox-allowance.js";
+import { computerAllowance, scheduleAllowanceDeadlines } from "./sandbox/sandbox-allowance.js";
 import {
   isSandboxDamagedError,
   isSandboxGoneError,
@@ -255,6 +256,9 @@ export async function provisionComputer(
       preparationMs: Math.round(preparationMs),
     });
   let existing = await deps.prisma.computer.findUniqueOrThrow({ where: { id: computerId } });
+  if (existing.scopeKey?.startsWith("inactive:"))
+    throw new ClientError("CONFLICT", "Máy bot thuộc chế độ cũ.", "COMPUTER_MODE_INACTIVE");
+  await deps.sandbox.assertProvisionAllowed?.(existing.homeKey, context);
   // A refusal reaches the bot only as "Computer is busy", so the cause is logged here.
   const busy = (reason: string) => {
     log.warn("computer.busy", {
@@ -286,6 +290,13 @@ export async function provisionComputer(
   }
   const homePath = resolveAgentHomePath(deps.home, existing.homeKey, deps.dataDir ?? "./data");
   const size = await planComputerSize(deps.prisma, computerId);
+
+  const startKind = (await deps.sandbox.provisionKind?.(existing.homeKey)) ?? existing.kind;
+  let allowance = await computerAllowance(deps, {
+    spaceId: existing.spaceId,
+    kind: existing.state === "running" ? existing.kind : startKind,
+  });
+  if (allowance?.refusal) throw new SandboxAllowanceUsedError(allowance.refusal);
 
   // Re-provisioning a live computer enters booting and revokes its screen URLs.
   // A provider-confirmed live reference needs setup, not a new lifecycle claim.
@@ -343,9 +354,10 @@ export async function provisionComputer(
   }
 
   // A computer that bills starts only while its organization has allowance left this period.
-  const startKind = (await deps.sandbox.provisionKind?.(existing.homeKey)) ?? existing.kind;
-  if (await sandboxAllowanceUsedUp(deps, { spaceId: existing.spaceId, kind: startKind }))
-    throw new SandboxAllowanceUsedError();
+  if (existing.state === "running" && startKind !== existing.kind) {
+    allowance = await computerAllowance(deps, { spaceId: existing.spaceId, kind: startKind });
+    if (allowance?.refusal) throw new SandboxAllowanceUsedError(allowance.refusal);
+  }
 
   // If we first observe abandoned "booting", remember that stamp before waiting. A concurrent
   // reclaim bumps updatedAt while state stays "booting"; fencing the claim on the pre-wait
@@ -515,7 +527,7 @@ export async function provisionComputer(
         return await provisionAt(size);
       } catch (error) {
         // A provider that cannot move the computer to the plan's size starts it at the size it has.
-        if (!(error instanceof SandboxSizeUnavailableError)) throw error;
+        if (size === "small" || !(error instanceof SandboxSizeUnavailableError)) throw error;
         log.warn("computer.size_unavailable", { size, reason: error.reason });
         return await provisionAt(undefined);
       } finally {
@@ -660,6 +672,8 @@ export async function provisionComputer(
             : {}),
         },
       });
+      if (stored.count === 1 && allowance?.prepaidEndsAt)
+        await deps.jobs.enqueueIn(tx, computerAllowanceCheckJob(computerId));
       if (stored.count === 1)
         await deps.jobs.cancelIn(tx, machineCleanupJobKey(ref.kind, ref.providerRef));
       return stored;
@@ -679,6 +693,14 @@ export async function provisionComputer(
       runningSince,
       existing.state === "running" ? "gone" : "reconciled",
     );
+    if (allowance?.prepaidEndsAt) {
+      await bestEffort(
+        "schedule prepaid computer deadlines",
+        computerAllowance(deps, { spaceId: existing.spaceId, kind: ref.kind }).then((current) =>
+          current ? scheduleAllowanceDeadlines(deps, current) : undefined,
+        ),
+      );
+    }
     logProvisioned(ref, replacement ? "create" : ref.started ? "resume" : "reuse");
     return { ...ref, startSize: size };
   } catch (error) {
@@ -751,6 +773,18 @@ export async function provisionComputer(
         "teaching recording of a damaged computer",
         endTeachingWithLease(deps, existing.spaceId, existing.controlLeaseId),
       );
+    if (
+      size === "small" &&
+      ((error instanceof SandboxSizeUnavailableError && error.reason === "too_small") ||
+        (error instanceof SandboxUnresponsiveError && error.reason !== undefined))
+    ) {
+      throw new ClientError(
+        "SERVICE_UNAVAILABLE",
+        TRIAL_COMPUTER_OVERLOADED,
+        "TRIAL_COMPUTER_OVERLOADED",
+        { cause: error },
+      );
+    }
     if (rollbackError) {
       // The provider was still down for the cleanup, which adds nothing to why the start failed.
       if (
@@ -1461,7 +1495,14 @@ export async function replaceComputer(
       if (revision !== undefined) {
         const recorded = await deps.prisma.computer.updateMany({
           where: { id: computerId, state: "suspending", updatedAt: claimStamp },
-          data: { homeRevision: revision, homeRevisionAt: checkpointedAt, updatedAt: claimStamp },
+          data: {
+            homeRevision: revision,
+            backupSkippedReason: null,
+            backupSkippedLimit: null,
+            backupSkippedSize: null,
+            homeRevisionAt: checkpointedAt,
+            updatedAt: claimStamp,
+          },
         });
         if (recorded.count !== 1) throw new ComputerBusyError();
       }

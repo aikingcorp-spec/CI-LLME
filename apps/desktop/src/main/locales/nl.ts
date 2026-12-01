@@ -223,6 +223,10 @@ export const NL_MESSAGES: Record<string, string> = {
     "De installatie kon niet starten. Stop VNBot en probeer het opnieuw.",
   "Check your email for a code.": "Controleer je e-mail voor een code.",
   "Setup bridge unavailable.": "De installatiebrug is niet beschikbaar.",
+  "If VNBot is already on in the list, switch it off and on again.":
+    "Staat VNBot al aan in de lijst? Zet het dan uit en weer aan.",
+  "VNBot could not download or verify its screen driver. Check your connection, allow the VNBot driver download if blocked, then try again.":
+    "VNBot kon het stuurprogramma voor schermbediening niet downloaden of verifiëren. Controleer je verbinding, sta de download van het VNBot-stuurprogramma toe als die is geblokkeerd en probeer het opnieuw.",
   "Mac app control": "Mac-appbediening",
   "Restart VNBot to finish setup": "Start VNBot opnieuw om de configuratie te voltooien",
   "Set up Mac app control": "Mac-appbediening instellen",

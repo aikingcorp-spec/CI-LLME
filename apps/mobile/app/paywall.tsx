@@ -156,7 +156,7 @@ export default function Paywall() {
               monthly: true,
               client: "mobile",
             })
-          : before.byokFreeUntil
+          : before.byokFreeUntil || (before.canPay && !before.canManage)
             ? await send("billing/checkout", { client: "mobile", interval })
             : await send("billing/selectFunding", { funding: "byok", client: "mobile", interval });
       const next = url
@@ -572,7 +572,7 @@ export default function Paywall() {
         ]}
       >
         <View style={styles.footer}>
-          {status.canManage ? (
+          {status.canManage || (status.canPay && plan === "byok") ? (
             <>
               <NativeActionButton
                 label={cta}

@@ -64,6 +64,8 @@ describe("hostComputerInstruction", () => {
       platform: "linux",
     });
     expect(linux).toContain("xdg-open");
+    expect(linux).toContain("controlling apps on screen is not available on Linux yet");
+    expect(linux).toContain("commands or the browser tool");
   });
 
   it("preserves Windows cloud computer guidance for wuying", () => {

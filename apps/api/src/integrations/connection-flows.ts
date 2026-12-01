@@ -161,7 +161,12 @@ function cleanupBackupAt(): Date {
 export async function beginConnection(
   deps: RouterDeps,
   context: { actor: Actor; signal?: AbortSignal },
-  request: { connectorId?: string; provider: string; displayName: string },
+  request: {
+    connectorId?: string;
+    provider: string;
+    displayName: string;
+    callbackAttempt?: string;
+  },
   requestOrigin?: string | null,
 ) {
   const input = {
@@ -272,14 +277,18 @@ export async function beginConnection(
   };
   let auth: Awaited<ReturnType<ManagedConnectorProvider["begin"]>>;
   try {
+    const redirect = new URL(
+      integrationCallbackUrl(
+        deps.env.webOrigin,
+        requestOrigin,
+        deps.trustedOrigin ?? ((origin) => origin === deps.env.webOrigin),
+      ),
+    );
+    if (request.callbackAttempt) redirect.searchParams.set("attempt", request.callbackAttempt);
     auth = await connector.begin(
       {
         provider: input.provider,
-        redirectUrl: integrationCallbackUrl(
-          deps.env.webOrigin,
-          requestOrigin,
-          deps.trustedOrigin ?? ((origin) => origin === deps.env.webOrigin),
-        ),
+        redirectUrl: redirect.href,
       },
       connectionContext(context.actor, "connections.begin", context.signal),
     );

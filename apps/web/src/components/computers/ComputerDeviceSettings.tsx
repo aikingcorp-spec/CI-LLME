@@ -8,7 +8,6 @@ import { useId } from "react";
 import { listUserDevices, removeUserDevice } from "../../lib/auth/user-devices";
 import { desktopBridge } from "../../lib/platform/desktop";
 import { useQueryUserId, useSave } from "../../lib/query/query";
-import { rpc } from "../../lib/query/rpc";
 import { SettingsGroup, SettingsRow } from "../settings/SettingsRows";
 
 type ThisComputer = { allowed: boolean; setAllowed: (allowed: boolean) => Promise<unknown> };
@@ -20,14 +19,7 @@ async function thisComputerAccess(
   const device = desktop?.device;
   const paired = await device?.state().catch(() => null);
   if (device && paired) return { allowed: paired.allowed, setAllowed: device.setAllowed };
-  const computer = desktop?.computer;
-  if (!computer?.managesHostChoice) return null;
-  const me = await rpc.me();
-  if (!me.canChooseHostComputer) return null;
-  return {
-    allowed: me.computerHost === "this-mac",
-    setAllowed: (allowed) => (allowed ? computer.requestAccess() : computer.revokeAccess()),
-  };
+  return null;
 }
 
 /**
@@ -52,7 +44,7 @@ function thisComputerQuery(userId: string | null) {
   return queryOptions({
     queryKey: [`user:${userId ?? ""}`, "thisComputer"],
     queryFn: () => thisComputerAccess(desktop),
-    enabled: Boolean(desktop?.device || desktop?.computer?.managesHostChoice),
+    enabled: Boolean(desktop?.device),
   });
 }
 

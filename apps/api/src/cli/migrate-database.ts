@@ -8,10 +8,12 @@ import { fileURLToPath } from "node:url";
 import { migrateJobQueue, unwrapEnvFromKeyManager } from "@rakazo/adapters";
 import { loadRootEnv } from "@rakazo/core/node/load-root-env";
 import {
+  createDb,
   databaseUrls,
   deployMigrations,
   provisionRuntimeRole,
   RUNTIME_ROLE,
+  runAsSystem,
   SINGLE_DATABASE_URL_WARNING,
 } from "@rakazo/db";
 
@@ -41,4 +43,20 @@ if (!urls.separate) {
   const { warning } = await provisionRuntimeRole(urls.migrationUrl, urls.url);
   if (warning) process.stderr.write(`WARNING: ${warning}\n`);
   else process.stdout.write(`Runtime login is ready (member of ${RUNTIME_ROLE}).\n`);
+}
+
+if (process.argv.includes("--desktop-computer-host")) {
+  const { prisma, pool } = createDb(urls.url);
+  try {
+    const settings = await runAsSystem("read native computer choice", () =>
+      prisma.deploymentSettings.findUnique({
+        where: { id: "default" },
+        select: { computerHost: true },
+      }),
+    );
+    if (settings?.computerHost === "docker") process.stdout.write("desktop-computer-host=docker\n");
+  } finally {
+    await prisma.$disconnect();
+    await pool.end();
+  }
 }

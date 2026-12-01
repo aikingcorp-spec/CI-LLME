@@ -84,6 +84,7 @@ export type SavedDeploymentModel = {
   deploymentModelId?: string | null;
   deploymentModelCredentialCipher?: string | null;
   modelCreditsEnabled?: boolean;
+  prepaidPlansEnabled?: boolean;
 };
 
 /**
@@ -99,7 +100,8 @@ export function adminDeploymentModel(
   const modelId = settings?.deploymentModelId?.trim();
   const cipher = settings?.deploymentModelCredentialCipher;
   if (!provider || !modelId || !cipher) return null;
-  if (settings.modelCreditsEnabled || modelCreditOfferings(env)) return null;
+  if (settings.prepaidPlansEnabled || settings.modelCreditsEnabled || modelCreditOfferings(env))
+    return null;
   if (
     !listPiCatalog().some(
       (entry) =>

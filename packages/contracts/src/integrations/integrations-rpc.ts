@@ -220,6 +220,7 @@ export const integrationsRpc = {
           connectorId: z.string().optional(),
           provider: z.string(),
           displayName: ConnectionLabelSchema,
+          callbackAttempt: z.string().uuid().optional(),
         }),
       )
       .output(z.object({ connectionId: Id, authorizationUrl: z.string().nullable() })),

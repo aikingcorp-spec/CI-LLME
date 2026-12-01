@@ -1,4 +1,4 @@
-import type { ByokTier, ComputerSize, SandboxKind } from "@rakazo/contracts";
+import type { ByokTier, PaidComputerSize, SandboxKind } from "@rakazo/contracts";
 import {
   BYOK_TIERS,
   byokTierPriceCents,
@@ -38,14 +38,14 @@ function computerHours(cents: number) {
 }
 
 /** What each computer size is good for, in plain words. */
-const COMPUTER_USE: Record<ComputerSize, string> = {
+const COMPUTER_USE: Record<PaidComputerSize, string> = {
   standard: "everyday coding and browsing",
   large: "faster builds and tests",
   xlarge: "big builds and many apps at once",
 };
 
 /** A computer's hours over its size, with the size explained on hover. */
-function computerCell(hours: string, size: ComputerSize) {
+function computerCell(hours: string, size: PaidComputerSize) {
   const specs = COMPUTER_SIZE_SPECS[size];
   return {
     label: `${hours}\n${specs.vcpus} vCPU\n${specs.memoryGb} GB RAM`,
@@ -90,8 +90,7 @@ const SELF_HOSTED_PLAN: PricingPlan = {
 
 const OWN_MODEL_PLAN: PricingPlan = {
   name: "Your model",
-  price:
-    STANDARD.monthlyPriceCents === null ? "Free" : `${dollars(STANDARD.monthlyPriceCents)}/mo`,
+  price: STANDARD.monthlyPriceCents === null ? "Free" : `${dollars(STANDARD.monthlyPriceCents)}/mo`,
   note:
     STANDARD.annualPriceCents === null
       ? undefined
@@ -156,7 +155,11 @@ export const PRICING_COMPARISON = {
     ...TIERS.map((tier) => ({
       name: tier.name,
       price: tier.price,
-      action: { ...OWN_MODEL_PLAN.action, label: "Start trial", ariaLabel: `Start ${tier.name} trial` },
+      action: {
+        ...OWN_MODEL_PLAN.action,
+        label: "Start trial",
+        ariaLabel: `Start ${tier.name} trial`,
+      },
     })),
     { name: CREDITS_PLAN.name, price: CREDITS_PRICE, action: CREDITS_PLAN.action },
   ],
@@ -196,7 +199,10 @@ export const PRICING_COMPARISON = {
         "Unlimited\nAny size",
         ...TIERS.map((tier) => computerCell(`${tier.hours} hours/mo`, tier.computerSize)),
         (() => {
-          const cell = computerCell(`From ${creditPlanHours(MODEL_CREDIT_AMOUNTS[0])} hours/mo`, STANDARD.computerSize);
+          const cell = computerCell(
+            `From ${creditPlanHours(MODEL_CREDIT_AMOUNTS[0])} hours/mo`,
+            STANDARD.computerSize,
+          );
           return {
             ...cell,
             detail: `${cell.detail}. Hours grow with your plan: ${dollars(DEFAULT_MONTHLY_CREDIT_AMOUNT)} a month includes ${creditPlanHours(DEFAULT_MONTHLY_CREDIT_AMOUNT)}`,

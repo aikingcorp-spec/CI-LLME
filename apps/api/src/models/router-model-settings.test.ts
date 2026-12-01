@@ -1077,6 +1077,7 @@ describe("bot model auth on save", () => {
       spawnKey: null,
       thread: { id: "thread-1", reads: [], messages: [], runs: [] },
       computer: null,
+      agentImports: [],
       runs: [],
     };
   }

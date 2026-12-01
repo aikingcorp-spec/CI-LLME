@@ -15,7 +15,21 @@ describe("LogPhoneVerificationSender", () => {
     });
   });
 
-  it("writes the verification code and target phone number to the configured log sink", async () => {
+  it("omits the code in production", async () => {
+    vi.stubEnv("NODE_ENV", "production");
+    const warn = vi.fn();
+    await new LogPhoneVerificationSender({ warn }).send({
+      phoneNumber: "+84901234567",
+      code: "482910",
+      expiresInMinutes: 10,
+    });
+    expect(warn.mock.calls[0]?.[1]).toEqual({
+      phoneNumber: "***567",
+      expiresInMinutes: 10,
+      locale: "vi",
+    });
+  });
+  it("writes the verification code and masked phone number to the configured log sink", async () => {
     const warn = vi.fn();
     const sender = new LogPhoneVerificationSender({ warn });
 
@@ -28,7 +42,7 @@ describe("LogPhoneVerificationSender", () => {
 
     expect(warn).toHaveBeenCalledTimes(1);
     expect(warn).toHaveBeenCalledWith("phone verification code (log provider)", {
-      phoneNumber: "+84901234567",
+      phoneNumber: "***567",
       code: "482910",
       expiresInMinutes: 10,
       locale: "vi",

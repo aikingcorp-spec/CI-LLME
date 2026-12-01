@@ -22,8 +22,8 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { build } from "esbuild";
 import {
+  COMPUTER_IMAGE_CONTEXT_FILES,
   isNativePostgresVersion,
-  LINUX_COMPUTER_IMAGE_CONTEXT_FILES,
   nativeBundleFiles,
   nativeBundleManifest,
   WINDOWS_LINKS_FILE,
@@ -32,7 +32,7 @@ import {
 
 const PLATFORMS = new Set(["darwin", "linux", "win32"]);
 const ARCHES = new Set(["x64", "arm64", "ia32", "arm", "universal"]);
-const SERVER_DIST = ["apps/api/dist", "apps/worker/dist"];
+const SERVER_DIST = ["apps/api/dist", "apps/worker/dist", "infra/sandboxes/supervisor/dist"];
 // The loader owns these. Copying them onto LD_LIBRARY_PATH makes Node load the wrong libc.
 const LOADER_LIBRARIES = new Set([
   "linux-vdso.so.1",
@@ -159,8 +159,8 @@ export async function assembleNativeBundle(input) {
     const closure = await pnpmClosure(request.repoRoot, server.ids);
     for (const id of closure) await copyPnpmPackage(request.repoRoot, staging, id, closure);
     await bundlePrismaCli(request.repoRoot, staging, closure);
-    await writeServer(request.repoRoot, staging, server.files, request.platform);
-    await copyWebAndDatabase(request.repoRoot, staging, request.platform);
+    await writeServer(request.repoRoot, staging, server.files);
+    await copyWebAndDatabase(request.repoRoot, staging);
     await linkDatabasePackages(staging, databaseIds);
     await stageNode(request, staging);
     await stagePostgres(request, staging);
@@ -239,15 +239,13 @@ function isServerBundleFile(file) {
 async function scanServer(repoRoot, platform) {
   const files = [];
   const ids = new Set();
-  const serverDists =
-    platform === "linux" ? [...SERVER_DIST, "infra/sandboxes/supervisor/dist"] : SERVER_DIST;
   // Everything the server build wrote ships: entries and the chunks they share.
   const pending = [
     ...nativeBundleFiles(platform)
       .filter(isServerBundleFile)
       .map((file) => path.join(repoRoot, file)),
     ...(
-      await Promise.all(serverDists.map((dist) => javascriptFiles(path.join(repoRoot, dist))))
+      await Promise.all(SERVER_DIST.map((dist) => javascriptFiles(path.join(repoRoot, dist))))
     ).flat(),
   ];
   const seen = new Set();
@@ -570,7 +568,7 @@ async function copyPreservingStoreLinks(source, destination, pnpmRoot, closure) 
 /** Type declarations and source maps nothing reads at run time; Windows paths have no room. */
 const BUILD_ONLY_FILE = /\.(d\.[cm]?ts|map)$/;
 
-async function writeServer(repoRoot, staging, files, platform) {
+async function writeServer(repoRoot, staging, files) {
   for (const file of files) {
     const source = path.join(repoRoot, file);
     const destination = path.join(staging, file);
@@ -599,7 +597,7 @@ async function writeServer(repoRoot, staging, files, platform) {
   const serverPackages = [
     "apps/api/package.json",
     "apps/worker/package.json",
-    ...(platform === "linux" ? ["infra/sandboxes/supervisor/package.json"] : []),
+    "infra/sandboxes/supervisor/package.json",
   ];
   for (const file of serverPackages) {
     await copyRepoFile(repoRoot, staging, file);
@@ -612,7 +610,7 @@ function relativeSpecifier(fromFile, target) {
   return relative.split(path.sep).join("/");
 }
 
-async function copyWebAndDatabase(repoRoot, staging, platform) {
+async function copyWebAndDatabase(repoRoot, staging) {
   await copyDereferenced(
     path.join(repoRoot, "apps/web/dist"),
     path.join(staging, "apps/web/dist"),
@@ -629,10 +627,8 @@ async function copyWebAndDatabase(repoRoot, staging, platform) {
   if (!(await findNamed(path.join(staging, "packages/db/prisma/migrations"), "migration.sql"))) {
     throw new Error("Missing native bundle source: packages/db/prisma/migrations");
   }
-  if (platform === "linux") {
-    for (const file of LINUX_COMPUTER_IMAGE_CONTEXT_FILES) {
-      await copyRepoFile(repoRoot, staging, `infra/sandboxes/computer/${file}`);
-    }
+  for (const file of COMPUTER_IMAGE_CONTEXT_FILES) {
+    await copyRepoFile(repoRoot, staging, `infra/sandboxes/computer/${file}`);
   }
 }
 

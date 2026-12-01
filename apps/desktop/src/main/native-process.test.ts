@@ -2,6 +2,7 @@ import { access, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { setTimeout } from "node:timers/promises";
+import { deferred } from "@rakazo/core/test-async";
 import { expect, it } from "vitest";
 import { createNativeProcess } from "./native-process.js";
 
@@ -58,5 +59,36 @@ it("rejects a missing executable and permits cleanup", async () => {
     );
   } finally {
     await service.stop();
+  }
+});
+
+it("delivers a managed child's warning and waits for graceful shutdown over IPC", async () => {
+  const root = await mkdtemp(path.join(tmpdir(), "supervisor-ipc-"));
+  const received = deferred<unknown>();
+  const service = createNativeProcess({
+    executable: process.execPath,
+    args: [
+      "-e",
+      `process.on("message", value => {
+        if (value !== "shutdown") return;
+        require("node:fs").writeFileSync("closed", "ok");
+        process.disconnect();
+      });
+      process.send("computer.memory_near_limit");`,
+    ],
+    cwd: root,
+    env: {},
+    onMessage: received.resolve,
+    ready: async () => {
+      expect(await received.promise).toBe("computer.memory_near_limit");
+    },
+  });
+  try {
+    await service.start(new AbortController().signal);
+    await service.stop();
+    await access(path.join(root, "closed"));
+  } finally {
+    await service.stop();
+    await rm(root, { recursive: true, force: true });
   }
 });

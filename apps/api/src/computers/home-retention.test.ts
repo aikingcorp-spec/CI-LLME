@@ -21,6 +21,19 @@ const credits = (fields: Record<string, unknown> = {}) => ({
 });
 
 describe("saved home deletion date", () => {
+  it("leaves an expired prepaid home for operator review", () => {
+    expect(
+      homeDeletionDue(
+        {
+          billing: billing({ prepaid: true, status: "canceled", paidAt: at(0), endedAt: at(10) }),
+          modelCredits: null,
+        },
+        at(5),
+        now,
+      ),
+    ).toBeNull();
+  });
+
   it("never deletes while a plan is live or waiting on payment", () => {
     for (const status of ["trialing", "active", "past_due", "unpaid", "paused"])
       expect(

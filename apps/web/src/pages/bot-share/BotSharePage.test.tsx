@@ -76,7 +76,9 @@ const previewData: BotSharePreview = {
       instructions: "Always cite current circulars.",
       color: "#0055aa",
       avatarSet: "vnbot",
-      skills: [{ name: "vat-check", description: "Checks VAT invoices" }],
+      skills: [
+        { name: "vat-check", description: "Checks VAT invoices", content: "Read each invoice." },
+      ],
       routines: [
         {
           name: "Monthly reminder",
@@ -145,6 +147,12 @@ it("renders the bot preview and imports into the recipient's Space", async () =>
   expect(container.textContent).toContain("Minh Expert");
   expect(container.textContent).toContain("Always cite current circulars.");
   expect(container.textContent).toContain("vat-check");
+  expect(button("vat-check")?.getAttribute("aria-expanded")).toBe("false");
+  await act(async () => button("vat-check")?.click());
+  expect(button("vat-check")?.getAttribute("aria-expanded")).toBe("true");
+  expect(container.textContent).toContain("Read each invoice.");
+  expect(container.textContent).toContain("Remind filing");
+  expect(container.textContent).toContain("Asia/Ho_Chi_Minh");
   expect(container.textContent).toContain("Monthly reminder");
   expect(container.textContent).toContain("paused until you turn it on");
 
@@ -173,9 +181,9 @@ it("redirects immediately when the recipient already imported this link", async 
 
 it.each<[BotShareErrorCode, string]>([
   ["BOT_SHARE_NOT_FOUND", "does not exist"],
-  ["BOT_SHARE_REVOKED", "revoked"],
+  ["BOT_SHARE_REVOKED", "đã bị thu hồi"],
   ["BOT_SHARE_EXPIRED", "expired"],
-  ["BOT_SHARE_FULL", "recipient limit"],
+  ["BOT_SHARE_FULL", "Link này đã hết lượt nhận."],
   ["BOT_SHARE_EMAIL_NOT_ALLOWED", "email is not allowed"],
 ])("displays a clear message when preview fails with %s", async (code, expectedText) => {
   botShares.preview.mockRejectedValue({ code });
@@ -195,7 +203,18 @@ it("shows the domain error when import loses the last-slot race", async () => {
 
   await act(async () => button("Import bot")?.click());
   await vi.waitFor(() =>
-    expect(container.querySelector('[role="alert"]')?.textContent).toContain("recipient limit"),
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain(
+      "Link này đã hết lượt nhận.",
+    ),
   );
   expect(navigateMock).not.toHaveBeenCalled();
+});
+
+it("takes the preview to plans with its exact return link", async () => {
+  botShares.preview.mockResolvedValue({ ...previewData, requiresPlan: true });
+  await render();
+  await vi.waitFor(() => expect(button("Chọn gói Starter hoặc gói Team")).toBeTruthy());
+  await act(async () => button("Chọn gói Starter hoặc gói Team")?.click());
+  expect(navigateMock).toHaveBeenCalledWith("/app?plans&next=%2Fshare%2Fbot%2Fvalid-token");
+  expect(botShares.import).not.toHaveBeenCalled();
 });

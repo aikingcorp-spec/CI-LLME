@@ -49,12 +49,12 @@ async function captureScreenshot(page: Page, testInfo: TestInfo, name: string) {
 async function openAnsweredOnboarding(page: Page) {
   await page.locator('.product-demo[data-product-demo-ready="true"]').waitFor();
   const demo = page.locator(".product-demo");
-  const showBots = demo.getByRole("button", { name: "Show bots", exact: true });
+  const showBots = demo.getByRole("button", { name: "Mostrar bots", exact: true });
   if (await showBots.isVisible()) await showBots.click();
-  await demo.getByRole("button", { name: "New bot", exact: true }).click();
-  await demo.getByRole("button", { name: "Close panel", exact: true }).click();
-  await demo.getByRole("button", { name: "A Inbox & email", exact: true }).click();
-  await demo.getByRole("button", { name: "B Warm and conversational", exact: true }).click();
+  await demo.getByRole("button", { name: "Nuevo bot", exact: true }).click();
+  await demo.getByRole("button", { name: "Cerrar panel", exact: true }).click();
+  await demo.getByRole("button", { name: "A Bandeja y correo", exact: true }).click();
+  await demo.getByRole("button", { name: "B Cercano y conversacional", exact: true }).click();
   await demo.locator(".product-demo__choice--done").last().scrollIntoViewIfNeeded();
   await page.mouse.move(0, 0);
 }

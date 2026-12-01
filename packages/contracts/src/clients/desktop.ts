@@ -103,7 +103,8 @@ export interface RakazoDesktop {
     /** Native main persists host choice through its local capability, never a user session. */
     managesHostChoice?: boolean;
     requestAccess: () => Promise<boolean>;
-    revokeAccess: () => Promise<void>;
+    revokeAccess: (intent?: "switch-mode") => Promise<void>;
+    retryIsolation?: () => Promise<void>;
     onConfigure: (listener: () => void) => () => void;
   };
   /** Optional for compatibility with older desktop releases. */
@@ -134,7 +135,7 @@ export interface RakazoDesktop {
   /** Absent on older desktop releases. */
   server?: {
     /** Opens the desktop setup window to pick another Rakazo server. */
-    change: () => Promise<void>;
+    change: (destination?: "cloud") => Promise<void>;
   };
   /** Absent on older desktop releases, which have no Settings… menu item. */
   settings?: {
@@ -206,6 +207,7 @@ export interface DesktopSetup {
 }
 
 export interface DesktopSetupState {
+  selectCloud?: boolean;
   defaultLocalUrl: string;
   /** A clean installation prepares its local instance without asking for a server choice. */
   firstRun?: boolean;

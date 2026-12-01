@@ -88,7 +88,7 @@ export function usePaletteActions({
     },
     {
       id: "bot-templates",
-      label: t`Bot templates`,
+      label: t`Kho bot`,
       icon: LayoutTemplate,
       onSelect: () => setOverlay({ kind: "templates" }),
     },

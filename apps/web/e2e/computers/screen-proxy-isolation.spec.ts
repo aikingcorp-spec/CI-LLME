@@ -12,6 +12,7 @@ import { expect, test } from "@playwright/test";
 import {
   addScreenProxyCapability,
   openScreenCapability,
+  SCREEN_TARGET_ENDPOINT,
 } from "@rakazo/core/node/screen-capability";
 import { screenProbeUrl } from "@rakazo/core/screen-reconnect";
 import type { Plugin, ViteDevServer } from "vite";
@@ -190,6 +191,10 @@ for (const mode of ["development", "preview"] as const) {
         });
       }
       const authority = createHttpServer(async (req, res) => {
+        if (req.method !== "POST" || req.url !== SCREEN_TARGET_ENDPOINT) {
+          res.writeHead(404).end();
+          return;
+        }
         authorityReached?.();
         await authorityHold;
         const chunks: Buffer[] = [];

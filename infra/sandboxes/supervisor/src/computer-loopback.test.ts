@@ -224,7 +224,7 @@ describe("computer loopback provision lifecycle", () => {
 
   it("stops a discarded computer while a stuck screen command holds its screen lock", async () => {
     const { supervisorApp } = await import("./index.js");
-    const { withComputerScreenLock } = await import("./locks.js");
+    const { withComputerScreenLock } = await import("./screens.js");
     const container = {
       inspect: vi.fn(async () => ({
         Config: {
@@ -968,6 +968,13 @@ describe("space computer limit enforcement", () => {
     expect(await response.json()).toMatchObject({
       id: "new-container-id",
     });
+    const config = mocks.docker.createContainer.mock.calls[0]?.[0].HostConfig;
+    expect(config.Binds).toEqual([
+      `${path.join(process.env.DATA_DIR!, "homes", "bot-new")}:/home/aiking`,
+    ]);
+    expect(config.Mounts).toBeUndefined();
+    expect(config.Memory).toBe(2 ** 31);
+    expect(config.MemorySwap).toBe(2 ** 31);
     expect(mocks.docker.createContainer).toHaveBeenCalledOnce();
   });
 
@@ -1026,6 +1033,12 @@ describe("space computer limit enforcement", () => {
       id: "existing-container",
       resumed: true,
     });
+    vi.resetModules(); // Only the daemon state survives a supervisor restart.
+    expect(await (await provisionBot("bot-existing", "space-1")).json()).toMatchObject({
+      id: "existing-container",
+      resumed: true,
+    });
+    expect(existing.start).not.toHaveBeenCalled();
     expect(mocks.docker.createContainer).not.toHaveBeenCalled();
   });
 

@@ -96,6 +96,9 @@ describe("sandbox kind capabilities", () => {
   it.each(knownSandboxKinds)("%s declares the pinned values", (kind) => {
     expect(sandboxKindCapabilities(kind)).toEqual({
       ...capabilities(EXPECTED[kind]),
+      ...(kind === "boat"
+        ? { smallComputer: { vcpus: 2, memoryGb: 4, hourlyCostMicros: 18_000 } }
+        : {}),
       ...(OFFERS_HOST_COMPUTER.includes(kind) ? { offersHostComputer: true } : {}),
     });
   });

@@ -15,6 +15,7 @@ export interface PlanExpiryEmailOptions {
   expiresAt?: Date;
   /** Plan tier display name (e.g. "Standard" or "Pro"). */
   tierName?: string;
+  activity?: { day: number; replies: number; completed: number };
 }
 
 function formatExpiryDay(date: Date, locale: string): string {
@@ -27,7 +28,7 @@ function formatExpiryDay(date: Date, locale: string): string {
 
 export function planExpiryEmail(
   user: { email: string; name: string },
-  links: { webOrigin: string; unsubscribeUrl: string },
+  links: { webOrigin: string; unsubscribeUrl?: string },
   locale = "vi",
   options?: PlanExpiryEmailOptions,
 ): Promise<TransactionalEmail> {
@@ -37,6 +38,35 @@ export function planExpiryEmail(
   const expiryDay = options?.expiresAt
     ? formatExpiryDay(options.expiresAt, isVi ? "vi-VN" : locale)
     : null;
+
+  if (options?.activity) {
+    const { day, replies, completed } = options.activity;
+    const subject =
+      day < 0
+        ? `Gói VNBot của bạn còn ${-day} ngày`
+        : day === 0
+          ? "Gói VNBot của bạn vừa hết hạn"
+          : `Gói VNBot của bạn đã hết hạn ${day} ngày`;
+    return message(
+      user.email,
+      "vi",
+      subject,
+      <>
+        <Text>Chào {user.name},</Text>
+        <Text>{subject}.</Text>
+        <Text>
+          Trong kỳ này, bot đã hoàn thành {completed} lượt chạy và gửi {replies} tin nhắn trả lời.
+        </Text>
+        <Text>
+          {day < 0
+            ? "Bạn có thể gia hạn bằng mã QR trong mục Thanh toán để máy bot đám mây tiếp tục chạy."
+            : "Máy bot đám mây đã dừng. VNBot giữ dữ liệu trong 30 ngày kể từ khi gói hết hạn. Gia hạn trong thời gian này để dùng tiếp bot, cuộc trò chuyện và tệp của bạn."}
+        </Text>
+        <Button href={planExpiryRenewUrl(links.webOrigin)}>Gia hạn gói</Button>
+      </>,
+      links.unsubscribeUrl,
+    );
+  }
 
   const subject = isVi
     ? expiryDay

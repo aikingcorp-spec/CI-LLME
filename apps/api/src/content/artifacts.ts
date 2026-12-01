@@ -28,12 +28,14 @@ import {
 } from "@rakazo/core";
 import type { PrismaClient } from "@rakazo/db";
 import {
+  checkArtifactCapacity,
   HIDDEN_ARTIFACT_MIME_TYPES,
   IsolationError,
   isRecordNotFound,
   Prisma,
   withResolvedArtifactVersion,
 } from "@rakazo/db";
+import { bestEffort } from "@rakazo/logging";
 import { InboundAttachmentUnavailableError } from "../messaging/inbound-attachments.js";
 import type { DownloadBudget } from "../messaging/intake/download-budget.js";
 
@@ -64,7 +66,7 @@ export async function createOwnedArtifact(
       : input.mimeType;
   validateAttachmentMimeType(mimeType);
   const bytes = decodeAttachmentBase64(input.contentBase64, deps.maxUploadSizeBytes);
-  return storeOwnedArtifact(deps, actor, { ...input, mimeType, bytes });
+  return storeOwnedArtifact(deps, actor, { ...input, mimeType, bytes, userUpload: true });
 }
 
 /** Pauses after the first and second failed download tries; the last repeats. */
@@ -197,6 +199,7 @@ async function storeOwnedArtifact(
     description?: string;
     mimeType: string;
     bytes: Uint8Array;
+    userUpload?: boolean;
     clientNonce?: string;
     standalone?: boolean;
   },
@@ -237,13 +240,16 @@ async function storeOwnedArtifact(
           clientNonce: input.clientNonce,
         },
       });
+      // The accounting trigger holds the organization counter lock until commit.
+      if (input.userUpload) await checkArtifactCapacity(tx, actor.spaceId, bytes.byteLength);
       return { row: created, replay: false };
     },
   ).catch(async (error) => {
-    await deps.artifacts.remove(stored.id, context).catch(() => undefined);
+    await bestEffort("discard uncommitted artifact", deps.artifacts.remove(stored.id, context));
     throw error;
   });
-  if (replay) await deps.artifacts.remove(stored.id, context).catch(() => undefined);
+  if (replay)
+    await bestEffort("discard uncommitted artifact", deps.artifacts.remove(stored.id, context));
   return createdArtifact(row);
 }
 

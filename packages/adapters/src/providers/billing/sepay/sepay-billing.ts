@@ -1,4 +1,4 @@
-import { createHash, randomInt, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, randomInt, timingSafeEqual } from "node:crypto";
 import type {
   BillingByokCatalog,
   BillingCheckoutRequest,
@@ -10,6 +10,8 @@ import type {
   BillingSubscriptionSnapshot,
   BillingSyntheticPrepaidWebhookInput,
 } from "@rakazo/adapter-kit";
+import { abortableDelay, deadlineSignal, parseRetryAfter, retry } from "@rakazo/core";
+import { getLogger } from "@rakazo/logging";
 import * as z from "zod";
 
 export const DEFAULT_SEPAY_ORDER_CODE_PREFIX = "VNB";
@@ -26,8 +28,11 @@ export const DEFAULT_SEPAY_BYOK_CATALOG: BillingByokCatalog = {
 };
 
 export interface SepayBillingConfig {
+  transactionsToken?: string;
+  transactionsBaseUrl?: string;
   /** Shared webhook API key configured in SePay (`Authorization: Apikey <key>`). Never logged. */
-  apiKey: string;
+  apiKey?: string;
+  webhookSigningSecret?: string;
   /** Short bank identifier accepted by VietQR / SePay QR (e.g. `"MB"`, `"VCB"`). */
   bankCode: string;
   /** Display name of the receiving bank shown to the buyer. */
@@ -42,8 +47,62 @@ export interface SepayBillingConfig {
   catalog?: BillingByokCatalog;
 }
 
+function optional(value: string | undefined): string | undefined {
+  const trimmed = value?.trim();
+  return trimmed || undefined;
+}
+
+/** SePay settings the API and the worker share. The transactions token is not one: it reads every
+ * transfer on the account, so only the worker's reconciliation reads it. */
+export function sepayEnvFromSource(source: NodeJS.ProcessEnv) {
+  const sepayApiKey = optional(source.SEPAY_API_KEY);
+  const webhookSigningSecret = optional(source.BILLING_WEBHOOK_SIGNING_SECRET);
+  const sepayBankCode = optional(source.SEPAY_BANK_CODE);
+  const sepayBankName = optional(source.SEPAY_BANK_NAME);
+  const sepayAccountNumber = optional(source.SEPAY_ACCOUNT_NUMBER);
+  const sepayAccountHolder = optional(source.SEPAY_ACCOUNT_HOLDER);
+  const sepayOrderCodePrefix = optional(source.SEPAY_ORDER_CODE_PREFIX);
+  return {
+    billingStandardMonthlyVnd: optionalPositiveInt(
+      source.BILLING_STANDARD_MONTHLY_VND,
+      "BILLING_STANDARD_MONTHLY_VND",
+    ),
+    billingStandardAnnualVnd: optionalPositiveInt(
+      source.BILLING_STANDARD_ANNUAL_VND,
+      "BILLING_STANDARD_ANNUAL_VND",
+    ),
+    billingProMonthlyVnd: optionalPositiveInt(
+      source.BILLING_PRO_MONTHLY_VND,
+      "BILLING_PRO_MONTHLY_VND",
+    ),
+    billingProAnnualVnd: optionalPositiveInt(
+      source.BILLING_PRO_ANNUAL_VND,
+      "BILLING_PRO_ANNUAL_VND",
+    ),
+    sepayApiKey,
+    webhookSigningSecret,
+    sepayBankCode,
+    sepayBankName,
+    sepayAccountNumber,
+    sepayAccountHolder,
+    sepayOrderCodePrefix,
+  };
+}
+
+function optionalPositiveInt(value: string | undefined, key: string): number | undefined {
+  const raw = optional(value);
+  if (!raw) return undefined;
+  if (!/^\d+$/.test(raw) || !Number.isSafeInteger(Number(raw)) || Number(raw) <= 0) {
+    throw new Error(`${key} must be a positive whole number`);
+  }
+  return Number(raw);
+}
+
 export interface SepayBillingEnv {
+  transactionsToken?: string | undefined;
+  transactionsBaseUrl?: string | undefined;
   sepayApiKey: string | undefined;
+  webhookSigningSecret?: string | undefined;
   sepayBankCode: string | undefined;
   sepayBankName: string | undefined;
   sepayAccountNumber: string | undefined;
@@ -58,7 +117,7 @@ export interface SepayBillingEnv {
 /** Builds `SepayBillingConfig` when all required SePay settings are present; undefined otherwise. */
 export function sepayBillingConfigFromEnv(env: SepayBillingEnv): SepayBillingConfig | undefined {
   if (
-    !env.sepayApiKey ||
+    !(env.sepayApiKey || env.webhookSigningSecret || env.transactionsToken) ||
     !env.sepayBankCode ||
     !env.sepayAccountNumber ||
     !env.sepayAccountHolder
@@ -68,7 +127,10 @@ export function sepayBillingConfigFromEnv(env: SepayBillingEnv): SepayBillingCon
   const standard = DEFAULT_SEPAY_BYOK_CATALOG.tiers.standard!;
   const pro = DEFAULT_SEPAY_BYOK_CATALOG.tiers.pro!;
   return {
-    apiKey: env.sepayApiKey,
+    ...(env.transactionsToken && { transactionsToken: env.transactionsToken }),
+    ...(env.transactionsBaseUrl && { transactionsBaseUrl: env.transactionsBaseUrl }),
+    ...(env.sepayApiKey && { apiKey: env.sepayApiKey }),
+    ...(env.webhookSigningSecret && { webhookSigningSecret: env.webhookSigningSecret }),
     bankCode: env.sepayBankCode,
     bankName: env.sepayBankName || env.sepayBankCode,
     accountNumber: env.sepayAccountNumber,
@@ -105,6 +167,26 @@ const SepayWebhookPayloadSchema = z.object({
   description: z.string().nullish(),
 });
 
+const TransactionPage = z.object({
+  status: z.literal("success"),
+  data: z.array(
+    z.object({
+      id: z.string().min(1),
+      transaction_date: z.string(),
+      account_number: z.string(),
+      va: z.string().nullish(),
+      code: z.string().nullish(),
+      transaction_content: z.string().nullable(),
+      // Only present when the bank sends one.
+      reference_number: z.string().nullish(),
+      bank_brand_name: z.string().nullish(),
+      amount_in: z.number().int().nonnegative(),
+      transfer_type: z.enum(["in", "out"]),
+    }),
+  ),
+  meta: z.object({ pagination: z.object({ has_more: z.boolean() }) }),
+});
+
 function sha256(value: string): Buffer {
   return createHash("sha256").update(value, "utf8").digest();
 }
@@ -118,7 +200,9 @@ export function verifySepayApiKey(headers: Headers, expectedApiKey: string): boo
   if (!match?.[1]) return false;
   const provided = match[1].trim();
   if (!provided) return false;
-  return timingSafeEqual(sha256(provided), sha256(expectedApiKey));
+  const given = Buffer.from(provided, "utf8");
+  const expected = Buffer.from(expectedApiKey, "utf8");
+  return given.length === expected.length && timingSafeEqual(given, expected);
 }
 
 function escapeRegExp(value: string): string {
@@ -219,8 +303,26 @@ export function parseSepayTransactionDate(value: string | null | undefined): Dat
   return Number.isNaN(parsed.getTime()) ? null : parsed;
 }
 
-function normalizeAccountDigits(value: string | null | undefined): string {
-  return (value ?? "").replace(/\D/g, "");
+/** Account numbers as configured by hand may carry spaces or a different letter case. */
+function sameAccount(value: string | null | undefined): string {
+  return (value ?? "").replace(/\s+/g, "").toUpperCase();
+}
+
+function webhookMac(secret: string, timestamp: string, body: string | Uint8Array): Buffer {
+  return createHmac("sha256", secret).update(`${timestamp}.`).update(body).digest();
+}
+
+function verifyWebhookHmac(headers: Headers, secret: string, body: string | Uint8Array): boolean {
+  const timestamp = headers.get("x-sepay-timestamp");
+  const signature = headers.get("x-sepay-signature");
+  if (
+    !timestamp ||
+    !/^\d+$/.test(timestamp) ||
+    Math.abs(Math.floor(Date.now() / 1000) - Number(timestamp)) > 300
+  )
+    return false;
+  const hex = signature && /^sha256=([0-9a-f]{64})$/.exec(signature)?.[1];
+  return !!hex && timingSafeEqual(webhookMac(secret, timestamp, body), Buffer.from(hex, "hex"));
 }
 
 function formatSepayTimestamp(date: Date): string {
@@ -235,9 +337,10 @@ function formatSepayTimestamp(date: Date): string {
 /**
  * Prepaid Vietnamese bank-transfer billing adapter backed by SePay QR + webhooks.
  * Product code owns orders, payments, and subscription period extensions; this adapter only
- * generates payment instructions and verifies/parses SePay webhook payloads.
+ * generates payment instructions and reads incoming transfers from webhooks or the transaction feed.
  */
 export class SepayBillingProvider implements BillingProvider {
+  readonly incomingTransfers?: NonNullable<BillingProvider["incomingTransfers"]>;
   private readonly config: SepayBillingConfig;
   private readonly prefix: string;
   private readonly catalog: BillingByokCatalog;
@@ -248,8 +351,74 @@ export class SepayBillingProvider implements BillingProvider {
 
   constructor(config: SepayBillingConfig) {
     this.config = config;
+    if (config.transactionsToken)
+      this.incomingTransfers = this.transactionFeed(config.transactionsToken);
     this.prefix = (config.orderCodePrefix ?? DEFAULT_SEPAY_ORDER_CODE_PREFIX).toUpperCase();
+    if (this.prefix.length > 5) throw new Error("Tiền tố mã đơn chỉ được dài tối đa 5 ký tự.");
     this.catalog = config.catalog ?? DEFAULT_SEPAY_BYOK_CATALOG;
+  }
+
+  private transactionFeed(token: string): NonNullable<BillingProvider["incomingTransfers"]> {
+    const config = this.config;
+    const base = (config.transactionsBaseUrl ?? "https://userapi.sepay.vn/v2").replace(/\/$/, "");
+    return {
+      key:
+        "sepay:" +
+        sha256(JSON.stringify([base, sameAccount(config.accountNumber)])).toString("hex"),
+      read: async ({ cursor, since, signal }, consume) => {
+        let last = cursor;
+        for (let page = 1; ; page++) {
+          const url = new URL(base + "/transactions");
+          url.searchParams.set("page", String(page));
+          url.searchParams.set("per_page", "100");
+          url.searchParams.set("transaction_date_sort", "asc");
+          if (cursor) url.searchParams.set("since_id", cursor);
+          else url.searchParams.set("transaction_date_from", formatSepayTimestamp(since));
+          const body = await retry(
+            async () => {
+              // Also pace the first call so handing the lease to another process is safe.
+              await abortableDelay(334, signal);
+              signal.throwIfAborted();
+              const response = await fetch(url, {
+                headers: { authorization: "Bearer " + token },
+                redirect: "error",
+                signal: deadlineSignal(15000, signal),
+              });
+              if (!response.ok)
+                throw Object.assign(
+                  new Error("Transfer listing failed (HTTP " + response.status + ")"),
+                  {
+                    status: response.status,
+                    retryAfterMs: parseRetryAfter(response.headers.get("retry-after")),
+                  },
+                );
+              return response.json();
+            },
+            { attempts: 3, signal },
+          );
+          const result = TransactionPage.parse(body);
+          for (const row of result.data) {
+            last = row.id;
+            const transfer = this.mapTransfer({
+              id: row.id,
+              transactionDate: row.transaction_date,
+              accountNumber: row.account_number,
+              subAccount: row.va,
+              code: row.code,
+              content: row.transaction_content,
+              referenceCode: row.reference_number,
+              gateway: row.bank_brand_name,
+              transferAmount: row.amount_in,
+              transferType: row.transfer_type,
+            });
+            if (transfer !== "ignored") await consume(transfer.prepaidTransfer);
+          }
+          if (!result.meta.pagination.has_more) return last;
+          if (!result.data.length)
+            throw new Error("Transfer listing returned an empty intermediate page");
+        }
+      },
+    };
   }
 
   describe() {
@@ -260,7 +429,7 @@ export class SepayBillingProvider implements BillingProvider {
       capabilities: {
         trials: true,
         portal: false,
-        modelCredits: true,
+        modelCredits: false,
         prepaid: true,
         currency: this.catalog.currency,
       },
@@ -320,13 +489,20 @@ export class SepayBillingProvider implements BillingProvider {
       referenceCode: `STAGING-${eventId}`,
       description: content,
     };
-    return {
-      rawBody: JSON.stringify(payload),
-      headers: new Headers({
-        authorization: `Apikey ${this.config.apiKey}`,
-        "content-type": "application/json",
-      }),
-    };
+    const rawBody = JSON.stringify(payload);
+    const headers = new Headers({ "content-type": "application/json" });
+    if (this.config.webhookSigningSecret) {
+      const timestamp = String(Math.floor(Date.now() / 1000));
+      headers.set("x-sepay-timestamp", timestamp);
+      headers.set(
+        "x-sepay-signature",
+        "sha256=" +
+          webhookMac(this.config.webhookSigningSecret, timestamp, rawBody).toString("hex"),
+      );
+    } else if (this.config.apiKey) {
+      headers.set("authorization", `Apikey ${this.config.apiKey}`);
+    }
+    return { rawBody, headers };
   }
 
   async createCustomer(input: { email: string; organizationId: string }) {
@@ -353,17 +529,27 @@ export class SepayBillingProvider implements BillingProvider {
 
   async cancelCustomerSubscriptions(_customerId: string): Promise<void> {}
 
+  parseWebhookBytes(bytes: Uint8Array, headers: Headers) {
+    return this.parseWebhook(bytes, headers);
+  }
+
   parseWebhook(
-    rawBody: string,
+    rawBody: string | Uint8Array,
     headers: Headers,
   ): { prepaidTransfer: BillingPrepaidTransfer } | "ignored" | null {
-    if (!verifySepayApiKey(headers, this.config.apiKey)) {
-      return null;
-    }
+    const { webhookSigningSecret, apiKey } = this.config;
+    const verified =
+      (webhookSigningSecret && verifyWebhookHmac(headers, webhookSigningSecret, rawBody)) ||
+      (apiKey && verifySepayApiKey(headers, apiKey));
+    if (!verified) return null;
 
     let parsedJson: unknown;
     try {
-      parsedJson = JSON.parse(rawBody);
+      parsedJson = JSON.parse(
+        typeof rawBody === "string"
+          ? rawBody
+          : new TextDecoder("utf-8", { fatal: true }).decode(rawBody),
+      );
     } catch {
       return null;
     }
@@ -373,14 +559,23 @@ export class SepayBillingProvider implements BillingProvider {
       return null;
     }
 
-    const payload = parsed.data;
+    return this.mapTransfer(parsed.data);
+  }
+
+  private mapTransfer(
+    payload: z.infer<typeof SepayWebhookPayloadSchema>,
+  ): { prepaidTransfer: BillingPrepaidTransfer } | "ignored" {
     if (payload.transferType !== "in") {
       return "ignored";
     }
 
-    const expectedAccount = normalizeAccountDigits(this.config.accountNumber);
-    const receivedAccount = normalizeAccountDigits(payload.accountNumber);
-    if (expectedAccount && receivedAccount && expectedAccount !== receivedAccount) {
+    const expectedAccount = this.config.accountNumber.trim();
+    const received = [payload.accountNumber, payload.subAccount].map(sameAccount);
+    if (expectedAccount && !received.includes(sameAccount(expectedAccount))) {
+      // SePay treats "ignored" as delivered and never retries, so leave a trace for reconciliation.
+      getLogger().warn("prepaid transfer for another receiving account ignored", {
+        "billing.webhook.id": payload.id,
+      });
       return "ignored";
     }
 
@@ -403,9 +598,9 @@ export class SepayBillingProvider implements BillingProvider {
         currency: this.catalog.currency,
         direction: payload.transferType,
         content,
-        referenceCode: payload.referenceCode ?? null,
+        referenceCode: payload.referenceCode || null,
         gateway: payload.gateway ?? null,
-        accountNumber: payload.accountNumber ?? null,
+        accountNumber: expectedAccount || payload.accountNumber || null,
         occurredAt: parseSepayTransactionDate(payload.transactionDate),
       },
     };

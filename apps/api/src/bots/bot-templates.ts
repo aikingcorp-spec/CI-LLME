@@ -4,6 +4,7 @@ import type {
   AgentImportPlan,
   BotTemplate,
   BotTemplateListing,
+  CatalogTemplate,
   ConnectionCatalogItem,
   CreateRoutineInput as CreateRoutineInputType,
   MessageBlock,
@@ -11,21 +12,96 @@ import type {
 import {
   BOT_TEMPLATE_CHANGED,
   BOT_TEMPLATE_IMPORT_KEY_PREFIX,
+  BotTemplateSchema,
   CreateRoutineInput,
 } from "@rakazo/contracts";
 import {
   appConnectCard,
-  BOT_TEMPLATES,
   botTemplateApps,
   buildSkillMd,
+  ClientError,
   findBotTemplate,
   renameRoutineSkillMentions,
   renameSkillMd,
+  resolveAgentImportNames,
 } from "@rakazo/core";
-import { availableInSpace, Prisma } from "@rakazo/db";
+import type { PrismaClient } from "@rakazo/db";
+import {
+  availableInSpace,
+  effectiveBillingStatus,
+  JsonColumnMismatchError,
+  Prisma,
+  readJsonColumn,
+  reportJsonColumnOnce,
+} from "@rakazo/db";
 import type { AgentImportServices, Built } from "./agent-import.js";
 import { requestDigest, savedTimeZone, writeImportedBot } from "./agent-import.js";
 
+import { readTemplateCatalog } from "./template-catalog.js";
+
+type Plan = CatalogTemplate["requiredPlan"];
+export async function templatePlanTier(
+  prisma: PrismaClient,
+  actor: Actor,
+  billingEnabled: boolean,
+): Promise<Plan> {
+  if (!billingEnabled) return "free";
+  const { organization } = await prisma.space.findUniqueOrThrow({
+    where: { id: actor.spaceId },
+    select: {
+      organization: {
+        select: {
+          billing: {
+            select: {
+              status: true,
+              prepaid: true,
+              currentPeriodEndsAt: true,
+              trialEndsAt: true,
+              byokTier: true,
+            },
+          },
+        },
+      },
+    },
+  });
+  const account = organization.billing;
+  const status = effectiveBillingStatus(account);
+  if (status === "trialing") return "standard";
+  if (status !== "active" || !account) return "free";
+  return account.byokTier === "pro" || account.byokTier === "max" || account.byokTier === "ultra"
+    ? "pro"
+    : "standard";
+}
+function locked(template: CatalogTemplate, plan: Plan) {
+  return (
+    template.requiredPlan !== "free" &&
+    (plan === "free" || (template.requiredPlan === "pro" && plan !== "pro"))
+  );
+}
+async function allowedTemplate(id: string, plan: Plan) {
+  const template = (await readTemplateCatalog()).find((item) => item.id === id);
+  if (!template) throw new ClientError("NOT_FOUND", "Không tìm thấy mẫu bot.");
+  if (locked(template, plan))
+    throw new ClientError("FORBIDDEN", "Gói hiện tại chưa bao gồm mẫu bot này.");
+  return template;
+}
+function snapshot({
+  requiredPlan: _plan,
+  category: _category,
+  ...template
+}: CatalogTemplate): BotTemplate {
+  return template;
+}
+function installed(id: string, bot: { id: string; templateSnapshot: Prisma.JsonValue }) {
+  return bot.templateSnapshot === null
+    ? findBotTemplate(id)
+    : readJsonColumn(
+        BotTemplateSchema,
+        bot.templateSnapshot,
+        { table: "bots", column: "templateSnapshot", id: bot.id },
+        "reject",
+      );
+}
 /** One bot per template: creating it again returns the bot it made, until that bot is archived or deleted. */
 function importKey(templateId: string): string {
   return `${BOT_TEMPLATE_IMPORT_KEY_PREFIX}${templateId}`;
@@ -34,22 +110,42 @@ function importKey(templateId: string): string {
 export async function listBotTemplates(
   services: Pick<AgentImportServices, "prisma">,
   actor: Actor,
+  plan: Plan,
 ): Promise<BotTemplateListing[]> {
+  const templates = await readTemplateCatalog();
   const made = await services.prisma.agentImport.findMany({
     where: {
       spaceId: actor.spaceId,
       userId: actor.userId,
-      importKey: { in: BOT_TEMPLATES.map((template) => importKey(template.id)) },
+      importKey: { in: templates.map((template) => importKey(template.id)) },
       source: "template",
       bot: { archivedAt: null },
     },
-    select: { importKey: true, botId: true },
+    select: {
+      importKey: true,
+      bot: { select: { id: true, instructions: true, templateSnapshot: true } },
+    },
   });
-  const bots = new Map(made.map((row) => [row.importKey, row.botId]));
-  return BOT_TEMPLATES.map((template) => ({
-    ...template,
-    botId: bots.get(importKey(template.id)) ?? null,
-  }));
+  const bots = new Map(made.map((row) => [row.importKey, row.bot]));
+  return templates.map((template) => {
+    const bot = bots.get(importKey(template.id));
+    let previous: BotTemplate | undefined;
+    try {
+      previous = bot && installed(template.id, bot);
+    } catch (error) {
+      if (!(error instanceof JsonColumnMismatchError)) throw error;
+      reportJsonColumnOnce(error.message, error.row);
+    }
+    return {
+      ...template,
+      locked: locked(template, plan),
+      botId: bot?.id ?? null,
+      previous:
+        bot && previous && previous.version < template.version
+          ? { ...previous, instructions: bot.instructions }
+          : null,
+    };
+  });
 }
 
 /** The same plan an agent import writes: instructions, skills, and routines that start paused. */
@@ -136,10 +232,10 @@ export async function createBotFromTemplate<PreparedKey>(
   appCatalog: () => Promise<ConnectionCatalogItem[]>,
   actor: Actor,
   input: { templateId: string; version: number; name?: string },
+  plan: Plan,
   signal?: AbortSignal,
 ) {
-  const template = findBotTemplate(input.templateId);
-  if (!template) throw new ORPCError("NOT_FOUND", { message: "No template has that id." });
+  const template = await allowedTemplate(input.templateId, plan);
   // Skills the plan reuses instead of adding, checked again when the bot is written.
   let reusedRows: { id: string; name: string; content: string }[] = [];
   const request: Parameters<typeof writeImportedBot>[2] = {
@@ -161,7 +257,7 @@ export async function createBotFromTemplate<PreparedKey>(
     build: async () => {
       if (template.version !== input.version) {
         throw new ORPCError("PRECONDITION_FAILED", {
-          message: "This template changed. Look at it again before creating the bot.",
+          message: "Mẫu bot vừa thay đổi. Vui lòng xem lại.",
           data: { reason: BOT_TEMPLATE_CHANGED },
         });
       }
@@ -186,11 +282,7 @@ export async function createBotFromTemplate<PreparedKey>(
       const reused = new Map<string, string>();
       reusedRows = [];
       for (const skill of template.skills) {
-        const copy = new RegExp(`^${escapeRegExp(skill.name)}(?:-\\d+)?$`, "i");
-        const row = kept.find(
-          (item) =>
-            copy.test(item.name) && item.content === renameSkillMd(buildSkillMd(skill), item.name),
-        );
+        const row = matchingSkill(skill, kept);
         if (row) {
           reused.set(skill.name, row.name);
           reusedRows.push(row);
@@ -208,7 +300,8 @@ export async function createBotFromTemplate<PreparedKey>(
     },
     // An archived bot no longer counts as the template's bot: its record makes way for the new
     // one, in the same transaction, so a failed create leaves the archived bot's record in place.
-    beforeWrite: async (tx) => {
+    beforeWrite: async (tx, botId) => {
+      await tx.bot.update({ where: { id: botId }, data: { templateSnapshot: snapshot(template) } });
       // A reused skill stays as planned until the bot is written: deleting or editing it waits.
       if (reusedRows.length) {
         const locked = await tx.$queryRaw<{ id: string; name: string; content: string }[]>`
@@ -221,7 +314,7 @@ export async function createBotFromTemplate<PreparedKey>(
         );
         if (!unchanged) {
           throw new ORPCError("CONFLICT", {
-            message: "A skill this bot uses just changed. Try again.",
+            message: "Một kỹ năng vừa thay đổi. Vui lòng thử lại.",
             data: { reason: "skill_changed" },
           });
         }
@@ -239,6 +332,85 @@ export async function createBotFromTemplate<PreparedKey>(
   return writeImportedBot(services, actor, request, signal);
 }
 
+function matchingSkill<T extends { name: string; content: string }>(
+  skill: BotTemplate["skills"][number],
+  rows: T[],
+) {
+  const copy = new RegExp(`^${escapeRegExp(skill.name)}(?:-\\d+)?$`, "i");
+  const content = buildSkillMd(skill);
+  return rows.find(
+    (row) => copy.test(row.name) && row.content === renameSkillMd(content, row.name),
+  );
+}
 function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+export async function updateFromTemplate<PreparedKey>(
+  services: AgentImportServices<PreparedKey>,
+  actor: Actor,
+  input: { templateId: string; version: number; botId: string },
+  plan: Plan,
+) {
+  const template = await allowedTemplate(input.templateId, plan);
+  if (template.version !== input.version)
+    throw new ClientError(
+      "CONFLICT",
+      "Mẫu bot đã thay đổi. Vui lòng xem lại.",
+      BOT_TEMPLATE_CHANGED,
+    );
+  const timezone = await savedTimeZone(services.prisma, actor);
+  const built = templatePlan(template, timezone);
+  const owner = { spaceId: actor.spaceId, userId: actor.userId };
+  await services.prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT id FROM bots WHERE id=${input.botId} AND "spaceId"=${actor.spaceId} AND "userId"=${actor.userId} FOR UPDATE`;
+    const imported = await tx.agentImport.findFirst({
+      where: {
+        ...owner,
+        source: "template",
+        botId: input.botId,
+        importKey: importKey(template.id),
+        bot: { archivedAt: null },
+      },
+      select: {
+        bot: { select: { id: true, templateSnapshot: true } },
+      },
+    });
+    const old = imported && installed(template.id, imported.bot);
+    if (!imported || !old || old.id !== template.id)
+      throw new ClientError("NOT_FOUND", "Không tìm thấy bot đã nhập.");
+    if (old.version >= template.version) return;
+    const skills = await tx.agentSkill.findMany({
+      where: availableInSpace(actor),
+      select: { name: true, content: true },
+    });
+    const resolved = resolveAgentImportNames(built.plan, {
+      spaceMemoryPaths: [],
+      skillNames: skills.map((s) => s.name),
+    });
+    const names = new Map<string, string>();
+    for (const skill of resolved.skills) {
+      const original = template.skills.find((item) => item.name === skill.id)!;
+      const existing = matchingSkill(original, skills);
+      const name = existing?.name ?? skill.name;
+      if (!existing)
+        await tx.agentSkill.create({
+          data: {
+            ...owner,
+            name,
+            source: "user",
+            description: skill.description,
+            content: skill.content,
+          },
+        });
+      names.set(original.name, name);
+    }
+    await tx.bot.update({
+      where: { id: input.botId },
+      data: {
+        instructions: renameRoutineSkillMentions(template.instructions, names),
+        templateSnapshot: snapshot(template),
+      },
+    });
+  });
 }

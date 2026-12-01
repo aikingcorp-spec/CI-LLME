@@ -91,6 +91,7 @@ function mount(
   emailGate = false,
   firstRun = false,
   platform = "linux",
+  selectCloud = false,
 ): Harness {
   document.body.innerHTML = setupBody ?? "";
   const checkCalls: Array<Deferred<DesktopReachability>> = [];
@@ -168,6 +169,7 @@ function mount(
     cloudUrl: CLOUD_URL,
     saved,
     firstRun,
+    selectCloud,
     ...(emailGate ? { emailGate: true } : {}),
   });
   return {
@@ -216,6 +218,21 @@ describe("setup", () => {
     vi.useRealTimers();
     document.body.innerHTML = "";
     delete (window as { rakazoSetup?: RakazoSetup }).rakazoSetup;
+  });
+
+  it("A16 opens the confirmed Cloud destination even while the local stack is ready", async () => {
+    const ui = mount(
+      { mode: "existing", serverUrl: CLOUD_URL },
+      ENGLISH,
+      false,
+      false,
+      "linux",
+      true,
+    );
+    await flush();
+    ui.resolveStackState(stackState("ready"));
+    await flush();
+    expect(ui.saves).toEqual([{ mode: "existing", serverUrl: CLOUD_URL }]);
   });
 
   it("prepares a fresh computer automatically without a server picker", async () => {

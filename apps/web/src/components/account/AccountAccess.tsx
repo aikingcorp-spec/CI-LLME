@@ -61,17 +61,7 @@ function useReportSecurity(onSecurity?: (security: AccountSecurity) => void) {
 
 function RemoteOwnerAccess({ onSecurity }: { onSecurity?: (security: AccountSecurity) => void }) {
   useReportSecurity(onSecurity);
-  return (
-    <div className="space-y-2">
-      <Button
-        variant="outline"
-        data-testid="switch-host-access"
-        onClick={() => void requestRemoteHostSwitch()}
-      >
-        <Trans>Đổi máy chủ</Trans>
-      </Button>
-    </div>
-  );
+  return null;
 }
 
 function LeaveHostAccess({ onSecurity }: { onSecurity?: (security: AccountSecurity) => void }) {

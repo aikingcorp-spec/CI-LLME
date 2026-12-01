@@ -140,3 +140,15 @@ describe("connector tool with an MCP app", () => {
     expect(storeMcpAppHtml).not.toHaveBeenCalled();
   });
 });
+
+it("returns the sanitized app error to the bot", async () => {
+  const secret = "fake-credential";
+  const { ctx, call } = setup(
+    [{ type: "error", message: `Invalid city for account ${secret}` }],
+    {},
+    [secret],
+  );
+  const result = await connectorTool(ctx, call);
+  expect(result).toEqual({ error: expect.stringContaining("Invalid city for account") });
+  expect(JSON.stringify(result)).not.toContain(secret);
+});

@@ -134,9 +134,7 @@ jobs:
           # instead of every package, which antivirus scans one by one on install.
           VNBOT_INLINE_DEPS=1 pnpm --filter @rakazo/api build
           VNBOT_INLINE_DEPS=1 pnpm --filter @rakazo/worker build
-          if [ "${{ runner.os }}" = "Linux" ]; then
-            VNBOT_INLINE_DEPS=1 pnpm --filter @rakazo/sandbox-supervisor build
-          fi
+          VNBOT_INLINE_DEPS=1 pnpm --filter @rakazo/sandbox-supervisor build
           pnpm --filter @rakazo/web build
           pnpm --filter @rakazo/desktop build
         env:

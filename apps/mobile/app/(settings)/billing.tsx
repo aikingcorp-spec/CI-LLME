@@ -227,7 +227,7 @@ export default function BillingScreen() {
             }
           />
         ) : null}
-        {status.canManage ? (
+        {(status.canPay ?? status.canManage) ? (
           <SettingsRow
             title={plan && !status.byokFreeUntil ? t`Change plan` : t`Choose a plan`}
             prominent

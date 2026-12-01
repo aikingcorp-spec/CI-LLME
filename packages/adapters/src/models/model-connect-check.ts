@@ -1,4 +1,5 @@
 import type { AgentRunModel } from "@rakazo/adapter-kit";
+import { ConnectionSetupError } from "@rakazo/contracts";
 import { MODEL_REQUEST_LIMIT_ERROR, normalizeRunError } from "@rakazo/core";
 import { withChatCompletionsCompatibility } from "../runtime/chat-completions-compat.js";
 import { resolveRuntimeModel } from "../runtime/pi/pi-runtime-models.js";
@@ -70,5 +71,6 @@ export async function verifyModelServesAgents(
   if (result.stopReason !== "error" || !result.errorMessage) return;
   const failure = normalizeRunError(result.errorMessage);
   if (failure.kind === "context") throw new Error(MODEL_REQUEST_LIMIT_ERROR);
-  if (failure.kind && BLOCKING_KINDS.has(failure.kind)) throw new Error(failure.summary);
+  if (failure.kind && BLOCKING_KINDS.has(failure.kind))
+    throw new ConnectionSetupError(failure.summary, { code: failure.kind });
 }

@@ -20,6 +20,10 @@ const actor: Actor = {
 function mount(
   parseWebhook: BillingProvider["parseWebhook"],
   options: {
+    parseWebhookBytes?: (
+      bytes: Uint8Array,
+      headers: Headers,
+    ) => ReturnType<BillingProvider["parseWebhook"]>;
     sync?: () => Promise<void>;
     reportPartnerSales?: () => Promise<void>;
     actor?: Actor | null;
@@ -34,6 +38,7 @@ function mount(
     billing: { sync, syncForActor, reportPartnerSales } as unknown as BillingService,
     provider: {
       parseWebhook,
+      ...(options.parseWebhookBytes && { parseWebhookBytes: options.parseWebhookBytes }),
       customerForPayment: options.customerForPayment ?? (async () => null),
     },
     webOrigin: "https://app.example.com",
@@ -145,4 +150,14 @@ describe("billing checkout return", () => {
     expect(res.headers.get("location")).toBe("https://app.example.com");
     expect(syncForActor).not.toHaveBeenCalled();
   });
+});
+
+it("passes the original bytes to verification, including the UTF-8 BOM", async () => {
+  const bytes = new TextEncoder().encode('\ufeff{  "memo": "chuyển tiền" }\n');
+  const verify = vi.fn(() => "ignored" as const);
+  const { app } = mount(() => null, { parseWebhookBytes: verify });
+  const response = await app.request(BILLING_WEBHOOK_PATH, { method: "POST", body: bytes });
+  expect(response.status).toBe(200);
+  expect(await response.json()).toMatchObject({ success: true });
+  expect(verify).toHaveBeenCalledWith(bytes, expect.any(Headers));
 });

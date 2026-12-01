@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import type * as UiWeb from "@rakazo/ui-web";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { act } from "react";
@@ -20,7 +21,8 @@ vi.mock("@lingui/react/macro", () => ({
   }),
 }));
 
-vi.mock("@rakazo/ui-web", () => ({
+vi.mock("@rakazo/ui-web", async (importOriginal) => ({
+  SectionHeading: (await importOriginal<typeof UiWeb>()).SectionHeading,
   Button: ({ children, ...props }: React.ComponentProps<"button">) => (
     <button type="button" {...props}>
       {children}
@@ -56,9 +58,14 @@ vi.mock("../../components/audit/AuditLog", () => ({
     </div>
   ),
 }));
+const org = vi.hoisted(() => ({ role: "owner" }));
+vi.mock("./OrganizationSettingsPanel", () => ({
+  OrganizationSettingsPanel: () => <div data-testid="organization-panel" />,
+  OrganizationOptionsMenu: () => null,
+}));
 vi.mock("../../lib/spaces/organizations", () => ({
   useOrganizations: () => ({
-    organizations: [{ id: "org-1", defaultSpaceId: "space-a" }],
+    organizations: [{ id: "org-1", defaultSpaceId: "space-a", role: org.role }],
     activeOrganizationId: "org-1",
   }),
 }));
@@ -538,7 +545,7 @@ it("offers Computers once the Space has a cloud computer, with its sizes and pai
   const some = await render({ section: "computer" });
   try {
     expect(some.container.querySelector('[data-testid="settings-nav-computer"]')?.textContent).toBe(
-      "Computers",
+      "Máy bot",
     );
     expect(some.container.querySelector('[data-testid="settings-header"]')?.textContent).toContain(
       "The computer your bots work on.",
@@ -561,7 +568,7 @@ it("shows Activity log only to the Team machine owner and hides it for Free and 
     ).toBe("Activity log");
     expect(
       teamOwner.container.querySelector('[data-testid="settings-nav-organization"]'),
-    ).toBeNull();
+    ).not.toBeNull();
     expect(
       teamOwner.container
         .querySelector("[data-settings-section]")
@@ -609,3 +616,80 @@ it("shows Activity log only to the Team machine owner and hides it for Free and 
     setRemoteEdition(undefined);
   }
 });
+it("groups visible sections and omits empty groups", async () => {
+  remoteList.mockResolvedValueOnce({ kind: "unavailable", edition: "team", devices: [] });
+  const view = await render({
+    billingEnabled: true,
+    computerSettingsEnabled: true,
+    canConfigureComputers: true,
+    paymentWalletProvider: { id: "wallet", name: "Wallet" },
+  });
+  const headings = () =>
+    [...view.container.querySelectorAll("nav h3[data-slot='section-heading']")].map(
+      (node) => node.textContent,
+    );
+  try {
+    expect(headings()).toEqual(["Tài khoản", "Bot", "Máy", "Gói", "Nâng cao"]);
+    expect(
+      [...view.container.querySelectorAll("nav button")].map((row) => row.textContent),
+    ).toEqual([
+      "General",
+      "Activity log",
+      "Organization",
+      "Models",
+      "Voice",
+      "Memory",
+      "Approvals",
+      "Messaging",
+      "Vault",
+      "Máy bot",
+      "Điều khiển từ xa",
+      "Billing",
+      "Usage",
+      "Wallet",
+      "Updates",
+      "Labs",
+    ]);
+    expect(
+      view.container.querySelector('[data-testid="settings-nav-connection"]')?.textContent,
+    ).toBe("Điều khiển từ xa");
+    expect(
+      view.container.querySelector('[data-testid="settings-nav-organization"]'),
+    ).not.toBeNull();
+    await view.rerender({ isMachineOwner: false, labsAvailable: [] });
+    expect(headings()).toEqual(["Tài khoản", "Bot", "Gói"]);
+  } finally {
+    await view.cleanup();
+    setRemoteEdition(undefined);
+  }
+});
+
+it.each([
+  ["free", false, false, "owner", false],
+  ["team", false, false, "owner", true],
+  ["team", false, false, "member", false],
+  [undefined, true, true, "admin", true],
+  [undefined, true, false, "admin", false],
+  [undefined, true, false, "owner", false],
+  [undefined, true, true, "member", false],
+] as const)(
+  "gates the Organization deep link for %s, billing %s, paid plan %s, role %s",
+  async (edition, billingEnabled, hasPaidPlan, role, visible) => {
+    setRemoteEdition(edition);
+    org.role = role;
+    const view = await render({
+      section: "organization",
+      billingEnabled,
+      hasPaidPlan,
+      canCreateSpace: false,
+    });
+    try {
+      for (const id of ["settings-nav-organization", "organization-panel"])
+        expect(Boolean(view.container.querySelector(`[data-testid="${id}"]`))).toBe(visible);
+    } finally {
+      await view.cleanup();
+      setRemoteEdition(undefined);
+      org.role = "owner";
+    }
+  },
+);

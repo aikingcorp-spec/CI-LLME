@@ -222,6 +222,10 @@ export const RU_MESSAGES: Record<string, string> = {
     "Не удалось начать настройку. Завершите VNBot и повторите попытку.",
   "Check your email for a code.": "Проверьте почту, чтобы увидеть код.",
   "Setup bridge unavailable.": "Мост настройки недоступен.",
+  "If VNBot is already on in the list, switch it off and on again.":
+    "Если VNBot уже включён в списке, выключите его и включите снова.",
+  "VNBot could not download or verify its screen driver. Check your connection, allow the VNBot driver download if blocked, then try again.":
+    "VNBot не удалось скачать или проверить драйвер управления экраном. Проверьте подключение, разрешите загрузку драйвера VNBot, если она заблокирована, и повторите попытку.",
   "Mac app control": "Управление приложениями Mac",
   "Restart VNBot to finish setup": "Перезапустите VNBot, чтобы завершить настройку",
   "Set up Mac app control": "Настройка управления приложениями Mac",

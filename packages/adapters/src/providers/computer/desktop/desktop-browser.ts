@@ -660,7 +660,7 @@ export class DesktopBrowserSession {
     }
     await this.ensureBrowserLaunched();
     if (!this.browserAvailable || !this.cdpPort) {
-      throw new Error("Native Chrome or Edge browser is not installed on this computer.");
+      throw new Error("Install Chrome or Edge on this computer, then try again.");
     }
     const pages = await this.syncTargets();
     const target = pages.find((p) => p.id === this.activeTargetId) ?? pages[0];

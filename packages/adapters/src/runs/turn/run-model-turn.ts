@@ -3,6 +3,7 @@ import { modelRoleConnectionId } from "@rakazo/contracts";
 import { BACKGROUND_HELPER_TRIGGER, redactSecrets } from "@rakazo/core";
 import { isDatabaseUnavailable, recordUsage } from "@rakazo/db";
 import { getLogger } from "@rakazo/logging";
+import { MEDIA_CONNECTION_GUIDANCE } from "../../media/media-connection.prompt.js";
 import { isStrategicInitiativeRun } from "../../routines/strategic-initiative.js";
 import { personSpeaker } from "../../runtime/context/history-speakers.js";
 import { backgroundHelpersAllowed } from "../../tasks/background-helpers.js";
@@ -202,6 +203,9 @@ function modelTurnRequest(
       replyLanguage,
       botInstructions: [
         runIdentityInstruction(bot, run.trigger),
+        !ctx.providers.media.image && !ctx.providers.media.video
+          ? MEDIA_CONNECTION_GUIDANCE
+          : undefined,
         botEmail
           ? botEmailInstruction(botEmail, {
               // Only the tools this bot has: its owner may turn any of them off.

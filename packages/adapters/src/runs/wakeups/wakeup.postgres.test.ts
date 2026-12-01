@@ -44,6 +44,8 @@ afterEach(async () => {
 
 function handlers(overrides: Partial<BackgroundJobHandlers> = {}): BackgroundJobHandlers {
   return {
+    "artifact.remove": vi.fn(async () => undefined),
+    "storage.warning": vi.fn(async () => undefined),
     "run.continue": vi.fn(async () => undefined),
     "routine.wakeup": vi.fn(async () => undefined),
     "routine.retry": vi.fn(async () => undefined),
@@ -75,6 +77,7 @@ function handlers(overrides: Partial<BackgroundJobHandlers> = {}): BackgroundJob
     "purchase.poll": vi.fn(async () => undefined),
     "media.poll": vi.fn(async () => undefined),
     "push.receipt": vi.fn(async () => undefined),
+    "email.plan_expiry": vi.fn(async () => undefined),
     "email.lifecycle": vi.fn(async () => undefined),
     "billing.prepaid_period": vi.fn(async () => undefined),
     ...overrides,

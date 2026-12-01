@@ -7,7 +7,9 @@ export const ComputerModeSchema = z.enum(["team", "dedicated"]);
 export type ComputerMode = z.infer<typeof ComputerModeSchema>;
 
 /** How big a machine a cloud computer runs on. Providers without sizes ignore it. */
-export const ComputerSizeSchema = z.enum(["standard", "large", "xlarge"]);
+export const PaidComputerSizeSchema = z.enum(["standard", "large", "xlarge"]);
+export type PaidComputerSize = z.infer<typeof PaidComputerSizeSchema>;
+export const ComputerSizeSchema = z.enum(["small", ...PaidComputerSizeSchema.options]);
 export type ComputerSize = z.infer<typeof ComputerSizeSchema>;
 
 export const COMPUTER_UPDATE_STAGES = [
@@ -59,6 +61,9 @@ export const ComputerStatusSchema = z.object({
   terminalAvailable: z.boolean(),
   /** True when the computer is the person's own machine, which has no remote screen to show. */
   runsOnUserMachine: z.boolean().optional(),
+  backupWarning: z
+    .object({ reason: z.enum(["bytes", "files"]), limit: z.number(), size: z.number().optional() })
+    .optional(),
   /** Set only while the user should see that the disk is nearly full. */
   diskFullPercent: z.number().int().min(0).max(100).optional(),
   /** True when other people share the Space, and with it this computer and its browser sign-ins. */
@@ -124,6 +129,7 @@ export const CloudComputersSchema = z.object({
       size: ComputerSizeSchema,
       /** The size its owner chose, which `size` returns to if the plan grows again. */
       savedSize: ComputerSizeSchema,
+      backupWarning: ComputerStatusSchema.shape.backupWarning,
     }),
   ),
   available: z.array(ComputerSizeSchema),
@@ -168,7 +174,7 @@ export function computerSizeChoice(
 }
 
 /** The vCPUs and memory each computer size provides. */
-export const COMPUTER_SIZE_SPECS: Record<ComputerSize, { vcpus: number; memoryGb: number }> = {
+export const COMPUTER_SIZE_SPECS: Record<PaidComputerSize, { vcpus: number; memoryGb: number }> = {
   standard: { vcpus: 4, memoryGb: 8 },
   large: { vcpus: 8, memoryGb: 16 },
   xlarge: { vcpus: 16, memoryGb: 32 },

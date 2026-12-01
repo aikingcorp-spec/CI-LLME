@@ -7,6 +7,7 @@ import {
   COMPUTER_START_FAILED_ERROR,
   COMPUTER_UNRESPONSIVE_ERROR,
   isComputerAllowanceUsed,
+  TRIAL_COMPUTER_OVERLOADED,
 } from "@rakazo/contracts";
 import { ComputerRecoveryRequiredError } from "../../computers/computer-lifecycle.js";
 import { isSandboxDamagedError } from "../../computers/sandbox/sandbox-errors.js";
@@ -15,6 +16,7 @@ const COMPUTER_RUN_ERRORS = new Set([
   COMPUTER_RATE_LIMIT_ERROR,
   COMPUTER_PROVIDER_UNAVAILABLE_ERROR,
   COMPUTER_UNRESPONSIVE_ERROR,
+  TRIAL_COMPUTER_OVERLOADED,
   COMPUTER_START_FAILED_ERROR,
 ]);
 

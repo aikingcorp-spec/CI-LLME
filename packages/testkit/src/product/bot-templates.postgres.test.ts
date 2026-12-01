@@ -1,13 +1,13 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { ComposioConnector, FakeComposioClient } from "@rakazo/adapters";
+import { BillingEmulator, ComposioConnector, FakeComposioClient } from "@rakazo/adapters";
 import type { Bot, BotTemplateListing, MessageBlock } from "@rakazo/contracts";
 import { BOT_TEMPLATE_CHANGED } from "@rakazo/contracts";
 import { buildSkillMd, findBotTemplate } from "@rakazo/core";
 import type { PrismaClient } from "@rakazo/db";
 import { createDb } from "@rakazo/db";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { sessionCookieHeader } from "../index.js";
 import { asSystem } from "../system-db.js";
 
@@ -43,6 +43,151 @@ describeIntegration("bot templates", () => {
     stop = handles.stop;
   });
 
+  let entries = [briefing, triage].map((template) => ({
+    ...template,
+    category: "Công việc",
+    requiredPlan: "free",
+  }));
+  beforeEach(() => {
+    entries = [briefing, triage].map((template) => ({
+      ...template,
+      category: "Công việc",
+      requiredPlan: "free",
+    }));
+    vi.stubEnv("VNBOT_BOT_CATALOG_URL", "https://catalog.invalid/" + Math.random());
+    const nativeFetch = fetch;
+    vi.stubGlobal("fetch", (url: RequestInfo | URL, options?: RequestInit) =>
+      String(url).startsWith("https://catalog.invalid/")
+        ? Promise.resolve(Response.json({ version: 1, templates: entries }))
+        : nativeFetch(url, options),
+    );
+  });
+  it("C02 refuses a locked import even through direct RPC", async () => {
+    entries[0]!.requiredPlan = "pro";
+    const cookie = await signup(app, `lock-${stamp}@example.test`);
+    expect(
+      (await raw(app, cookie, "bots/createFromTemplate", { templateId: briefing.id, version: 1 }))
+        .status,
+    ).toBe(403);
+  });
+  it("C02 opens the Starter catalog and refuses the Team template", async () => {
+    const cookie = await signup(app, `starter-${stamp}@example.test`);
+    const owner = await ownerOf(cookie);
+    const { organizationId } = await db.space.findUniqueOrThrow({ where: { id: owner.spaceId } });
+    await db.billingAccount.create({
+      data: {
+        organizationId,
+        customerId: `catalog-${stamp}`,
+        prepaid: true,
+        byokTier: "standard",
+        status: "active",
+        currentPeriodEndsAt: new Date(Date.now() + 86_400_000),
+      },
+    });
+    entries[0]!.requiredPlan = "pro";
+    entries[1]!.requiredPlan = "standard";
+    const { createApp } = await import("@rakazo/api/app");
+    const billed = await createApp({
+      databaseUrl: process.env.DATABASE_URL!,
+      dataDir,
+      sandboxProvider: "fake",
+      agentRuntime: "scripted",
+      wakeupDriver: "memory",
+      composio,
+      billing: new BillingEmulator(),
+    });
+    try {
+      const catalog = await rpc<BotTemplateListing[]>(billed.app, cookie, "bots/templates");
+      expect(catalog.map((item) => item.locked)).toEqual([true, false]);
+      expect(
+        (
+          await raw(billed.app, cookie, "bots/createFromTemplate", {
+            templateId: briefing.id,
+            version: 1,
+          })
+        ).status,
+      ).toBe(403);
+      expect(
+        (await raw(app, cookie, "bots/createFromTemplate", { templateId: triage.id, version: 1 }))
+          .status,
+      ).toBe(403);
+    } finally {
+      await billed.stop();
+    }
+  });
+  it("C03 previews a newer version and updates only after confirmation", async () => {
+    const cookie = await signup(app, `upgrade-${stamp}@example.test`);
+    const { bot } = await rpc<Created>(app, cookie, "bots/createFromTemplate", {
+      templateId: briefing.id,
+      version: 1,
+    });
+    const owner = await ownerOf(cookie);
+    const server = await db.mcpServer.create({
+      data: {
+        ...owner,
+        slug: "calendar",
+        name: "Lịch",
+        transport: "http",
+        endpoint: "https://calendar.invalid",
+      },
+    });
+    const connection = await db.botMcpServer.create({
+      data: { ...owner, botId: bot.id, serverId: server.id },
+    });
+    expect(
+      (await rpc<Bot[]>(app, cookie, "bots/list")).find((item) => item.id === bot.id)?.fromTemplate,
+    ).toBe(true);
+    await db.memoryDocument.create({
+      data: {
+        ...owner,
+        botId: bot.id,
+        scope: "bot",
+        path: "lich-hop.md",
+        content: "Ghi nhớ giờ họp của tôi.",
+      },
+    });
+    const routines = await db.routine.findMany({ where: { botId: bot.id } });
+    const memory = await db.memoryDocument.findMany({ where: { botId: bot.id } });
+    const messages = await db.message.findMany({ where: { threadId: bot.threadId! } });
+    entries[0] = {
+      ...entries[0]!,
+      version: 2,
+      instructions: "Hướng dẫn mới",
+      skills: [{ ...briefing.skills[0]!, body: "Nội dung mới" }],
+      routines: [{ ...briefing.routines[0]!, name: "Lịch mới" }],
+    };
+    vi.stubEnv("VNBOT_BOT_CATALOG_URL", "https://catalog.invalid/upgrade");
+    const catalog = await rpc<BotTemplateListing[]>(app, cookie, "bots/templates");
+    expect(catalog[0]?.previous).toMatchObject({ version: 1, instructions: briefing.instructions });
+    expect((await db.bot.findUniqueOrThrow({ where: { id: bot.id } })).instructions).toBe(
+      briefing.instructions,
+    );
+    await rpc(app, cookie, "bots/updateFromTemplate", {
+      botId: bot.id,
+      templateId: briefing.id,
+      version: 2,
+    });
+    expect((await db.bot.findUniqueOrThrow({ where: { id: bot.id } })).instructions).toBe(
+      "Hướng dẫn mới",
+    );
+    expect(
+      (await db.bot.findUniqueOrThrow({ where: { id: bot.id } })).templateSnapshot,
+    ).toMatchObject({ id: briefing.id, version: 2 });
+    await rpc(app, cookie, "bots/updateFromTemplate", {
+      botId: bot.id,
+      templateId: briefing.id,
+      version: 2,
+    });
+    expect(await db.routine.findMany({ where: { botId: bot.id } })).toEqual(routines);
+    const newSkill = await db.agentSkill.findFirstOrThrow({
+      where: { ...owner, name: "Morning briefing-2" },
+    });
+    expect(newSkill.content).toContain("Nội dung mới");
+    expect(await db.botMcpServer.findUnique({ where: { id: connection.id } })).toEqual(connection);
+    expect(await db.memoryDocument.findMany({ where: { botId: bot.id } })).toEqual(memory);
+    expect(await db.message.findMany({ where: { threadId: bot.threadId! } })).toEqual(messages);
+  });
+
   afterAll(async () => {
     await stop?.();
     rmSync(dataDir, { recursive: true, force: true });
@@ -63,7 +208,10 @@ describeIntegration("bot templates", () => {
     );
 
     const before = await rpc<BotTemplateListing[]>(app, cookie, "bots/templates");
-    expect(before.find((item) => item.id === briefing.id)).toEqual({ ...briefing, botId: null });
+    expect(before.find((item) => item.id === briefing.id)).toMatchObject({
+      ...briefing,
+      botId: null,
+    });
 
     const { bot, created } = await rpc<Created>(app, cookie, "bots/createFromTemplate", {
       templateId: briefing.id,

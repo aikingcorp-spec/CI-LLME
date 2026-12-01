@@ -212,6 +212,10 @@ export const HI_MESSAGES: Record<string, string> = {
     "सेटअप शुरू नहीं हो सका। VNBot बंद करके फिर से कोशिश करें।",
   "Check your email for a code.": "कोड के लिए अपना ईमेल देखें।",
   "Setup bridge unavailable.": "सेटअप ब्रिज उपलब्ध नहीं है।",
+  "If VNBot is already on in the list, switch it off and on again.":
+    "अगर सूची में VNBot पहले से चालू है, तो उसे बंद करके फिर चालू करें।",
+  "VNBot could not download or verify its screen driver. Check your connection, allow the VNBot driver download if blocked, then try again.":
+    "VNBot स्क्रीन नियंत्रण का ड्राइवर डाउनलोड या सत्यापित नहीं कर सका। अपना इंटरनेट कनेक्शन जाँचें, अगर VNBot ड्राइवर का डाउनलोड अवरुद्ध है तो उसे अनुमति दें और फिर से कोशिश करें।",
   "Mac app control": "Mac ऐप नियंत्रण",
   "Restart VNBot to finish setup": "सेटअप पूरा करने के लिए VNBot रीस्टार्ट करें",
   "Set up Mac app control": "Mac ऐप नियंत्रण सेट अप करें",
