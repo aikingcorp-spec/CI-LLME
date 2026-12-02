@@ -1,7 +1,7 @@
 {
   "name": "@rakazo/desktop",
   "productName": "VNBot",
-  "version": "0.5.1",
+  "version": "0.6.0",
   "author": {
     "name": "VNBot"
   },
@@ -170,6 +170,7 @@
       }
     },
     "msi": {
+      "artifactName": "${productName}-${version}.${ext}",
       "oneClick": false,
       "perMachine": false
     },

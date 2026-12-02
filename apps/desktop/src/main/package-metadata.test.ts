@@ -18,6 +18,7 @@ const packageJson = JSON.parse(
     linux?: { executableName?: string; target?: BuilderTarget[] };
     deb?: { depends?: string[] };
     win?: { target?: BuilderTarget[]; verifyUpdateCodeSignature?: boolean };
+    msi?: { artifactName?: string; oneClick?: boolean; perMachine?: boolean };
     extraResources?: { from: string; to: string }[];
     publish?: { provider?: string; url?: string; owner?: string; repo?: string }[];
     mac?: {
@@ -34,10 +35,12 @@ function targetNames(targets: BuilderTarget[] | undefined) {
 
 describe("desktop package metadata", () => {
   it("shares the customer-facing name between Electron and electron-builder", () => {
-    expect(packageJson.version).toBe("0.5.1");
+    expect(packageJson.version).toBe("0.6.0");
     expect(packageJson.productName).toBe("VNBot");
     expect(packageJson.scripts?.["build:native"]).toBe("node scripts/build-native.mjs");
     expect(targetNames(packageJson.build?.win?.target)).toEqual(["nsis", "msi"]);
+    // biome-ignore lint/suspicious/noTemplateCurlyInString: electron-builder artifactName syntax
+    expect(packageJson.build?.msi?.artifactName).toBe("${productName}-${version}.${ext}");
     expect(packageJson.build?.win?.verifyUpdateCodeSignature).toBe(true);
     expect(targetNames(packageJson.build?.linux?.target)).toEqual(["AppImage", "deb"]);
     expect(targetNames(packageJson.build?.mac?.target)).toEqual(["dmg", "zip"]);

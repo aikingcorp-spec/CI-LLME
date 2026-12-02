@@ -120,6 +120,7 @@
     }
   },
   "msi": {
+    "artifactName": "${productName}-${version}.${ext}",
     "oneClick": false,
     "perMachine": false
   },
