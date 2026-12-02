@@ -43,18 +43,19 @@ export function useSettingsNavItems(available: {
   labs: boolean;
 }): SettingsNavItem[] {
   const { t } = useLingui();
+  const computerGroup = t({ message: "Computer", context: "settings navigation group" });
   const isOwner = available.isMachineOwner !== false;
   const showConnection = available.connection ?? isOwner;
   return [
-    { id: "general", group: t`Tài khoản`, label: t`General`, icon: Settings },
+    { id: "general", group: t`Account`, label: t`General`, icon: Settings },
     ...(available.activity
-      ? [{ id: "activity" as const, group: t`Tài khoản`, label: t`Activity log`, icon: History }]
+      ? [{ id: "activity" as const, group: t`Account`, label: t`Activity log`, icon: History }]
       : []),
     ...(available.organization
       ? [
           {
             id: "organization" as const,
-            group: t`Tài khoản`,
+            group: t`Account`,
             label: t`Organization`,
             icon: Building2,
           },
@@ -106,26 +107,33 @@ export function useSettingsNavItems(available: {
       ? [
           {
             id: "computer" as const,
-            group: t`Máy`,
-            label: t`Máy bot`,
+            group: computerGroup,
+            label: t`Bot computer`,
             icon: Monitor,
             description: t`The computer your bots work on.`,
           },
         ]
       : []),
     ...(showConnection
-      ? [{ id: "connection" as const, group: t`Máy`, label: t`Điều khiển từ xa`, icon: Monitor }]
+      ? [
+          {
+            id: "connection" as const,
+            group: computerGroup,
+            label: t`Remote access`,
+            icon: Monitor,
+          },
+        ]
       : []),
     ...(available.billing
-      ? [{ id: "billing" as const, group: t`Gói`, label: t`Billing`, icon: CreditCard }]
+      ? [{ id: "billing" as const, group: t`Plan`, label: t`Billing`, icon: CreditCard }]
       : []),
-    { id: "benefits", group: t`Gói`, label: t`Quyền lợi`, icon: Gift },
-    { id: "usage", group: t`Gói`, label: t`Usage`, icon: Gauge },
+    { id: "benefits", group: t`Plan`, label: t`Benefits`, icon: Gift },
+    { id: "usage", group: t`Plan`, label: t`Usage`, icon: Gauge },
     ...(available.wallet
       ? [
           {
             id: "wallet" as const,
-            group: t`Gói`,
+            group: t`Plan`,
             label: t`Wallet`,
             icon: Wallet,
             description: t`Where your bots pay from.`,
@@ -133,10 +141,10 @@ export function useSettingsNavItems(available: {
         ]
       : []),
     ...(isOwner
-      ? [{ id: "updates" as const, group: t`Nâng cao`, label: t`Updates`, icon: CloudDownload }]
+      ? [{ id: "updates" as const, group: t`Advanced`, label: t`Updates`, icon: CloudDownload }]
       : []),
     ...(available.labs
-      ? [{ id: "labs" as const, group: t`Nâng cao`, label: t`Labs`, icon: FlaskConical }]
+      ? [{ id: "labs" as const, group: t`Advanced`, label: t`Labs`, icon: FlaskConical }]
       : []),
   ];
 }

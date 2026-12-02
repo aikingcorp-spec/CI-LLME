@@ -19,6 +19,8 @@ type RpcClientContext = {
   spaceId?: string | null;
   /** Finish the call even if the page is closing. */
   keepalive?: boolean;
+  /** Caller handles a 401 on a stale Space inline without triggering a page reload. */
+  suppressUnavailableSpaceReload?: boolean;
 };
 
 export function selectedSpaceId(): string | null {
@@ -107,7 +109,12 @@ const link = new RPCLink<RpcClientContext>({
     }
     // Server exceptions are reported by the API; do not report every HTTP failure twice.
     recheckSessionOnUnauthorized(response.status);
-    if (response.status === 401 && spaceId && spaceId === selectedSpaceId())
+    if (
+      response.status === 401 &&
+      spaceId &&
+      spaceId === selectedSpaceId() &&
+      !options.context.suppressUnavailableSpaceReload
+    )
       void leaveUnavailableSpace(spaceId);
     void noteWebAppAccess(response);
     for (const listener of responseListeners) listener(response);
@@ -124,15 +131,31 @@ export function recheckSessionOnUnauthorized(status: number): void {
   if (status === 401) authClient.$store.notify("$sessionSignal");
 }
 
+function waitForDocumentLoad(): Promise<void> {
+  if (typeof document === "undefined" || document.readyState === "complete") {
+    return Promise.resolve();
+  }
+  if (typeof window.addEventListener !== "function") {
+    return Promise.resolve();
+  }
+  return new Promise((resolve) => {
+    window.addEventListener("load", () => resolve(), { once: true });
+  });
+}
+
 let leavingSpace: Promise<void> | null = null;
 
 /**
  * The server answers 401 when the selected space is no longer one of the user's, for instance
  * after they are removed from it, and every request would keep failing. Ask without a space which
- * spaces the user has in any organization; if the selected one is not among them, reload into
- * their default space.
+ * spaces the user has in any organization; if the selected one is not among them, clear it and
+ * reload into their default space (unless the caller recovers inline).
  */
-export function leaveUnavailableSpace(spaceId: string): Promise<void> {
+export function leaveUnavailableSpace(
+  spaceId: string,
+  options: { reload?: boolean } = {},
+): Promise<void> {
+  const shouldReload = options.reload ?? true;
   leavingSpace ??= (async () => {
     try {
       const { organizations } = await rpc.organizations.list(undefined, {
@@ -148,7 +171,10 @@ export function leaveUnavailableSpace(spaceId: string): Promise<void> {
       } catch {
         // Without storage the reload keeps asking without a Space.
       }
-      window.location.reload();
+      if (shouldReload) {
+        await waitForDocumentLoad();
+        window.location.reload();
+      }
     } catch {
       // Signed out or unreachable: leave the selection for the next request to try again.
     } finally {
@@ -163,7 +189,11 @@ export type RpcClient = ContractRouterClient<AppContract, RpcClientContext>;
 const displayLink = {
   call: async (...args: Parameters<typeof link.call>) => {
     const [path, input, options] = args;
-    const result = await link.call(path, input, options);
+    const callOptions =
+      path.join("/") === "bootstrap" && options.context.suppressUnavailableSpaceReload === undefined
+        ? { ...options, context: { ...options.context, suppressUnavailableSpaceReload: true } }
+        : options;
+    const result = await link.call(path, input, callOptions);
     if (path.join("/") === "threads/subscribe") {
       return (async function* () {
         for await (const event of result as AsyncIterable<ProductEvent>) {

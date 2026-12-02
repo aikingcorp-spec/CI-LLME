@@ -3,6 +3,7 @@ import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 import {lucide} from "./icons.mjs";
 import { esc } from "./html.mjs";
+import { CLOUD_COMMERCIAL_ENABLED } from "./distribution.mjs";
 
 // Render the public route used by the app, with the same parser and release filter.
 const source = fileURLToPath(new URL("../../../", import.meta.url));
@@ -180,18 +181,24 @@ function access(t, tpl) {
 
 const detail = (t, tpl) => t.path + tpl.detailPath.slice(1);
 function add(t, tpl, compact = false) {
+  if (!CLOUD_COMMERCIAL_ENABLED) {
+    const label = t.lang === "vi" ? "Tải app để cài" : "Get desktop app";
+    const downloadHref = `${t.path}#tai-ve`;
+    return `<a class="${compact ? "row-add" : "btn btn-primary btn-sm"}" aria-label="${esc(label + " · " + tpl.name)}" href="${esc(downloadHref)}">${lucide("download", 16)} ${label}</a>`;
+  }
   const url = new URL(tpl.addPath, t.links.start);
   const label = t.lang === "vi" ? "Thêm bot" : "Add bot";
   return `<a class="${compact ? "row-add" : "btn btn-primary btn-sm"}" aria-label="${esc(label + " · " + tpl.name)}" href="${esc(url.href)}">${lucide("plus",16)} ${label}</a>`;
 }
 
 const professions = [
-  ["creative", "Sáng tạo & Media", "Creative & media", ["Sáng tạo nội dung"]],
+  ["creative", "Sáng tạo & Media", "Creative & media", ["Sáng tạo nội dung", "Nội dung"]],
   ["marketing", "Marketing", "Marketing", ["Tiếp thị"]],
-  ["sales", "Bán hàng & CSKH", "Sales & support", ["Bán hàng"]],
+  ["sales", "Bán hàng & CSKH", "Sales & support", ["Bán hàng", "Kinh doanh"]],
   ["research", "Nghiên cứu", "Research", ["Nghiên cứu", "Research"]],
-  ["office", "Văn phòng & Vận hành", "Office & operations", ["Văn phòng", "Công việc", "Work"]],
-  ["engineering", "Kỹ thuật", "Engineering", ["Kỹ thuật", "Lập trình", "Development"]],
+  ["office", "Văn phòng & Vận hành", "Office & operations", ["Văn phòng", "Công việc", "Work", "Vận hành"]],
+  ["engineering", "Kỹ thuật", "Engineering", ["Kỹ thuật", "Lập trình", "Development", "Công nghệ"]],
+  ["hr", "Nhân sự", "HR & Recruiting", ["Nhân sự"]],
   ["personal", "Cá nhân", "Personal", ["Cá nhân"]],
 ];
 function featuredBots(entries) {

@@ -3,7 +3,12 @@ import type { JobPublisher, NotificationProvider } from "@rakazo/adapter-kit";
 import { routineWakeupJob, runContinueJob } from "@rakazo/adapter-kit";
 import { BACKGROUND_HELPER_TRIGGER, stuckWorkStatusMessages } from "@rakazo/core";
 import type { DatabaseOutage, Pool, PrismaClient, ThreadEvents } from "@rakazo/db";
-import { databaseOutage, reconcileComputerRuns, storedMessageBlocks } from "@rakazo/db";
+import {
+  databaseOutage,
+  reconcileComputerRuns,
+  runAsSystem,
+  storedMessageBlocks,
+} from "@rakazo/db";
 import { getLogger } from "@rakazo/logging";
 import type { PoolClient } from "pg";
 import { reconcileCallRequests } from "../../calls/call-request.js";
@@ -11,6 +16,7 @@ import { scheduleComputerControlExpiry } from "../../computers/screens/computer-
 import { returnBotMessageOutcome } from "../../messaging/bot-messages.js";
 import { returnHelperOutcome } from "../../tasks/background-helpers.js";
 import { messageBlocksText } from "../assembly/run-replies.prompt.js";
+import { delegatedRequestFailedText } from "../lifecycle/run-notifications.js";
 import { findRunRecoveryBlockers } from "../lifecycle/run-recovery.js";
 import { reconcileStuckWork } from "../lifecycle/stuck-work.js";
 import { isUserProgressClientNonce } from "../lifecycle/user-progress.js";
@@ -183,7 +189,7 @@ export function createJobReconciler(
   const startHousekeeping = () => {
     for (const reconcile of housekeeping) {
       if (housekeepingRunning.has(reconcile)) continue;
-      const pass = (async () => reconcile())()
+      const pass = runAsSystem("reconcile auxiliary jobs", () => reconcile())
         .catch((error) => report("auxiliary reconciliation", error))
         .finally(() => housekeepingRunning.delete(reconcile));
       housekeepingRunning.set(reconcile, pass);
@@ -194,7 +200,7 @@ export function createJobReconciler(
     if (reconciling) return reconciling;
     if (stopping) return;
     const failuresBefore = outageFailures;
-    reconciling = (async () => {
+    reconciling = runAsSystem("reconcile background jobs", async () => {
       if (deps.leadership && !(await deps.leadership.tryAcquire())) return;
 
       startHousekeeping();
@@ -278,6 +284,7 @@ export function createJobReconciler(
             status: true,
             error: true,
             bot: { select: { name: true } },
+            user: { select: { locale: true } },
           },
         });
         await Promise.all(
@@ -287,10 +294,11 @@ export function createJobReconciler(
               run.status === "failed" || stuckCancel
                 ? { text: "", progressOnly: false }
                 : await botRunOutcomeText(deps.prisma, run.id);
+            const userLocale = (run as { user?: { locale?: string | null } }).user?.locale;
             const text = stuckCancel
               ? (run.error ?? "")
               : run.status === "failed"
-                ? `Could not complete the delegated request: ${run.error ?? "unknown error"}`
+                ? delegatedRequestFailedText(userLocale, run.error ?? "unknown error")
                 : transcript.text ||
                   "The delegated bot completed its turn without a written summary.";
             // Loop-guard stops complete without an error; their persisted final text
@@ -516,7 +524,7 @@ export function createJobReconciler(
         controlsDone ||= !controlCursor;
         if (routinesDone && controlsDone) break;
       }
-    })()
+    })
       .then(() => {
         lastCompletedAt = Date.now();
         if (outageFailures === failuresBefore) outage.succeeded();

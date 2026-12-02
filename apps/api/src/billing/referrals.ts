@@ -29,8 +29,9 @@ export function createReferrals(deps: {
   webOrigin: string;
 }) {
   const { prisma, provider } = deps;
+  const prepaid = provider.describe?.().capabilities?.prepaid === true;
   const rewardCents = BYOK_TIERS.standard.monthlyPriceCents;
-  const enabled = rewardCents !== null && Boolean(provider.grantBalanceCredit);
+  const enabled = prepaid || (rewardCents !== null && Boolean(provider.grantBalanceCredit));
 
   async function codeFor(organizationId: string): Promise<string> {
     for (;;) {
@@ -49,7 +50,7 @@ export function createReferrals(deps: {
   }
 
   /** Saves the outcome once and returns the stored one, which a concurrent settle may have set. */
-  async function decide(organizationId: string, outcome: Outcome, cardFingerprint: string) {
+  async function decide(organizationId: string, outcome: Outcome, cardFingerprint: string | null) {
     const undecided = { organizationId, outcome: null };
     try {
       await prisma.referral.updateMany({ where: undecided, data: { outcome, cardFingerprint } });
@@ -127,7 +128,8 @@ export function createReferrals(deps: {
      * reward exactly as decided. A failure never blocks the sync.
      */
     async settle(organizationId: string, cardFingerprint: string | undefined) {
-      if (!enabled || !cardFingerprint) return;
+      if (!enabled) return;
+      if (!prepaid && !cardFingerprint) return;
       try {
         const referral = await prisma.referral.findUnique({
           where: { organizationId },
@@ -143,34 +145,48 @@ export function createReferrals(deps: {
         let outcome = referral.outcome;
         if (!outcome) {
           const referrerCard =
+            cardFingerprint && billing
+              ? (await provider.getCustomerSubscription(billing.customerId))?.cardFingerprint
+              : undefined;
+          const sameCard = Boolean(
+            cardFingerprint && referrerCard && referrerCard === cardFingerprint,
+          );
+          const grantBalance =
+            !prepaid &&
+            provider.grantBalanceCredit &&
+            rewardCents !== null &&
             billing &&
-            (await provider.getCustomerSubscription(billing.customerId))?.cardFingerprint;
+            (hasBillingAccess(billing.status) || needsBillingPortal(billing.status));
           outcome = await decide(
             organizationId,
-            referrerCard === cardFingerprint
+            sameCard
               ? "declined"
               : // Monthly credit invoices turn what is paid into credits, so a balance buys nothing.
-                modelCredits?.mode === "credits"
+                modelCredits?.mode === "credits" && rewardCents !== null
                 ? "credits"
                 : // A plan that owes a payment takes it off a later invoice: free days would restore access
                   // beside the unpaid one.
-                  billing &&
-                    (hasBillingAccess(billing.status) || needsBillingPortal(billing.status))
+                  grantBalance
                   ? "balance"
                   : "free_period",
-            cardFingerprint,
+            cardFingerprint ?? null,
           );
         }
         const referenceId = `referral_${organizationId}`;
         if (outcome === "free_period")
           return extendFreePeriod(organizationId, referral.referrerOrganizationId);
-        if (outcome === "credits")
+        if (outcome === "credits" && rewardCents !== null)
           await reconcileCreditPurchase(prisma, referral.referrerOrganizationId, {
             id: referenceId,
-            amountCents: rewardCents!,
+            amountCents: rewardCents,
           });
-        else if (outcome === "balance" && billing)
-          await provider.grantBalanceCredit!(billing.customerId, rewardCents!, referenceId);
+        else if (
+          outcome === "balance" &&
+          billing &&
+          provider.grantBalanceCredit &&
+          rewardCents !== null
+        )
+          await provider.grantBalanceCredit(billing.customerId, rewardCents, referenceId);
         else return;
         await prisma.referral.updateMany({
           where: { organizationId, rewardedAt: null },

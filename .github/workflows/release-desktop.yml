@@ -82,6 +82,9 @@ jobs:
     timeout-minutes: 60
     # Azure trusts GitHub OIDC tokens only from this environment, so Windows signing needs no stored secret.
     environment: desktop-release
+    env:
+      RAKAZO_IDENTITY_PIN: ${{ vars.RAKAZO_IDENTITY_PIN_PRODUCTION || vars.RAKAZO_IDENTITY_PIN }}
+      RAKAZO_CLOUD_URL: ${{ vars.RAKAZO_CLOUD_URL_PRODUCTION || vars.RAKAZO_CLOUD_URL }}
     permissions:
       contents: read
       id-token: write
@@ -98,6 +101,8 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 24
+      - name: Require the public identity configuration
+        run: node .github/scripts/staging-desktop-verify.mjs require-public --channel production
       - run: pnpm install --frozen-lockfile
       - name: Generate the database client for desktop compilation
         run: pnpm db:generate
@@ -441,6 +446,15 @@ jobs:
           }
           pnpm exec tsx apps/desktop/scripts/verify-update-publisher.ts $config $env:SIGNING_PUBLISHER
           if ($LASTEXITCODE -ne 0) { throw "Windows update config is not bound to the signing publisher." }
+
+      - name: Smoke Windows x64 EXE and MSI installers
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          node .github/scripts/staging-desktop-verify.mjs smoke \
+            --runner windows-2025 --out apps/desktop/out \
+            --profile "$RUNNER_TEMP/vnbot-desktop-smoke" \
+            --log "$RUNNER_TEMP/vnbot-desktop-smoke.log" --require-msi true
 
       - name: Package x64 Linux AppImage and Debian package
         if: runner.os == 'Linux'

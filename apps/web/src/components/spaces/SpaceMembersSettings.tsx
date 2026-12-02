@@ -1,5 +1,5 @@
 import { Trans, useLingui } from "@lingui/react/macro";
-import type { SpaceMember } from "@rakazo/contracts";
+import type { RemotePortal, SpaceMember } from "@rakazo/contracts";
 import { accountDisplay, spaceInvitee } from "@rakazo/core";
 import {
   Badge,
@@ -18,7 +18,7 @@ import {
 } from "@rakazo/ui-web";
 import { useQuery } from "@tanstack/react-query";
 import { Copy, Link, Mail, MoreHorizontal, UserPlus } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { desktopBridge } from "../../lib/platform/desktop";
 import { spaceQueries, useQueryUserId, useSave } from "../../lib/query/query";
 import { rpc as appRpc } from "../../lib/query/rpc";
@@ -51,7 +51,20 @@ export function SpaceMembersSettings({
   /** The address being invited; null while the form is closed. */
   const [email, setEmail] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<Confirm | null>(null);
-  const invitable = useInvitesReachThisComputer();
+  const onDesktop = Boolean(desktopBridge());
+  const remote = useQuery({
+    queryKey: ["space-invite-remote-hosts", userId],
+    queryFn: ({ signal }) => appRpc.remoteHosts.list(undefined, { signal }),
+    enabled: onDesktop && members?.canManage === true,
+    refetchOnWindowFocus: true,
+  });
+  const invitable = !onDesktop || (!remote.isError && isInviteHostReady(remote.data));
+  const remoteWarning = t`Enable remote access and keep this computer online to invite Space members.`;
+  async function checkInviteHost() {
+    if (!onDesktop) return;
+    const result = await remote.refetch({ cancelRefetch: false });
+    if (result.isError || !isInviteHostReady(result.data)) throw new Error(remoteWarning);
+  }
   /** The Space the form and link below belong to; another one's never show. */
   const [formSpace, setFormSpace] = useState(space.id);
   if (formSpace !== space.id) {
@@ -65,7 +78,10 @@ export function SpaceMembersSettings({
   shownSpace.current = space.id;
 
   const linking = useSave({
-    save: (ask: { spaceId: string }, client) => client.spaces.invites.create(ask),
+    save: async (ask: { spaceId: string }, client) => {
+      await checkInviteHost();
+      return client.spaces.invites.create(ask);
+    },
     stale,
     onSaved: (link) => copyLink(link.url),
   });
@@ -92,7 +108,10 @@ export function SpaceMembersSettings({
     stale,
   });
   const emailing = useSave({
-    save: (ask: { spaceId: string; email: string }, client) => client.spaces.invites.create(ask),
+    save: async (ask: { spaceId: string; email: string }, client) => {
+      await checkInviteHost();
+      return client.spaces.invites.create(ask);
+    },
     stale,
     onSaved: async (sent, ask) => {
       if (ask.spaceId !== shownSpace.current) return;
@@ -165,7 +184,7 @@ export function SpaceMembersSettings({
   const action = !members ? null : canManage ? (
     <div className="flex items-center gap-1">
       {/* People already in the organization come first; an email or a link is for anyone else. */}
-      {invitable ? (
+      {invitable || addable.length > 0 ? (
         <DropdownMenu>
           <DropdownMenuTrigger
             render={
@@ -180,25 +199,29 @@ export function SpaceMembersSettings({
                 <span className="truncate">{accountDisplay(person, person.email).label}</span>
               </DropdownMenuItem>
             ))}
-            {addable.length ? <DropdownMenuSeparator /> : null}
-            <DropdownMenuItem
-              onClick={() => {
-                emailing.reset();
-                setEmail("");
-              }}
-            >
-              <Mail />
-              <Trans>Invite by email</Trans>
-            </DropdownMenuItem>
-            <DropdownMenuItem
-              onClick={() => {
-                forgetFailures();
-                linking.run({ spaceId: space.id });
-              }}
-            >
-              <Link />
-              <Trans>Copy invite link</Trans>
-            </DropdownMenuItem>
+            {addable.length && invitable ? <DropdownMenuSeparator /> : null}
+            {invitable ? (
+              <>
+                <DropdownMenuItem
+                  onClick={() => {
+                    emailing.reset();
+                    setEmail("");
+                  }}
+                >
+                  <Mail />
+                  <Trans>Invite by email</Trans>
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  onClick={() => {
+                    forgetFailures();
+                    linking.run({ spaceId: space.id });
+                  }}
+                >
+                  <Link />
+                  <Trans>Copy invite link</Trans>
+                </DropdownMenuItem>
+              </>
+            ) : null}
           </DropdownMenuContent>
         </DropdownMenu>
       ) : null}
@@ -259,6 +282,19 @@ export function SpaceMembersSettings({
           </p>
         )}
       </SettingsGroup>
+      {canManage && !invitable && !remote.isPending ? (
+        <p className="px-1 text-body-sm text-muted-foreground">
+          {remoteWarning}
+          {remote.data?.edition !== "free" ? (
+            <>
+              {" "}
+              <a className="underline underline-offset-4" href="?settings=connection">
+                <Trans>Open remote access settings</Trans>
+              </a>
+            </>
+          ) : null}
+        </p>
+      ) : null}
       {canManage && email !== null ? (
         <form
           className="space-y-1.5"
@@ -283,7 +319,11 @@ export function SpaceMembersSettings({
                 emailing.reset();
               }}
             />
-            <Button type="submit" size="lg" disabled={emailing.pending || !invitee}>
+            <Button
+              type="submit"
+              size="lg"
+              disabled={emailing.pending || !invitee || (invitee.kind === "outside" && !invitable)}
+            >
               <Trans>Invite</Trans>
             </Button>
           </div>
@@ -295,7 +335,7 @@ export function SpaceMembersSettings({
         </form>
       ) : null}
       {members && error ? <p className="px-1 text-body-sm text-destructive">{error}</p> : null}
-      {canManage && inviteUrl ? (
+      {canManage && invitable && inviteUrl ? (
         <InputGroup>
           <InputGroupInput
             readOnly
@@ -375,25 +415,9 @@ function MemberRow({ member, onRemove }: { member: SpaceMember; onRemove?: () =>
   );
 }
 
-/**
- * People reach the desktop app through remote access, so an account without it gets no invite
- * links there. Elsewhere the server hosting the page is where the invite leads.
- */
-function useInvitesReachThisComputer(): boolean {
-  const onComputer = Boolean(desktopBridge());
-  const [reachable, setReachable] = useState(!onComputer);
-  useEffect(() => {
-    if (!onComputer) return;
-    let active = true;
-    void appRpc.remoteHosts
-      .list()
-      .then((portal) => {
-        if (active) setReachable(portal.devices.length > 0);
-      })
-      .catch(() => undefined);
-    return () => {
-      active = false;
-    };
-  }, [onComputer]);
-  return reachable;
+function isInviteHostReady(portal: RemotePortal | undefined): boolean {
+  const owned = portal?.devices.filter((device) => !device.invited) ?? [];
+  // The portal does not expose the identity of the computer rendering this page.
+  const [host] = owned;
+  return owned.length === 1 && host?.remoteEnabled === true && host.state === "ready";
 }

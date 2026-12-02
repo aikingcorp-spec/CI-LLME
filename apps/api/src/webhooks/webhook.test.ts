@@ -437,7 +437,7 @@ describe("inbound webhook HTTP route", () => {
     expect(deps.sendUserMessage.mock.calls[0]?.[0]).not.toHaveProperty("modelPin");
   });
 
-  it("ignores a delivery when no active webhook routine matches", async () => {
+  it("ignores a delivery when no active webhook routine matches and includes diagnostic reason", async () => {
     const deps = createDeps();
     const res = await mount(deps).request("/api/v1/bots/bot-1/webhook", {
       method: "POST",
@@ -448,7 +448,11 @@ describe("inbound webhook HTTP route", () => {
       body: JSON.stringify({ event: "ping" }),
     });
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ ok: true, ignored: true });
+    expect(await res.json()).toEqual({
+      ok: true,
+      ignored: true,
+      reason: "no_active_webhook_routine",
+    });
     expect(deps.sendUserMessage).not.toHaveBeenCalled();
     expect(deps.enqueue).not.toHaveBeenCalled();
     expect(deps.findRoutines).toHaveBeenCalledWith(
@@ -545,6 +549,43 @@ describe("inbound webhook HTTP route", () => {
     await post(JSON.stringify({ event: "ping" }));
     expect(deps.sendUserMessage.mock.calls.at(-1)?.[0].clientNonce).toBeUndefined();
   });
+
+  it.each([
+    ["id", { id: 92704, transferAmount: 50000 }, { id: 92705, transferAmount: 50000 }],
+    ["zero id", { id: 0, kind: "a" }, { id: 1, kind: "a" }],
+    ["event_id", { event_id: 4242, kind: "payment" }, { event_id: 4243, kind: "payment" }],
+    [
+      "Telegram update_id",
+      { update_id: 123456789, message: { text: "xin chao" } },
+      { update_id: 123456790, message: { text: "xin chao" } },
+    ],
+  ] as const)(
+    "deduplicates byte-identical numeric %s retries and separates distinct deliveries",
+    async (_label, firstPayload, secondPayload) => {
+      const deps = createDeps({ routines: [WEBHOOK_ROUTINE] });
+      const app = mount(deps);
+      const post = (payload: Record<string, unknown>) =>
+        app.request("/api/v1/bots/bot-1/webhook", {
+          method: "POST",
+          headers: { authorization: `Bearer ${SECRET}`, "content-type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+
+      expect((await post(firstPayload)).status).toBe(200);
+      expect((await post(firstPayload)).status).toBe(200);
+      expect((await post(secondPayload)).status).toBe(200);
+
+      const nonces = deps.sendUserMessage.mock.calls.map((call) => call[0].clientNonce);
+      expect(nonces).toHaveLength(3);
+      expect(nonces[0]).toBeDefined();
+      expect(nonces[1]).toBe(nonces[0]);
+      expect(nonces[2]).not.toBe(nonces[0]);
+
+      // Blank string ids still leave clientNonce undefined.
+      await post({ id: "   " });
+      expect(deps.sendUserMessage.mock.calls.at(-1)?.[0].clientNonce).toBeUndefined();
+    },
+  );
 
   it("deduplicates on standard webhook delivery headers", async () => {
     const deps = createDeps({ routines: [WEBHOOK_ROUTINE] });

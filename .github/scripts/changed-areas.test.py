@@ -189,17 +189,20 @@ class ChangedAreasTests(unittest.TestCase):
             with self.subTest(path=path):
                 self.assertEqual(areas(write(path)), expected)
 
-    def test_www_packages_are_the_marketing_sites_workspace_dependencies(self):
+    def test_www_packages_are_the_marketing_sites_package_dependencies(self):
         repo = SCRIPT.parents[2]
         manifests = {}
-        for manifest in [*repo.glob("apps/*/package.json"), *repo.glob("packages/*/package.json")]:
-            data = json.loads(manifest.read_text())
-            deps = {**data.get("dependencies", {}), **data.get("devDependencies", {}), **data.get("peerDependencies", {})}
-            manifests[data["name"]] = (manifest.parent, [name for name, spec in deps.items() if str(spec).startswith("workspace:")])
+        for pattern in ("apps/*/package.json", "packages/*/package.json", "infra/*/package.json", "infra/*/*/package.json"):
+            for manifest in repo.glob(pattern):
+                data = json.loads(manifest.read_text())
+                deps = {**data.get("dependencies", {}), **data.get("devDependencies", {}), **data.get("peerDependencies", {})}
+                manifests[data["name"]] = (manifest.parent, [name for name, spec in deps.items() if str(spec).startswith("workspace:")])
         closure, pending = set(), list(manifests["@rakazo/www"][1])
         while pending:
             name = pending.pop()
-            if name not in closure:
+            # The shell's WWW_PACKAGES gate covers packages/ paths. Infrastructure
+            # and app boundaries are classified separately.
+            if name not in closure and manifests[name][0].parent == repo / "packages":
                 closure.add(name)
                 pending.extend(manifests[name][1])
         expected = sorted(manifests[name][0].name for name in closure)

@@ -157,6 +157,7 @@ it("offers no invite on a computer the account cannot open remotely", async () =
   bridge.current = {};
   remoteHosts.list.mockResolvedValue({ kind: "unavailable", devices: [] });
   await renderWith({ spaceName: "Home", members: [owner, member], canManage: true });
+  await vi.waitFor(() => expect(host.textContent).toContain("Enable remote access"));
   expect(buttonNamed("Copy invite link")).toBeUndefined();
   expect(buttonNamed("Invite by email")).toBeUndefined();
   expect(buttonNamed("Remove")).toBeTruthy();
@@ -178,7 +179,7 @@ it("offers invites on a computer that remote access can reach", async () => {
     ],
   });
   await renderWith({ spaceName: "Home", members: [owner, member], canManage: true });
-  expect(buttonNamed("Copy invite link")).toBeTruthy();
+  await vi.waitFor(() => expect(buttonNamed("Copy invite link")).toBeTruthy());
 });
 
 it("a member cannot invite or remove, and leaves after confirming", async () => {
@@ -472,4 +473,54 @@ it("shows an action's failure over a failed re-read of the list", async () => {
   rpc.spaces.invites.create.mockRejectedValueOnce(new Error("link failed"));
   await act(async () => buttonNamed("Copy invite link")?.click());
   await vi.waitFor(() => expect(host.textContent).toContain("link failed"));
+});
+
+it.each([
+  [false, "off"],
+  [true, "offline"],
+])("guards invites if remote access is %s with state %s", async (remoteEnabled, state) => {
+  bridge.current = {};
+  remoteHosts.list.mockResolvedValue({
+    kind: "unavailable",
+    devices: [{ deviceId: "device-1", remoteEnabled, state }],
+  });
+  await renderWith({ spaceName: "Home", members: [owner, member], canManage: true });
+  await vi.waitFor(() => {
+    expect(host.textContent).toContain("Enable remote access and keep this computer online");
+  });
+  expect(host.querySelector('a[href="?settings=connection"]')?.textContent).toBe(
+    "Open remote access settings",
+  );
+  expect(buttonNamed("Copy invite link")).toBeUndefined();
+  expect(rpc.spaces.invites.create).not.toHaveBeenCalled();
+});
+
+it("rechecks a computer that went offline after the invite menu opened", async () => {
+  bridge.current = {};
+  const device = {
+    deviceId: "device-1",
+    logicalHost: "computer.example.test",
+    remoteEnabled: true,
+  };
+  remoteHosts.list
+    .mockResolvedValueOnce({ kind: "open", devices: [{ ...device, state: "ready" }] })
+    .mockResolvedValue({ kind: "unavailable", devices: [{ ...device, state: "offline" }] });
+  await renderWith({ spaceName: "Home", members: [owner, member], canManage: true });
+  const copy = await vi.waitFor(() => {
+    const button = buttonNamed("Copy invite link");
+    expect(button).toBeDefined();
+    return button!;
+  });
+  await act(async () => copy.click());
+  await vi.waitFor(() => expect(buttonNamed("Copy invite link")).toBeUndefined());
+  expect(rpc.spaces.invites.create).not.toHaveBeenCalled();
+});
+
+it("shows guidance when this edition has no remote access settings", async () => {
+  bridge.current = {};
+  remoteHosts.list.mockResolvedValue({ kind: "unavailable", edition: "free", devices: [] });
+  await renderWith({ spaceName: "Home", members: [owner, member], canManage: true });
+  await vi.waitFor(() => expect(host.textContent).toContain("Enable remote access"));
+  expect(host.querySelector('a[href="?settings=connection"]')).toBeNull();
+  expect(buttonNamed("Copy invite link")).toBeUndefined();
 });

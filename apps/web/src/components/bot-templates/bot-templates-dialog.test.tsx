@@ -204,9 +204,10 @@ it("C01 renders the Vietnamese offline catalog returned by the API", async () =>
     ...templateCatalogListing(catalog, entry),
     botId: null,
   }));
+  expect(rows).toHaveLength(22);
   await render(rows[0], false, rows.slice(1));
   for (const entry of rows) expect(container.textContent).toContain(entry.name);
-  expect(container.textContent).toContain("Bộ mẫu mới đang được soạn.");
+  expect(container.textContent).not.toContain("Bộ mẫu mới đang được soạn.");
   await act(async () => button("Nghiên cứu")!.click());
   expect(container.querySelectorAll('[data-testid="bot-template-card"]')).toHaveLength(1);
   expect(container.textContent).toContain("Theo dõi chủ đề");

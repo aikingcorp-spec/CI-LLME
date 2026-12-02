@@ -523,7 +523,7 @@ it("keeps Close outside the wrapping action group so narrow screens still reach 
   const close = host.querySelector('button[aria-label="Close integrations"]');
   expect(close).not.toBeNull();
   const templates = Array.from(host.querySelectorAll("button")).find((button) =>
-    button.textContent?.includes("Kho bot"),
+    button.textContent?.includes("Bot catalog"),
   )!;
   expect(templates.parentElement!.contains(close!)).toBe(false);
   expect(close!.compareDocumentPosition(templates) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();

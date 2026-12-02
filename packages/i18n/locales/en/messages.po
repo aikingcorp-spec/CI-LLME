@@ -64,6 +64,12 @@ msgstr "{0, plural, one {# tool} other {# tools}}"
 msgid "{0, plural, one {The code expires in about # minute.} other {The code expires in about # minutes.}}"
 msgstr "{0, plural, one {The code expires in about # minute.} other {The code expires in about # minutes.}}"
 
+#. placeholder {0}: schedule(routine.crons)
+#. placeholder {1}: routine.timezone
+#: apps/web/src/components/bot-shares/snapshot-content.tsx
+msgid "{0} ({1}), paused until you turn it on"
+msgstr "{0} ({1}), paused until you turn it on"
+
 #. placeholder {0}: bot.name
 #: apps/web/src/pages/settings/UsageSettingsPanel.tsx
 msgid "{0} (deleted)"
@@ -80,6 +86,12 @@ msgstr "{0} (max {ATTACHMENT_MAX_COUNT} attachments)"
 msgid "{0} (over {1})"
 msgstr "{0} (over {1})"
 
+#. placeholder {0}: (usage.usedBytes / 1e9).toLocaleString("vi-VN")
+#. placeholder {1}: (usage.limitBytes ?? 0) / 1e9
+#: apps/web/src/components/billing/BillingOverview.tsx
+msgid "{0} / {1} GB"
+msgstr "{0} / {1} GB"
+
 #. placeholder {0}: share.claimedCount
 #. placeholder {1}: share.maxRecipients
 #: apps/web/src/components/bot-shares/bot-share-dialog.tsx
@@ -90,6 +102,13 @@ msgstr "{0} / {1} imported"
 #: apps/web/src/pages/shell/chat/message-cards.tsx
 msgid "{0} connection"
 msgstr "{0} connection"
+
+#. placeholder {0}: block.botName
+#. placeholder {1}: block.name
+#: apps/mobile/components/cards/SkillSavedCard.tsx
+#: apps/web/src/pages/shell/chat/message-cards.tsx
+msgid "{0} đã học kỹ năng “{1}”."
+msgstr "{0} đã học kỹ năng “{1}”."
 
 #. placeholder {0}: draft.source
 #: apps/mobile/components/cards/OutgoingDraftCard.tsx
@@ -106,6 +125,21 @@ msgstr "{0} emails"
 #: apps/web/src/components/messages/ArtifactFileCard.tsx
 msgid "{0} GB"
 msgstr "{0} GB"
+
+#. placeholder {0}: spec.memoryGb
+#: apps/web/src/components/billing/CreditChoice.tsx
+msgid "{0} GB RAM"
+msgstr "{0} GB RAM"
+
+#. placeholder {0}: offer.storageLimitBytes / 1e9
+#: apps/web/src/components/billing/CreditChoice.tsx
+msgid "{0} GB storage"
+msgstr "{0} GB storage"
+
+#. placeholder {0}: offer.storageLimitBytes / 1e9
+#: apps/web/src/components/billing/CreditChoice.tsx
+msgid "{0} GB storage allowance"
+msgstr "{0} GB storage allowance"
 
 #. placeholder {0}: sender.name
 #: apps/web/src/pages/settings/ExternalConversationSettings.tsx
@@ -168,11 +202,15 @@ msgstr "{0} rollup hours"
 msgid "{0} TB"
 msgstr "{0} TB"
 
+#. placeholder {0}: spec.vcpus
+#: apps/web/src/components/billing/CreditChoice.tsx
+msgid "{0} vCPU"
+msgstr "{0} vCPU"
+
 #. placeholder {0}: schedule(routine.crons)
 #: apps/web/src/components/bot-templates/bot-templates-dialog.tsx
-#: apps/web/src/pages/bot-share/BotSharePage.tsx
-msgid "{0}, paused until you turn it on"
-msgstr "{0}, paused until you turn it on"
+msgid "{0}, tạm dừng cho đến khi bạn bật"
+msgstr "{0}, tạm dừng cho đến khi bạn bật"
 
 #. placeholder {0}: dayLabel(point.date)
 #. placeholder {1}: number(point.totalTokens)
@@ -180,6 +218,11 @@ msgstr "{0}, paused until you turn it on"
 #: apps/web/src/pages/settings/UsageSettingsPanel.tsx
 msgid "{0}: {1} tokens, {2}"
 msgstr "{0}: {1} tokens, {2}"
+
+#. placeholder {0}: commerce.data.demoPercent
+#: apps/web/src/components/billing/CreditChoice.tsx
+msgid "{0}% off your first payment. Pay for 10 months with annual billing."
+msgstr "{0}% off your first payment. Pay for 10 months with annual billing."
 
 #. placeholder {0}: Math.round(used)
 #: apps/web/src/components/billing/PlanUsage.tsx
@@ -810,7 +853,6 @@ msgid "@{name}"
 msgstr "@{name}"
 
 #: apps/mobile/lib/bots/bot-template-copy.ts
-#: apps/web/src/components/bot-templates/bot-template-copy.ts
 msgid "**12 new since 8:00**\n"
 "\n"
 "**Reply needed**\n"
@@ -833,7 +875,6 @@ msgstr "**12 new since 8:00**\n"
 "**Low priority**: 7 newsletters and notifications"
 
 #: apps/mobile/lib/bots/bot-template-copy.ts
-#: apps/web/src/components/bot-templates/bot-template-copy.ts
 msgid "**2 pull requests are waiting on you**\n"
 "\n"
 "**#482 Add retry to webhook delivery**\n"
@@ -856,7 +897,6 @@ msgstr "**2 pull requests are waiting on you**\n"
 "Looks good. Suggested review: approve."
 
 #: apps/mobile/lib/bots/bot-template-copy.ts
-#: apps/web/src/components/bot-templates/bot-template-copy.ts
 msgid "**This week**\n"
 "\n"
 "**Open-source AI agents**\n"
@@ -879,7 +919,6 @@ msgstr "**This week**\n"
 "Nothing new on battery recycling."
 
 #: apps/mobile/lib/bots/bot-template-copy.ts
-#: apps/web/src/components/bot-templates/bot-template-copy.ts
 msgid "**Thursday**\n"
 "\n"
 "**Calendar**\n"
@@ -910,6 +949,15 @@ msgstr "**Thursday**\n"
 #: apps/web/src/components/billing/CreditChoice.tsx
 msgid "/ month"
 msgstr "/ month"
+
+#: apps/web/src/components/billing/CreditChoice.tsx
+msgid "/ year"
+msgstr "/ year"
+
+#. placeholder {0}: daily.toLocaleString(i18n.locale)
+#: apps/web/src/components/billing/CreditChoice.tsx
+msgid "≈ {0} VND per day"
+msgstr "≈ {0} VND per day"
 
 #: apps/mobile/components/integrations/connected-apps.tsx
 msgid "1 connector"
@@ -972,8 +1020,11 @@ msgstr "A kanban board of tickets your bots can work on"
 msgid "A model approves routine actions and asks you about the rest."
 msgstr "A model approves routine actions and asks you about the rest."
 
+#: apps/web/src/components/billing/CreditChoice.tsx
+msgid "A separate Space for each department"
+msgstr "A separate Space for each department"
+
 #: apps/mobile/lib/bots/bot-template-copy.ts
-#: apps/web/src/components/bot-templates/bot-template-copy.ts
 msgid "A weekly digest of what changed on topics you follow"
 msgstr "A weekly digest of what changed on topics you follow"
 
@@ -1013,6 +1064,7 @@ msgstr "Access token (optional)"
 #: apps/mobile/lib/inbox/use-inbox-header.ts
 #: apps/web/src/components/account/AccountMenu.tsx
 #: apps/web/src/pages/settings/AccountSettingsOverlay.tsx
+#: apps/web/src/pages/settings/settings-nav.ts
 msgid "Account"
 msgstr "Account"
 
@@ -1373,7 +1425,6 @@ msgid "Address line 2"
 msgstr "Address line 2"
 
 #: apps/mobile/app/(settings)/bot-template.tsx
-#: apps/web/src/components/bot-templates/bot-templates-dialog.tsx
 msgid "Adds"
 msgstr "Adds"
 
@@ -1394,6 +1445,7 @@ msgstr "Admin"
 #: apps/web/src/pages/onboarding/model-step.tsx
 #: apps/web/src/pages/routines/routine-editor/model-settings.tsx
 #: apps/web/src/pages/settings/AccountSettingsOverlay.tsx
+#: apps/web/src/pages/settings/settings-nav.ts
 msgid "Advanced"
 msgstr "Advanced"
 
@@ -1437,6 +1489,18 @@ msgstr "AI data sharing"
 msgid "AI models"
 msgstr "AI models"
 
+#: apps/web/src/pages/plugins/plugin-library.tsx
+msgid "AIKING"
+msgstr "AIKING"
+
+#: apps/web/src/components/billing/CreditChoice.tsx
+msgid "AIKING community"
+msgstr "AIKING community"
+
+#: apps/mobile/app/(settings)/benefits.tsx
+msgid "AIKING ecosystem"
+msgstr "AIKING ecosystem"
+
 #: apps/mobile/app/(settings)/integrations.tsx
 #: apps/mobile/app/(settings)/vault.tsx
 #: apps/web/src/components/vault/VaultSettings.tsx
@@ -1474,6 +1538,10 @@ msgstr "All files"
 #: apps/web/src/pages/settings/UsageSettingsPanel.tsx
 msgid "All models"
 msgstr "All models"
+
+#: apps/web/src/components/billing/CreditChoice.tsx
+msgid "All premium bot collections"
+msgstr "All premium bot collections"
 
 #: apps/mobile/components/settings/space-availability.tsx
 #: apps/web/src/components/integrations/space-availability.tsx
@@ -1624,6 +1692,10 @@ msgstr "Always open {site}"
 msgid "Amount"
 msgstr "Amount"
 
+#: apps/web/src/pages/shell/host-computer-prompt.tsx
+msgid "Ẩn"
+msgstr "Ẩn"
+
 #: apps/web/src/pages/settings/MemorySettingsOverlay.tsx
 msgid "An external memory service for storing and recalling context across chats."
 msgstr "An external memory service for storing and recalling context across chats."
@@ -1713,6 +1785,10 @@ msgstr "Anyone at @{domain}"
 msgid "Anyone at @{ownerDomain}"
 msgstr "Anyone at @{ownerDomain}"
 
+#: apps/web/src/pages/routines/routine-editor/trigger-cards.tsx
+msgid "Anyone can register at this email provider. Use only your exact sender address."
+msgstr "Anyone can register at this email provider. Use only your exact sender address."
+
 #: apps/mobile/app/page-share.tsx
 #: apps/web/src/components/pages/SharePopover.tsx
 msgid "Anyone can view. Removes people you added."
@@ -1798,6 +1874,10 @@ msgstr "Apply now"
 #: apps/web/src/components/teach/SkillDraftCard.tsx
 msgid "Approval boundaries"
 msgstr "Approval boundaries"
+
+#: apps/web/src/components/messages/AskCard.tsx
+msgid "Approval expired. The action was not carried out."
+msgstr "Approval expired. The action was not carried out."
 
 #: apps/mobile/app/(settings)/models.tsx
 #: apps/web/src/pages/model-settings/ModelSettingsOverlay.tsx
@@ -2006,6 +2086,10 @@ msgstr "Auto-join"
 msgid "Automated senders"
 msgstr "Automated senders"
 
+#: apps/web/src/components/DesktopUpdates.tsx
+msgid "Available"
+msgstr "Available"
+
 #: apps/web/src/pages/routines/routine-editor/trigger-cards.tsx
 msgid "Available after saving"
 msgstr "Available after saving"
@@ -2020,9 +2104,21 @@ msgstr "Available credits"
 msgid "Available in"
 msgstr "Available in"
 
+#: apps/mobile/app/(settings)/benefits.tsx
+msgid "Available now"
+msgstr "Available now"
+
+#: apps/web/src/components/billing/CreditChoice.tsx
+msgid "Available to everyone"
+msgstr "Available to everyone"
+
 #: apps/web/src/components/vault/VaultItemEditor.tsx
 msgid "Available to shell commands as {commandVariable}"
 msgstr "Available to shell commands as {commandVariable}"
+
+#: apps/mobile/app/(settings)/benefits.tsx
+msgid "Available with Team"
+msgstr "Available with Team"
 
 #: apps/web/src/pages/shell/bots/avatar-studio-popover.tsx
 msgid "Avatar Studio"
@@ -2034,7 +2130,6 @@ msgstr "Avatar Studio"
 #: apps/mobile/components/integrations/add-custom-integration.tsx
 #: apps/mobile/components/integrations/integration-detail.tsx
 #: apps/mobile/components/vault/vault-item-sheet.tsx
-#: apps/web/src/components/bot-templates/bot-templates-dialog.tsx
 #: apps/web/src/components/integrations/plugin-marketplace.tsx
 #: apps/web/src/components/integrations/skills-dialog.tsx
 #: apps/web/src/components/settings/SettingsPageHeader.tsx
@@ -2092,9 +2187,43 @@ msgstr "Back to sign in"
 msgid "Back to VNBot"
 msgstr "Back to VNBot"
 
+#: apps/web/src/components/DesktopUpdates.tsx
+msgid "Background worker"
+msgstr "Background worker"
+
+#: apps/mobile/app/(settings)/bot-templates.tsx
+#: apps/web/src/components/bot-templates/bot-templates-dialog.tsx
+msgid "Bản"
+msgstr "Bản"
+
+#: apps/web/src/pages/bot-share/BotSharePage.tsx
+msgid "Bạn cần xác minh email để nhận bot từ link này."
+msgstr "Bạn cần xác minh email để nhận bot từ link này."
+
+#: apps/web/src/pages/plugins/use-plugin-connections.ts
+#: apps/web/src/pages/shell/chat/message-cards.tsx
+msgid "Bạn chưa cấp quyền cho ứng dụng."
+msgstr "Bạn chưa cấp quyền cho ứng dụng."
+
+#: apps/web/src/components/bot-templates/bot-templates-dialog.tsx
+msgid "Bạn chưa thêm Mẫu bot nào."
+msgstr "Bạn chưa thêm Mẫu bot nào."
+
+#: apps/web/src/pages/shell/host-computer-prompt.tsx
+msgid "Bạn có thể chọn Bảo mật dữ liệu trong Cài đặt → Chung."
+msgstr "Bạn có thể chọn Bảo mật dữ liệu trong Cài đặt → Chung."
+
+#: apps/web/src/pages/plugins/plugin-library.tsx
+msgid "Bản mới"
+msgstr "Bản mới"
+
 #: apps/web/src/components/account/AccountAccess.tsx
 msgid "Bạn sẽ rời toàn bộ Không gian được mời trên máy chủ này. Tài khoản VNBot chính của bạn không bị xoá."
 msgstr "Bạn sẽ rời toàn bộ Không gian được mời trên máy chủ này. Tài khoản VNBot chính của bạn không bị xoá."
+
+#: apps/web/src/pages/shell/sidebar/sidebar-footer.tsx
+msgid "Bảng việc"
+msgstr "Bảng việc"
 
 #: apps/web/src/pages/shell/bots/avatar-studio-popover.tsx
 msgid "Bánh chưng"
@@ -2111,6 +2240,10 @@ msgstr "Bank transfer activates automatically after confirmation."
 #: apps/web/src/pages/billing/PrepaidPaymentPage.tsx
 msgid "Bank transfer QR code"
 msgstr "Bank transfer QR code"
+
+#: apps/web/src/pages/shell/host-computer-prompt.tsx
+msgid "Bảo mật dữ liệu"
+msgstr "Bảo mật dữ liệu"
 
 #: apps/web/src/components/models/ProviderSettingsForm.tsx
 msgid "Base URL"
@@ -2145,6 +2278,10 @@ msgstr "Bearer token"
 msgid "Bearer token (optional)"
 msgstr "Bearer token (optional)"
 
+#: apps/web/src/pages/settings/settings-nav.ts
+msgid "Benefits"
+msgstr "Benefits"
+
 #: apps/web/src/components/billing/CreditChoice.tsx
 msgid "Billed {yearPrice} once a year"
 msgstr "Billed {yearPrice} once a year"
@@ -2161,6 +2298,12 @@ msgstr "Billing"
 #: apps/web/src/components/vault/VaultItemEditor.tsx
 msgid "Billing address"
 msgstr "Billing address"
+
+#: apps/web/src/components/billing/CreditChoice.tsx
+#: apps/web/src/components/billing/PhoneTrialDialog.tsx
+#: packages/i18n/src/user-error.ts
+msgid "Billing is not available yet"
+msgstr "Billing is not available yet"
 
 #: apps/mobile/app/paywall.tsx
 #: apps/web/src/components/billing/PlanControls.tsx
@@ -2187,11 +2330,14 @@ msgstr "Blocked"
 msgid "Bỏ"
 msgstr "Bỏ"
 
+#: apps/web/src/components/bot-templates/bot-templates-dialog.tsx
+msgid "Bộ mẫu mới đang được soạn."
+msgstr "Bộ mẫu mới đang được soạn."
+
 #: apps/mobile/app/_layout.tsx
 #: apps/mobile/app/(settings)/account.tsx
 #: apps/mobile/app/(settings)/labs.tsx
 #: apps/web/src/pages/settings/LabsSettingsPanel.tsx
-#: apps/web/src/pages/shell/sidebar/sidebar-footer.tsx
 #: apps/web/src/pages/space/Board.tsx
 msgid "Board"
 msgstr "Board"
@@ -2228,6 +2374,7 @@ msgstr "bot"
 #: apps/mobile/lib/thread/thread-voice.ts
 #: apps/web/src/pages/integrations/IntegrationSetup.tsx
 #: apps/web/src/pages/settings/MessagingSettingsPanel.tsx
+#: apps/web/src/pages/settings/settings-nav.ts
 #: apps/web/src/pages/settings/UsageSettingsPanel.tsx
 #: apps/web/src/pages/shell/bots/avatar-studio-popover.tsx
 #: apps/web/src/pages/shell/chat/message-view.tsx
@@ -2247,6 +2394,20 @@ msgstr "Bot"
 msgid "Bot actions"
 msgstr "Bot actions"
 
+#: apps/web/src/components/integrations/skills-dialog.tsx
+#: apps/web/src/pages/plugins/PluginsOverlay.tsx
+#: apps/web/src/pages/shell/use-palette-actions.ts
+msgid "Bot catalog"
+msgstr "Bot catalog"
+
+#: apps/web/src/components/billing/CreditChoice.tsx
+msgid "Bot collections for your workflows"
+msgstr "Bot collections for your workflows"
+
+#: apps/web/src/pages/settings/settings-nav.ts
+msgid "Bot computer"
+msgstr "Bot computer"
+
 #: packages/i18n/src/page-review.ts
 msgid "Bot couldn't draft a revision"
 msgstr "Bot couldn't draft a revision"
@@ -2254,6 +2415,10 @@ msgstr "Bot couldn't draft a revision"
 #: packages/i18n/src/page-review.ts
 msgid "Bot draft requested"
 msgstr "Bot draft requested"
+
+#: apps/web/src/pages/shell/host-computer-prompt.tsx
+msgid "Bot dùng file và ứng dụng ngay trên máy của bạn. Không cần cài thêm."
+msgstr "Bot dùng file và ứng dụng ngay trên máy của bạn. Không cần cài thêm."
 
 #: apps/web/src/components/spaces/SharedSpaceRules.tsx
 msgid "Bot dùng tài khoản ứng dụng của người đang nhắn"
@@ -2267,6 +2432,18 @@ msgstr "Bot email addresses"
 #: apps/web/src/components/teach/TeachRecordingChrome.tsx
 msgid "Bot is watching, not acting"
 msgstr "Bot is watching, not acting"
+
+#: apps/web/src/pages/shell/host-computer-prompt.tsx
+msgid "Bot làm việc ở đâu?"
+msgstr "Bot làm việc ở đâu?"
+
+#: apps/web/src/pages/shell/host-computer-prompt.tsx
+msgid "Bot làm việc ở: {label}"
+msgstr "Bot làm việc ở: {label}"
+
+#: apps/web/src/pages/shell/host-computer-prompt.tsx
+msgid "Bot làm việc trong máy bot riêng, không truy cập file của bạn. Cần Docker và khoảng 3 GB ổ trống. Nên có 8 GB RAM, máy bot dùng tối đa 2 GB RAM."
+msgstr "Bot làm việc trong máy bot riêng, không truy cập file của bạn. Cần Docker và khoảng 3 GB ổ trống. Nên có 8 GB RAM, máy bot dùng tối đa 2 GB RAM."
 
 #: apps/mobile/components/settings/space-bots-model.tsx
 msgid "Bot models"
@@ -2286,14 +2463,16 @@ msgid "Bot style"
 msgstr "Bot style"
 
 #: apps/mobile/app/(settings)/_layout.tsx
-#: apps/web/src/components/bot-templates/bot-templates-dialog.tsx
-#: apps/web/src/pages/shell/use-palette-actions.ts
 msgid "Bot templates"
 msgstr "Bot templates"
 
 #: apps/web/src/pages/settings/MessagingSettingsPanel.tsx
 msgid "Bot token"
 msgstr "Bot token"
+
+#: apps/web/src/pages/shell/host-computer-prompt.tsx
+msgid "Bot và cuộc trò chuyện trên máy này không tự chuyển lên VNBot Cloud."
+msgstr "Bot và cuộc trò chuyện trên máy này không tự chuyển lên VNBot Cloud."
 
 #: apps/web/src/pages/routines/routine-editor/model-settings.tsx
 msgid "Bot's model"
@@ -2324,6 +2503,10 @@ msgstr "Bots and their own chats stay."
 #: packages/i18n/src/vault.ts
 msgid "Bots can use each imported login until you change its Bots setting."
 msgstr "Bots can use each imported login until you change its Bots setting."
+
+#: apps/web/src/components/billing/CreditChoice.tsx
+msgid "Bots run on your computer"
+msgstr "Bots run on your computer"
 
 #: apps/mobile/app/paywall.tsx
 msgid "Bots with their own computer"
@@ -2379,6 +2562,10 @@ msgstr "Build {revision}"
 #: apps/web/src/pages/space/KnowledgeSection.tsx
 msgid "Built-in"
 msgstr "Built-in"
+
+#: apps/web/src/components/billing/CreditChoice.tsx
+msgid "Business"
+msgstr "Business"
 
 #: apps/mobile/components/cards/ask-receipt.tsx
 #: apps/web/src/components/messages/AskCard.tsx
@@ -2464,6 +2651,23 @@ msgstr "Calls, dictation, and replies read aloud."
 #: apps/mobile/lib/thread/send/thread-attachments.ts
 msgid "Camera"
 msgstr "Camera"
+
+#: apps/mobile/app/(settings)/bot-template.tsx
+#: apps/web/src/components/bot-templates/bot-templates-dialog.tsx
+msgid "Cần có"
+msgstr "Cần có"
+
+#: apps/web/src/pages/shell/host-computer-prompt.tsx
+msgid "Cần gói VNBot Cloud. Bot vẫn làm việc trên máy bot đám mây khi bạn tắt máy."
+msgstr "Cần gói VNBot Cloud. Bot vẫn làm việc trên máy bot đám mây khi bạn tắt máy."
+
+#: apps/web/src/pages/shell/host-computer-prompt.tsx
+msgid "Cần kết nối mạng để dùng VNBot Cloud."
+msgstr "Cần kết nối mạng để dùng VNBot Cloud."
+
+#: apps/web/src/pages/shell/host-computer-prompt.tsx
+msgid "Cần khoảng 3 GB ổ trống cho máy bot."
+msgstr "Cần khoảng 3 GB ổ trống cho máy bot."
 
 #: apps/web/src/components/pages/SharePopover.tsx
 msgid "Can view without signing in"
@@ -2615,6 +2819,20 @@ msgstr "Cancelled"
 msgid "Cancelled trials have no computer hours."
 msgstr "Cancelled trials have no computer hours."
 
+#: packages/i18n/src/user-error.ts
+msgid "Cannot send a code right now. Try again later."
+msgstr "Cannot send a code right now. Try again later."
+
+#: apps/mobile/app/(settings)/bot-template.tsx
+#: apps/web/src/components/bot-templates/bot-templates-dialog.tsx
+#: apps/web/src/pages/plugins/plugin-library.tsx
+msgid "Cập nhật"
+msgstr "Cập nhật"
+
+#: apps/mobile/app/(settings)/bot-template.tsx
+msgid "Cập nhật Mẫu bot?"
+msgstr "Cập nhật Mẫu bot?"
+
 #: apps/mobile/lib/vault/secret-destination.ts
 #: apps/mobile/lib/vault/vault.ts
 #: apps/web/src/components/vault/kinds.tsx
@@ -2751,7 +2969,6 @@ msgid "Chats"
 msgstr "Chats"
 
 #: apps/web/src/components/computers/ComputersUnavailableHint.tsx
-#: apps/web/src/pages/shell/host-computer-prompt.tsx
 msgid "Check again"
 msgstr "Check again"
 
@@ -2819,17 +3036,34 @@ msgstr "Checking your bots"
 #: apps/web/src/components/DesktopUpdates.tsx
 #: apps/web/src/components/integrations/personal-composio.tsx
 #: apps/web/src/components/ServerUpdateSection.tsx
-#: apps/web/src/pages/shell/host-computer-prompt.tsx
 msgid "Checking…"
 msgstr "Checking…"
+
+#: apps/mobile/components/cards/SkillSavedCard.tsx
+#: apps/web/src/pages/shell/chat/message-cards.tsx
+msgid "Chỉ giữ cho tôi"
+msgstr "Chỉ giữ cho tôi"
+
+#: apps/web/src/pages/shell/bots/bot-file-import.tsx
+msgid "Chọn file khác"
+msgstr "Chọn file khác"
 
 #: apps/web/src/components/RemotePortal.tsx
 msgid "Chọn gói để dùng"
 msgstr "Chọn gói để dùng"
 
+#: apps/web/src/pages/bot-share/BotSharePage.tsx
+msgid "Chọn gói Starter hoặc gói Team"
+msgstr "Chọn gói Starter hoặc gói Team"
+
 #: apps/web/src/pages/shell/meetings/meeting-calendar.tsx
 msgid "Choose"
 msgstr "Choose"
+
+#. placeholder {0}: offer.name
+#: apps/web/src/components/billing/CreditChoice.tsx
+msgid "Choose {0}"
+msgstr "Choose {0}"
 
 #: apps/web/src/pages/shell/bots/avatar-studio-popover.tsx
 msgid "Choose a bot shape, color, or upload an image"
@@ -2881,6 +3115,10 @@ msgstr "Choose folder"
 msgid "Choose how to use VNBot"
 msgstr "Choose how to use VNBot"
 
+#: apps/web/src/components/billing/CreditChoice.tsx
+msgid "Choose how your AI team works"
+msgstr "Choose how your AI team works"
+
 #: apps/web/src/pages/shell/bots/agent-import.tsx
 msgid "Choose your {home} folder, or a backup of it."
 msgstr "Choose your {home} folder, or a backup of it."
@@ -2908,9 +3146,32 @@ msgstr "Chosen bots"
 msgid "Chưa bật"
 msgstr "Chưa bật"
 
+#: apps/web/src/pages/shell/host-computer-prompt.tsx
+msgid "Chưa chọn"
+msgstr "Chưa chọn"
+
+#: apps/web/src/components/bot-templates/bot-templates-dialog.tsx
+msgid "Chưa có bản mới."
+msgstr "Chưa có bản mới."
+
 #: apps/web/src/components/RemotePortal.tsx
 msgid "Chưa có máy nào để kết nối."
 msgstr "Chưa có máy nào để kết nối."
+
+#: apps/mobile/app/(settings)/bot-template.tsx
+#: apps/web/src/components/bot-templates/bot-templates-dialog.tsx
+msgid "Chưa có trong danh mục kết nối"
+msgstr "Chưa có trong danh mục kết nối"
+
+#: apps/mobile/app/(settings)/bot-template.tsx
+#: apps/web/src/components/bot-templates/bot-templates-dialog.tsx
+msgid "Chưa kết nối"
+msgstr "Chưa kết nối"
+
+#: apps/mobile/app/(settings)/bot-template.tsx
+#: apps/web/src/components/bot-templates/bot-templates-dialog.tsx
+msgid "Chưa kiểm tra được kết nối"
+msgstr "Chưa kiểm tra được kết nối"
 
 #: apps/web/src/components/RemotePortal.tsx
 msgid "Chưa mở được máy này. Vui lòng thử lại."
@@ -2923,6 +3184,14 @@ msgstr "Chưa nhận được mã? Gửi lại sau {resendLabel}"
 #: apps/web/src/pages/Downloads.tsx
 msgid "Chưa tải được danh sách bản cài. Vui lòng thử lại sau."
 msgstr "Chưa tải được danh sách bản cài. Vui lòng thử lại sau."
+
+#: apps/mobile/app/(settings)/bot-template.tsx
+msgid "Chưa tạo được bản của tôi"
+msgstr "Chưa tạo được bản của tôi"
+
+#: apps/web/src/pages/shell/bots/bot-file-import.tsx
+msgid "Chưa xem được file bot."
+msgstr "Chưa xem được file bot."
 
 #: apps/web/src/components/RemoteSettings.tsx
 msgid "Chuyển"
@@ -3018,10 +3287,6 @@ msgstr "Clearing…"
 msgid "Close"
 msgstr "Close"
 
-#: apps/web/src/components/bot-templates/bot-templates-dialog.tsx
-msgid "Close bot templates"
-msgstr "Close bot templates"
-
 #: apps/web/src/pages/shell/chat/message-cards.tsx
 msgid "Close chart"
 msgstr "Close chart"
@@ -3110,6 +3375,10 @@ msgid "Cloud agent"
 msgstr "Cloud agent"
 
 #: apps/web/src/components/billing/CreditChoice.tsx
+msgid "Cloud bot computer that runs even when your computer is off"
+msgstr "Cloud bot computer that runs even when your computer is off"
+
+#: apps/web/src/components/billing/CreditChoice.tsx
 msgid "Cloud computer with {vcpus} vCPU and {memoryGb} GB RAM"
 msgstr "Cloud computer with {vcpus} vCPU and {memoryGb} GB RAM"
 
@@ -3117,6 +3386,20 @@ msgstr "Cloud computer with {vcpus} vCPU and {memoryGb} GB RAM"
 #: apps/web/src/components/computers/CloudComputerSizes.tsx
 msgid "Cloud computers"
 msgstr "Cloud computers"
+
+#: apps/mobile/app/(settings)/bot-templates.tsx
+#: apps/web/src/components/bot-templates/bot-templates-dialog.tsx
+#: apps/web/src/pages/shell/chat/chat-header.tsx
+msgid "Có bản mới"
+msgstr "Có bản mới"
+
+#: apps/web/src/components/bot-templates/bot-templates-dialog.tsx
+msgid "Có trong gói Starter"
+msgstr "Có trong gói Starter"
+
+#: apps/web/src/components/bot-templates/bot-templates-dialog.tsx
+msgid "Có trong gói Team"
+msgstr "Có trong gói Team"
 
 #: apps/mobile/app/sign-in.tsx
 #: apps/mobile/components/thread/ask-block.tsx
@@ -3166,6 +3449,11 @@ msgstr "column {index}"
 msgid "Comfortable"
 msgstr "Comfortable"
 
+#: apps/mobile/app/(settings)/benefits.tsx
+#: apps/mobile/components/billing/prepaid-plans.tsx
+msgid "Coming soon"
+msgstr "Coming soon"
+
 #: apps/web/src/pages/integrations/McpServerForm.tsx
 #: apps/web/src/pages/routines/routine-editor/trigger-cards.tsx
 msgid "Command"
@@ -3200,6 +3488,10 @@ msgstr "Comments"
 #: packages/i18n/src/plugin-catalog.ts
 msgid "Communication"
 msgstr "Communication"
+
+#: apps/web/src/components/billing/CreditChoice.tsx
+msgid "Community bot catalog"
+msgstr "Community bot catalog"
 
 #: apps/web/src/pages/settings/AccountSettingsOverlay.tsx
 msgid "Compact"
@@ -3242,6 +3534,11 @@ msgstr "Composio connected"
 #: apps/mobile/components/computers/computer-mode-picker.tsx
 #: apps/web/src/components/computers/ComputerCard.tsx
 #: apps/web/src/pages/shell/bots/bot-panel.tsx
+msgid "Computer"
+msgstr "Computer"
+
+#: apps/web/src/pages/settings/settings-nav.ts
+msgctxt "settings navigation group"
 msgid "Computer"
 msgstr "Computer"
 
@@ -3312,7 +3609,6 @@ msgstr "Computer-use model…"
 
 #: apps/mobile/app/(settings)/_layout.tsx
 #: apps/mobile/app/(settings)/account.tsx
-#: apps/web/src/pages/settings/settings-nav.ts
 msgid "Computers"
 msgstr "Computers"
 
@@ -3328,6 +3624,17 @@ msgstr "Computers are off on this server."
 #: packages/i18n/src/run-error.ts
 msgid "Computers are unavailable right now. Try again later."
 msgstr "Computers are unavailable right now. Try again later."
+
+#: apps/web/src/components/billing/BillingOverview.tsx
+msgid "Còn {days} ngày"
+msgstr "Còn {days} ngày"
+
+#. placeholder {0}: (invoice.amountMinor - invoice.receivedAmount).toLocaleString("vi-VN")
+#. placeholder {0}: remainingAmount.toLocaleString("vi-VN")
+#: apps/web/src/components/billing/BillingOverview.tsx
+#: apps/web/src/pages/billing/PrepaidPaymentPage.tsx
+msgid "Còn thiếu {0} đ"
+msgstr "Còn thiếu {0} đ"
 
 #: apps/web/src/pages/space/KnowledgeSection.tsx
 msgid "Confirm delete"
@@ -3347,6 +3654,10 @@ msgstr "Confirm password"
 #: apps/web/src/components/integrations/plugin-marketplace.tsx
 msgid "Confirm removal"
 msgstr "Confirm removal"
+
+#: apps/web/src/pages/plugins/plugin-library.tsx
+msgid "Cộng đồng"
+msgstr "Cộng đồng"
 
 #: apps/mobile/app/(settings)/integrations.tsx
 #: apps/mobile/app/(settings)/messaging.tsx
@@ -3483,7 +3794,6 @@ msgstr "Connected"
 #: apps/mobile/app/(settings)/computers.tsx
 #: apps/mobile/app/(settings)/plugin.tsx
 #: apps/mobile/lib/cards/app-connect.ts
-#: apps/web/src/components/bot-templates/bot-templates-dialog.tsx
 #: apps/web/src/components/computers/ComputerDeviceSettings.tsx
 #: apps/web/src/components/integrations/IntegrationSetup.tsx
 #: apps/web/src/components/integrations/plugin-marketplace.tsx
@@ -3562,9 +3872,17 @@ msgstr "Connector"
 msgid "Contact"
 msgstr "Contact"
 
+#: apps/web/src/components/billing/CreditChoice.tsx
+msgid "Contact AIKING"
+msgstr "Contact AIKING"
+
 #: apps/mobile/lib/billing/self-hosted-support.ts
 msgid "Contact support"
 msgstr "Contact support"
+
+#: apps/web/src/components/billing/CreditChoice.tsx
+msgid "Contact us"
+msgstr "Contact us"
 
 #: apps/mobile/app/(settings)/vault.tsx
 #: apps/web/src/components/vault/kinds.tsx
@@ -3761,6 +4079,10 @@ msgstr "Copy rows"
 msgid "Copy share link"
 msgstr "Copy share link"
 
+#: apps/web/src/components/DesktopUpdates.tsx
+msgid "Copy support info"
+msgstr "Copy support info"
+
 #: apps/mobile/components/thread/routine-event-row.tsx
 msgid "Copy URL"
 msgstr "Copy URL"
@@ -3810,7 +4132,6 @@ msgid "Could not attach files"
 msgstr "Could not attach files"
 
 #: apps/mobile/components/cards/AppConnectCard.tsx
-#: apps/web/src/pages/shell/chat/message-cards.tsx
 msgid "Could not authorize this app"
 msgstr "Could not authorize this app"
 
@@ -3869,6 +4190,10 @@ msgstr "Could not change who can view this page. Try again."
 msgid "Could not check teaching status. Refresh the view to continue."
 msgstr "Could not check teaching status. Refresh the view to continue."
 
+#: apps/web/src/components/DesktopUpdates.tsx
+msgid "Could not check VNBot. Try again."
+msgstr "Could not check VNBot. Try again."
+
 #: apps/mobile/lib/bots/bot-lifecycle.ts
 #: apps/web/src/pages/shell/create-delete-dialogs.tsx
 msgid "Could not clear conversation"
@@ -3908,7 +4233,6 @@ msgstr "Could not complete the update. Try again."
 #: apps/mobile/components/integrations/use-connection-actions.ts
 #: apps/web/src/components/integrations/IntegrationSetup.tsx
 #: apps/web/src/pages/integrations/SlackInstallCallback.tsx
-#: apps/web/src/pages/plugins/use-plugin-connections.ts
 #: apps/web/src/pages/settings/MessagingSettingsPanel.tsx
 msgid "Could not connect"
 msgstr "Could not connect"
@@ -3961,6 +4285,10 @@ msgstr "Could not connect to the computer screen"
 msgid "Could not continue"
 msgstr "Could not continue"
 
+#: apps/web/src/components/DesktopUpdates.tsx
+msgid "Could not copy support info."
+msgstr "Could not copy support info."
+
 #: apps/mobile/lib/auth/use-subscription-sign-in.ts
 msgid "Could not copy the code. Try again."
 msgstr "Could not copy the code. Try again."
@@ -4000,7 +4328,6 @@ msgid "Could not create space"
 msgstr "Could not create space"
 
 #: apps/mobile/app/(settings)/bot-template.tsx
-#: apps/web/src/components/bot-templates/bot-templates-dialog.tsx
 msgid "Could not create the bot"
 msgstr "Could not create the bot"
 
@@ -4206,6 +4533,10 @@ msgstr "Could not load approval rules"
 msgid "Could not load artifacts."
 msgstr "Could not load artifacts."
 
+#: apps/mobile/app/(settings)/benefits.tsx
+msgid "Could not load benefits. Try again"
+msgstr "Could not load benefits. Try again"
+
 #: apps/mobile/app/(settings)/billing.tsx
 #: apps/mobile/app/paywall.tsx
 #: apps/web/src/pages/settings/BillingSettingsPanel.tsx
@@ -4320,6 +4651,10 @@ msgstr "Could not load memory"
 msgid "Could not load model settings"
 msgstr "Could not load model settings"
 
+#: apps/web/src/pages/onboarding/Onboarding.tsx
+msgid "Could not load models"
+msgstr "Could not load models"
+
 #: apps/mobile/app/pages.tsx
 msgid "Could not load pages."
 msgstr "Could not load pages."
@@ -4364,7 +4699,6 @@ msgstr "Could not load skill"
 
 #: apps/mobile/app/(settings)/bot-template.tsx
 #: apps/mobile/app/(settings)/bot-templates.tsx
-#: apps/web/src/components/bot-templates/bot-templates-dialog.tsx
 msgid "Could not load templates"
 msgstr "Could not load templates"
 
@@ -4427,6 +4761,7 @@ msgid "Could not move the ticket"
 msgstr "Could not move the ticket"
 
 #: apps/mobile/app/paywall.tsx
+#: apps/mobile/components/billing/prepaid-plans.tsx
 #: apps/web/src/components/billing/CreditChoice.tsx
 #: apps/web/src/pages/auth/Paywall.tsx
 #: apps/web/src/pages/onboarding/use-onboarding-model.ts
@@ -4455,10 +4790,6 @@ msgstr "Could not open message"
 #: apps/mobile/app/(settings)/model-connection.tsx
 msgid "Could not open security settings. Try again."
 msgstr "Could not open security settings. Try again."
-
-#: apps/web/src/components/bot-templates/bot-templates-dialog.tsx
-msgid "Could not open the bot"
-msgstr "Could not open the bot"
 
 #: apps/mobile/lib/auth/use-subscription-sign-in.ts
 msgid "Could not open the sign-in page. Try again."
@@ -4727,7 +5058,6 @@ msgid "Could not save spending limit"
 msgstr "Could not save spending limit"
 
 #: apps/web/src/pages/onboarding/Onboarding.tsx
-#: apps/web/src/pages/shell/host-computer-prompt.tsx
 msgid "Could not save that choice"
 msgstr "Could not save that choice"
 
@@ -4888,10 +5218,6 @@ msgstr "Could not start teaching"
 #: apps/mobile/lib/thread/thread-voice.ts
 msgid "Could not start the call"
 msgstr "Could not start the call"
-
-#: apps/web/src/pages/shell/host-computer-prompt.tsx
-msgid "Could not start the isolated computer service for bots. Allow {hostLabel} to let bots work directly with files on this machine, or restart the app to try again."
-msgstr "Could not start the isolated computer service for bots. Allow {hostLabel} to let bots work directly with files on this machine, or restart the app to try again."
 
 #: apps/mobile/components/cards/AskActions.tsx
 msgid "Could not submit answer"
@@ -5120,7 +5446,6 @@ msgid "Create account"
 msgstr "Create account"
 
 #: apps/mobile/app/(settings)/bot-template.tsx
-#: apps/web/src/components/bot-templates/bot-templates-dialog.tsx
 #: apps/web/src/lib/builtin-tool-labels.ts
 msgid "Create bot"
 msgstr "Create bot"
@@ -5148,6 +5473,7 @@ msgstr "Create new payment order"
 
 #: apps/mobile/app/new-organization.tsx
 #: apps/web/src/components/spaces/CreateOrganizationDialog.tsx
+#: apps/web/src/pages/settings/OrganizationSettingsPanel.tsx
 msgid "Create organization"
 msgstr "Create organization"
 
@@ -5231,7 +5557,6 @@ msgstr "Creating space: {detail}"
 #: apps/mobile/app/new-organization.tsx
 #: apps/mobile/app/new-space.tsx
 #: apps/web/src/components/bot-shares/bot-share-dialog.tsx
-#: apps/web/src/components/bot-templates/bot-templates-dialog.tsx
 #: apps/web/src/pages/shell/bots/agent-import.tsx
 #: apps/web/src/pages/shell/create-delete-dialogs.tsx
 #: apps/web/src/pages/space/GroupPanel.tsx
@@ -5275,6 +5600,11 @@ msgstr "Cron"
 #: apps/web/src/pages/routines/RoutineSchedule.tsx
 msgid "Cron expression"
 msgstr "Cron expression"
+
+#: apps/mobile/app/(settings)/bot-templates.tsx
+#: apps/web/src/components/bot-templates/bot-templates-dialog.tsx
+msgid "Của tôi"
+msgstr "Của tôi"
 
 #: apps/mobile/app/(settings)/spending-limit.tsx
 #: apps/web/src/components/billing/SpendingLimitSettings.tsx
@@ -5335,9 +5665,28 @@ msgstr "Customize {setting}"
 msgid "Customize bot avatar"
 msgstr "Customize bot avatar"
 
+#: apps/web/src/pages/plugins/plugin-library.tsx
+msgid "Đã cài"
+msgstr "Đã cài"
+
 #: apps/web/src/pages/auth/Auth.tsx
 msgid "Đã gửi mã mới. Mã cũ không dùng được nữa."
 msgstr "Đã gửi mã mới. Mã cũ không dùng được nữa."
+
+#: apps/web/src/components/bot-templates/bot-templates-dialog.tsx
+msgid "Đã kết nối"
+msgstr "Đã kết nối"
+
+#. placeholder {0}: block.name
+#: apps/mobile/components/cards/SkillSavedCard.tsx
+#: apps/web/src/pages/shell/chat/message-cards.tsx
+msgid "Đã lưu “{0}” vào kỹ năng cá nhân."
+msgstr "Đã lưu “{0}” vào kỹ năng cá nhân."
+
+#. placeholder {0}: order.overpaidAmount.toLocaleString("vi-VN")
+#: apps/web/src/pages/billing/PrepaidPaymentPage.tsx
+msgid "Đã nhận thừa {0} đ. AIKING sẽ liên hệ để hoàn lại."
+msgstr "Đã nhận thừa {0} đ. AIKING sẽ liên hệ để hoàn lại."
 
 #: apps/web/src/pages/Downloads.tsx
 msgid "Đã sao chép"
@@ -5353,6 +5702,15 @@ msgstr "Daily"
 msgid "Daily check-ins on unfinished work"
 msgstr "Daily check-ins on unfinished work"
 
+#: apps/mobile/app/(settings)/bot-template.tsx
+#: apps/web/src/components/bot-templates/bot-templates-dialog.tsx
+msgid "Đang dùng bản của tôi"
+msgstr "Đang dùng bản của tôi"
+
+#: apps/web/src/pages/plugins/plugin-library.tsx
+msgid "Đang dùng bản mới nhất."
+msgstr "Đang dùng bản mới nhất."
+
 #: apps/web/src/components/RemoteSettings.tsx
 msgid "Đang kết nối"
 msgstr "Đang kết nối"
@@ -5361,9 +5719,27 @@ msgstr "Đang kết nối"
 msgid "Đang kết nối tới máy…"
 msgstr "Đang kết nối tới máy…"
 
+#: apps/mobile/app/(settings)/bot-template.tsx
+#: apps/web/src/components/bot-templates/bot-templates-dialog.tsx
+msgid "Đang kiểm tra kết nối"
+msgstr "Đang kiểm tra kết nối"
+
+#: apps/web/src/pages/shell/host-computer-prompt.tsx
+msgid "Đang kiểm tra…"
+msgstr "Đang kiểm tra…"
+
+#: apps/web/src/pages/plugins/plugin-library.tsx
+msgid "Đang tải plugin"
+msgstr "Đang tải plugin"
+
+#: apps/web/src/components/bot-templates/bot-templates-dialog.tsx
 #: apps/web/src/components/RemotePortal.tsx
 msgid "Đang tải…"
 msgstr "Đang tải…"
+
+#: apps/web/src/components/bot-templates/bot-templates-dialog.tsx
+msgid "Đang tạo…"
+msgstr "Đang tạo…"
 
 #: apps/web/src/App.tsx
 msgid "Danh sách máy"
@@ -5384,6 +5760,10 @@ msgstr "Data"
 msgid "Data"
 msgstr "Data"
 
+#: apps/web/src/components/DesktopUpdates.tsx
+msgid "Database"
+msgstr "Database"
+
 #: apps/web/src/pages/settings/UsageSettingsPanel.tsx
 msgid "Date range"
 msgstr "Date range"
@@ -5401,6 +5781,12 @@ msgstr "day"
 msgid "Day {days}"
 msgstr "Day {days}"
 
+#. placeholder {0}: block.botName
+#: apps/mobile/components/cards/SkillSavedCard.tsx
+#: apps/web/src/pages/shell/chat/message-cards.tsx
+msgid "Dạy cho {0}"
+msgstr "Dạy cho {0}"
+
 #: apps/web/src/pages/shell/chat/message-cards.tsx
 msgid "Day-to-day work"
 msgstr "Day-to-day work"
@@ -5409,6 +5795,11 @@ msgstr "Day-to-day work"
 #: packages/i18n/src/cron.ts
 msgid "days"
 msgstr "days"
+
+#: apps/mobile/app/(settings)/bot-template.tsx
+#: apps/web/src/components/bot-templates/bot-templates-dialog.tsx
+msgid "Để sau"
+msgstr "Để sau"
 
 #: apps/mobile/app/(settings)/messaging.tsx
 #: apps/mobile/components/calls/IncomingCall.tsx
@@ -5702,6 +6093,10 @@ msgstr "Denied"
 msgid "Deny"
 msgstr "Deny"
 
+#: apps/web/src/components/billing/CreditChoice.tsx
+msgid "Deployment support from AIKING"
+msgstr "Deployment support from AIKING"
+
 #: apps/web/src/lib/tool-activity-label.ts
 #: apps/web/src/pages/space/Board.tsx
 msgid "Description"
@@ -5916,20 +6311,8 @@ msgid "Display name"
 msgstr "Display name"
 
 #: apps/web/src/pages/shell/host-computer-prompt.tsx
-msgid "Docker"
-msgstr "Docker"
-
-#: apps/web/src/pages/shell/host-computer-prompt.tsx
-msgid "Docker is installed, but this account does not have permission to use it. Allow {hostLabel} to let bots work directly with files on this machine, or grant Docker access and restart the app."
-msgstr "Docker is installed, but this account does not have permission to use it. Allow {hostLabel} to let bots work directly with files on this machine, or grant Docker access and restart the app."
-
-#: apps/web/src/pages/shell/host-computer-prompt.tsx
-msgid "Docker is not installed or not running on this machine. Allow {hostLabel} to let bots work directly with your local files and tools."
-msgstr "Docker is not installed or not running on this machine. Allow {hostLabel} to let bots work directly with your local files and tools."
-
-#: apps/web/src/pages/shell/host-computer-prompt.tsx
-msgid "Docker limits access to your computer for added security. Using {hostLabel} lets bots work with your local files and tools."
-msgstr "Docker limits access to your computer for added security. Using {hostLabel} lets bots work with your local files and tools."
+msgid "Docker đang tắt."
+msgstr "Docker đang tắt."
 
 #: apps/web/src/pages/shell/sidebar/sidebar-footer.tsx
 msgid "Docs"
@@ -5939,13 +6322,15 @@ msgstr "Docs"
 msgid "Document changed. Reopen to edit the latest version."
 msgstr "Document changed. Reopen to edit the latest version."
 
+#: apps/web/src/pages/shell/host-computer-prompt.tsx
+msgid "Đổi"
+msgstr "Đổi"
+
 #: apps/web/src/pages/auth/Auth.tsx
 msgid "Đổi email khác"
 msgstr "Đổi email khác"
 
-#: apps/web/src/components/account/AccountAccess.tsx
 #: apps/web/src/components/account/AccountMenu.tsx
-#: apps/web/src/components/RemoteSettings.tsx
 #: apps/web/src/pages/shell/sidebar/sidebar-footer.tsx
 msgid "Đổi máy chủ"
 msgstr "Đổi máy chủ"
@@ -5977,6 +6362,10 @@ msgstr "Don’t have an account?"
 msgid "Done"
 msgstr "Done"
 
+#: apps/web/src/components/bot-templates/bot-templates-dialog.tsx
+msgid "Đóng Kho bot"
+msgstr "Đóng Kho bot"
+
 #: apps/mobile/components/computers/computer-keyboard-bar.tsx
 msgid "Down"
 msgstr "Down"
@@ -5991,6 +6380,10 @@ msgstr "Downgrade at renewal"
 #: apps/web/src/pages/space/KnowledgeSection.tsx
 msgid "Download"
 msgstr "Download"
+
+#: apps/web/src/components/DesktopUpdates.tsx
+msgid "Download .deb installer"
+msgstr "Download .deb installer"
 
 #. placeholder {0}: props.name
 #: apps/web/src/components/messages/ArtifactFileCard.tsx
@@ -6013,6 +6406,10 @@ msgstr "Download CSV"
 #: apps/web/src/components/pages/DownloadPdfButton.tsx
 msgid "Download PDF"
 msgstr "Download PDF"
+
+#: apps/web/src/components/billing/CreditChoice.tsx
+msgid "Download the free app"
+msgstr "Download the free app"
 
 #: apps/web/src/components/DesktopOnly.tsx
 msgid "Download VNBot"
@@ -6046,6 +6443,14 @@ msgstr "Draft skill"
 msgid "Drag, drop, or paste an image"
 msgstr "Drag, drop, or paste an image"
 
+#: apps/web/src/components/RemoteSettings.tsx
+msgid "Dữ liệu của mỗi máy là riêng, không tự đồng bộ giữa các máy."
+msgstr "Dữ liệu của mỗi máy là riêng, không tự đồng bộ giữa các máy."
+
+#: apps/mobile/app/(settings)/bot-template.tsx
+msgid "Dùng lời dặn mới"
+msgstr "Dùng lời dặn mới"
+
 #: apps/web/src/components/RemotePortal.tsx
 msgid "Dùng thử miễn phí"
 msgstr "Dùng thử miễn phí"
@@ -6066,13 +6471,17 @@ msgstr "e.g. Mobbin"
 msgid "Each name can be used once."
 msgstr "Each name can be used once."
 
-#: apps/web/src/components/billing/PhoneTrialDialog.tsx
-msgid "Each phone number can be used once for a free trial."
-msgstr "Each phone number can be used once for a free trial."
+#: apps/web/src/components/billing/CreditChoice.tsx
+msgid "Earlier access to new AIKING bot collections"
+msgstr "Earlier access to new AIKING bot collections"
 
 #: packages/i18n/src/page-review.ts
 msgid "Earlier revision"
 msgstr "Earlier revision"
+
+#: apps/mobile/app/(settings)/benefits.tsx
+msgid "Early members (sample)"
+msgstr "Early members (sample)"
 
 #: apps/mobile/app/(settings)/vault.tsx
 #: apps/mobile/app/bot-profile.tsx
@@ -6157,6 +6566,10 @@ msgstr "Embedded"
 msgid "Enable {0}"
 msgstr "Enable {0}"
 
+#: apps/web/src/components/spaces/SpaceMembersSettings.tsx
+msgid "Enable remote access and keep this computer online to invite Space members."
+msgstr "Enable remote access and keep this computer online to invite Space members."
+
 #: apps/web/src/pages/model-settings/compatible-model-fields.tsx
 msgid "Enabled models"
 msgstr "Enabled models"
@@ -6201,6 +6614,10 @@ msgstr "Enter a server URL"
 #: packages/i18n/src/user-error.ts
 msgid "Enter a valid email"
 msgstr "Enter a valid email"
+
+#: packages/i18n/src/user-error.ts
+msgid "Enter a valid phone number."
+msgstr "Enter a valid phone number."
 
 #: apps/web/src/components/bot-shares/bot-share-dialog.tsx
 msgid "Enter a valid recipient limit between 1 and {BOT_SHARE_MAX_RECIPIENTS_LIMIT}."
@@ -6418,6 +6835,10 @@ msgstr "Expiry"
 msgid "Expiry date must be in the future."
 msgstr "Expiry date must be in the future."
 
+#: apps/mobile/app/(settings)/benefits.tsx
+msgid "Explore Starter and Team plans"
+msgstr "Explore Starter and Team plans"
+
 #: apps/mobile/app/bot-settings.tsx
 #: apps/web/src/components/audit/AuditLog.tsx
 #: apps/web/src/components/settings/AccountDataSettings.tsx
@@ -6498,6 +6919,23 @@ msgstr "Fields to compare (optional)"
 #: packages/i18n/src/search.ts
 msgid "File"
 msgstr "File"
+
+#. placeholder {0}: (usage.fileBytes / 1e9).toLocaleString("vi-VN")
+#: apps/web/src/components/billing/BillingOverview.tsx
+msgid "File {0} GB"
+msgstr "File {0} GB"
+
+#: apps/web/src/pages/shell/host-computer-prompt.tsx
+msgid "File bot đã làm ở chế độ cũ vẫn ở đó, chế độ mới bắt đầu trống."
+msgstr "File bot đã làm ở chế độ cũ vẫn ở đó, chế độ mới bắt đầu trống."
+
+#: apps/web/src/pages/shell/bots/bot-file-import.tsx
+msgid "File bot không hợp lệ."
+msgstr "File bot không hợp lệ."
+
+#: apps/web/src/pages/shell/bots/bot-file-import.tsx
+msgid "File bot quá lớn."
+msgstr "File bot quá lớn."
 
 #: apps/web/src/pages/routines/routine-editor/trigger-cards.tsx
 msgid "Files or folders on the computer"
@@ -6601,6 +7039,10 @@ msgstr "Finishing MCP connection…"
 msgid "Focus message"
 msgstr "Focus message"
 
+#: apps/web/src/components/billing/CreditChoice.tsx
+msgid "For businesses"
+msgstr "For businesses"
+
 #: apps/web/src/lib/builtin-tool-labels.ts
 msgid "Forget memory"
 msgstr "Forget memory"
@@ -6616,12 +7058,17 @@ msgstr "Forgot password?"
 
 #: apps/mobile/app/paywall.tsx
 #: apps/web/src/components/billing/CreditChoice.tsx
+#: apps/web/src/components/bot-templates/bot-templates-dialog.tsx
 msgid "Free"
 msgstr "Free"
 
 #: apps/web/src/pages/auth/AdminAccessPage.tsx
 msgid "Free access"
 msgstr "Free access"
+
+#: apps/web/src/components/billing/CreditChoice.tsx
+msgid "Free app"
+msgstr "Free app"
 
 #: apps/web/src/pages/auth/AdminAccessPage.tsx
 msgid "Free months"
@@ -6772,12 +7219,20 @@ msgstr "Get your project key"
 msgid "Getting ready"
 msgstr "Getting ready"
 
+#: apps/web/src/components/billing/BillingOverview.tsx
+msgid "Gia hạn"
+msgstr "Gia hạn"
+
 #: apps/mobile/lib/routines/routine.ts
 #: apps/web/src/pages/routines/routine-editor/add-trigger-menu.tsx
 #: apps/web/src/pages/routines/routine-editor/trigger-cards.tsx
 #: apps/web/src/pages/routines/RoutineList.tsx
 msgid "Git event"
 msgstr "Git event"
+
+#: apps/mobile/app/(settings)/bot-template.tsx
+msgid "Giữ lời dặn của tôi"
+msgstr "Giữ lời dặn của tôi"
 
 #: apps/mobile/app/invite.tsx
 #: apps/web/src/components/spaces/InviteDialog.tsx
@@ -6791,6 +7246,14 @@ msgstr "Go home"
 #: apps/web/src/pages/shell/keyboard-shortcuts-dialog.tsx
 msgid "Go to bot"
 msgstr "Go to bot"
+
+#: apps/web/src/components/billing/BillingOverview.tsx
+msgid "Gói của {organizationName}"
+msgstr "Gói của {organizationName}"
+
+#: apps/web/src/components/billing/BillingOverview.tsx
+msgid "Gói và thanh toán"
+msgstr "Gói và thanh toán"
 
 #: apps/web/src/pages/auth/AdminAccessPage.tsx
 msgid "Grant"
@@ -6850,6 +7313,10 @@ msgstr "Groups left with fewer than two bots are deleted too, including their me
 msgid "Gửi lại mã"
 msgstr "Gửi lại mã"
 
+#: apps/web/src/components/billing/BillingOverview.tsx
+msgid "Hạn mức bot làm việc tháng này"
+msgstr "Hạn mức bot làm việc tháng này"
+
 #: apps/mobile/app/computer.tsx
 #: apps/web/src/pages/shell/computers/computer-release-actions.tsx
 msgid "Hand back control"
@@ -6876,6 +7343,10 @@ msgstr "Hang up, then enter the code on screen."
 #: apps/mobile/app/(settings)/general.tsx
 msgid "Haptics"
 msgstr "Haptics"
+
+#: apps/web/src/pages/shell/host-computer-prompt.tsx
+msgid "Hãy cập nhật ứng dụng để đổi chế độ."
+msgstr "Hãy cập nhật ứng dụng để đổi chế độ."
 
 #: apps/mobile/app/(settings)/mcp-server.tsx
 #: apps/web/src/pages/routines/routine-editor/trigger-cards.tsx
@@ -6925,6 +7396,10 @@ msgstr "Hello {name}, {bot} here."
 msgid "Hello, {bot} here."
 msgstr "Hello, {bot} here."
 
+#: apps/mobile/app/(settings)/billing.tsx
+msgid "Hết hạn"
+msgstr "Hết hạn"
+
 #: apps/mobile/app/bot-settings.tsx
 msgid "Hi, I'm {name}."
 msgstr "Hi, I'm {name}."
@@ -6951,7 +7426,7 @@ msgstr "Hide"
 msgid "Hide {field}"
 msgstr "Hide {field}"
 
-#: apps/mobile/components/thread/message-bubble.tsx
+#: apps/mobile/components/thread/agent-event-label.tsx
 msgid "Hide {label}"
 msgstr "Hide {label}"
 
@@ -7072,8 +7547,17 @@ msgstr "https://example.com/mcp"
 msgid "https://example.com/openapi.json"
 msgstr "https://example.com/openapi.json"
 
+#: apps/web/src/components/bot-templates/bot-templates-dialog.tsx
+msgid "Hướng dẫn"
+msgstr "Hướng dẫn"
+
+#: apps/web/src/pages/shell/host-computer-prompt.tsx
+msgid "Hướng dẫn cài Docker"
+msgstr "Hướng dẫn cài Docker"
+
 #: apps/web/src/components/account/AccountAccess.tsx
 #: apps/web/src/components/RemoteSettings.tsx
+#: apps/web/src/pages/shell/host-computer-prompt.tsx
 msgid "Hủy"
 msgstr "Hủy"
 
@@ -7207,7 +7691,6 @@ msgid "Inbox & email"
 msgstr "Inbox & email"
 
 #: apps/mobile/lib/bots/bot-template-copy.ts
-#: apps/web/src/components/bot-templates/bot-template-copy.ts
 msgid "Inbox triage"
 msgstr "Inbox triage"
 
@@ -7221,9 +7704,17 @@ msgstr "Include API keys"
 msgid "Included"
 msgstr "Included"
 
+#: apps/web/src/components/billing/CreditChoice.tsx
+msgid "Included with every plan"
+msgstr "Included with every plan"
+
 #: apps/web/src/components/call/VoiceChatCard.tsx
 msgid "Incoming call"
 msgstr "Incoming call"
+
+#: apps/web/src/components/billing/CreditChoice.tsx
+msgid "Individuals and small teams"
+msgstr "Individuals and small teams"
 
 #: apps/web/src/pages/settings/UsageSettingsPanel.tsx
 msgid "Input"
@@ -7262,9 +7753,8 @@ msgstr "Instruction history"
 #: apps/mobile/app/(settings)/bot-template.tsx
 #: apps/mobile/app/bot-settings.tsx
 #: apps/mobile/components/cards/AskActions.tsx
-#: apps/web/src/components/bot-templates/bot-templates-dialog.tsx
+#: apps/web/src/components/bot-shares/snapshot-content.tsx
 #: apps/web/src/components/messages/AskCard.tsx
-#: apps/web/src/pages/bot-share/BotSharePage.tsx
 #: apps/web/src/pages/shell/bots/agent-import-plan.tsx
 #: apps/web/src/pages/shell/bots/instruction-settings.tsx
 msgid "Instructions"
@@ -7481,10 +7971,6 @@ msgstr "Keep memories"
 msgid "Keep tool results whole"
 msgstr "Keep tool results whole"
 
-#: apps/web/src/pages/settings/settings-nav.ts
-msgid "Kết nối"
-msgstr "Kết nối"
-
 #: apps/web/src/components/RemotePortal.tsx
 #: apps/web/src/components/RemoteSettings.tsx
 msgid "Kết nối tới máy khác"
@@ -7508,22 +7994,94 @@ msgstr "Keyboard shortcuts"
 msgid "Keys"
 msgstr "Keys"
 
+#: apps/mobile/app/(settings)/bot-templates.tsx
+#: apps/web/src/components/bot-templates/bot-templates-dialog.tsx
+msgid "Khám phá"
+msgstr "Khám phá"
+
 #: apps/web/src/pages/shell/bots/avatar-studio-popover.tsx
 msgid "Khăn rằn"
 msgstr "Khăn rằn"
+
+#: apps/mobile/app/(settings)/bot-templates.tsx
+#: apps/web/src/components/bot-templates/bot-templates-dialog.tsx
+msgid "Kho bot"
+msgstr "Kho bot"
+
+#: apps/web/src/pages/shell/host-computer-prompt.tsx
+msgid "Khởi động lại và thử lại"
+msgstr "Khởi động lại và thử lại"
+
+#: apps/mobile/app/(settings)/bot-template.tsx
+#: apps/web/src/components/bot-templates/bot-templates-dialog.tsx
+msgid "Không cập nhật được bot"
+msgstr "Không cập nhật được bot"
+
+#: apps/web/src/pages/shell/host-computer-prompt.tsx
+msgid "Không khởi động được dịch vụ máy bot. Hãy khởi động lại ứng dụng."
+msgstr "Không khởi động được dịch vụ máy bot. Hãy khởi động lại ứng dụng."
+
+#: apps/web/src/pages/shell/host-computer-prompt.tsx
+msgid "Không lưu được chế độ"
+msgstr "Không lưu được chế độ"
+
+#: apps/web/src/components/bot-templates/bot-templates-dialog.tsx
+msgid "Không mở được bot"
+msgstr "Không mở được bot"
 
 #: apps/web/src/components/RemotePortal.tsx
 #: apps/web/src/components/RemoteSettings.tsx
 msgid "Không tải được danh sách máy."
 msgstr "Không tải được danh sách máy."
 
+#: apps/web/src/components/bot-templates/bot-templates-dialog.tsx
+msgid "Không tải được Kho bot"
+msgstr "Không tải được Kho bot"
+
+#: apps/web/src/components/bot-templates/bot-templates-dialog.tsx
+msgid "Không tạo được bot"
+msgstr "Không tạo được bot"
+
+#: apps/web/src/pages/plugins/plugin-library.tsx
+msgid "Không thể cập nhật plugin."
+msgstr "Không thể cập nhật plugin."
+
+#: apps/web/src/pages/plugins/use-plugin-connections.ts
+#: apps/web/src/pages/shell/chat/message-cards.tsx
+msgid "Không thể kết nối ứng dụng."
+msgstr "Không thể kết nối ứng dụng."
+
 #: apps/web/src/components/account/AccountAccess.tsx
 msgid "Không thể rời khỏi máy chủ này"
 msgstr "Không thể rời khỏi máy chủ này"
 
+#: apps/web/src/components/bot-templates/bot-templates-dialog.tsx
+msgid "Không tìm thấy Mẫu bot này."
+msgstr "Không tìm thấy Mẫu bot này."
+
+#: apps/web/src/pages/plugins/plugin-library.tsx
+msgid "Không tìm thấy plugin."
+msgstr "Không tìm thấy plugin."
+
+#: apps/web/src/pages/shell/host-computer-prompt.tsx
+msgid "Khuyên dùng"
+msgstr "Khuyên dùng"
+
+#: apps/web/src/pages/plugins/plugin-library.tsx
+msgid "Kiểm tra cập nhật"
+msgstr "Kiểm tra cập nhật"
+
+#: apps/mobile/app/(settings)/bot-template.tsx
+msgid "Kiến thức thiết lập"
+msgstr "Kiến thức thiết lập"
+
 #: apps/mobile/app/(settings)/vault.tsx
 msgid "Kind"
 msgstr "Kind"
+
+#: apps/web/src/components/bot-templates/bot-templates-dialog.tsx
+msgid "Kỹ năng"
+msgstr "Kỹ năng"
 
 #: apps/mobile/components/vault/login-fields-editor.tsx
 #: apps/mobile/components/vault/vault-item-editor.tsx
@@ -7559,6 +8117,10 @@ msgstr "Large"
 msgid "Large (uses {rate}× hours)"
 msgstr "Large (uses {rate}× hours)"
 
+#: apps/web/src/components/billing/CreditChoice.tsx
+msgid "Large cloud bot computer"
+msgstr "Large cloud bot computer"
+
 #: apps/web/src/pages/shell/composer/composer.tsx
 msgid "Large paste"
 msgstr "Large paste"
@@ -7586,6 +8148,10 @@ msgstr "Later"
 #: apps/web/src/lib/builtin-tool-labels.ts
 msgid "Launch app"
 msgstr "Launch app"
+
+#: apps/web/src/components/billing/CreditChoice.tsx
+msgid "Launch offer"
+msgstr "Launch offer"
 
 #: apps/web/src/components/models/ProviderSettingsForm.tsx
 msgid "Learn from conversations"
@@ -7671,6 +8237,14 @@ msgstr "Link copied"
 #: apps/web/src/pages/settings/MessagingSettingsPanel.tsx
 msgid "Link DMs"
 msgstr "Link DMs"
+
+#: apps/web/src/pages/bot-share/BotSharePage.tsx
+msgid "Link này đã bị thu hồi."
+msgstr "Link này đã bị thu hồi."
+
+#: apps/web/src/pages/bot-share/BotSharePage.tsx
+msgid "Link này đã hết lượt nhận."
+msgstr "Link này đã hết lượt nhận."
 
 #: apps/web/src/lib/builtin-tool-labels.ts
 msgid "List calendar events"
@@ -7833,7 +8407,6 @@ msgstr "Loading voice providers…"
 #: apps/mobile/components/integrations/integration-plugins.tsx
 #: apps/mobile/components/thread/thread-list-controls.tsx
 #: apps/web/src/components/bot-shares/bot-share-dialog.tsx
-#: apps/web/src/components/bot-templates/bot-templates-dialog.tsx
 #: apps/web/src/components/integrations/plugin-marketplace.tsx
 #: apps/web/src/components/integrations/skills-dialog.tsx
 #: apps/web/src/components/PageLoading.tsx
@@ -7854,17 +8427,13 @@ msgstr "Loading voice providers…"
 msgid "Loading…"
 msgstr "Loading…"
 
-#: apps/web/src/pages/shell/host-computer-prompt.tsx
-msgid "Local access lets bots run commands without asking. Avoid it on shared or public servers."
-msgstr "Local access lets bots run commands without asking. Avoid it on shared or public servers."
-
 #: apps/web/src/components/ServerUpdateSection.tsx
 msgid "Local changes are in the way."
 msgstr "Local changes are in the way."
 
-#: apps/web/src/pages/shell/host-computer-prompt.tsx
-msgid "Local computer access requires the latest desktop app."
-msgstr "Local computer access requires the latest desktop app."
+#: apps/web/src/components/DesktopUpdates.tsx
+msgid "Local service"
+msgstr "Local service"
 
 #: apps/web/src/App.tsx
 #: apps/web/src/components/account/AccountMenu.tsx
@@ -7925,6 +8494,10 @@ msgstr "Looks like it contains a key"
 #: packages/i18n/src/thinking-level.ts
 msgid "Low"
 msgstr "Low"
+
+#: apps/web/src/components/billing/BillingOverview.tsx
+msgid "Lưu trữ"
+msgstr "Lưu trữ"
 
 #: apps/mobile/app/artifacts.tsx
 #: apps/web/src/pages/space/Artifacts.tsx
@@ -8030,6 +8603,10 @@ msgstr "Markdown table"
 msgid "Marketing"
 msgstr "Marketing"
 
+#: apps/web/src/components/bot-templates/bot-templates-dialog.tsx
+msgid "Mẫu bot vừa thay đổi. Vui lòng xem lại."
+msgstr "Mẫu bot vừa thay đổi. Vui lòng xem lại."
+
 #: packages/i18n/src/thinking-level.ts
 msgid "Max"
 msgstr "Max"
@@ -8053,9 +8630,39 @@ msgstr "Maximum output tokens"
 msgid "Maximum output tokens must be below the context limit."
 msgstr "Maximum output tokens must be below the context limit."
 
+#. placeholder {0}: (usage.computerBytes / 1e9).toLocaleString("vi-VN")
+#: apps/web/src/components/billing/BillingOverview.tsx
+msgid "Máy bot {0} GB"
+msgstr "Máy bot {0} GB"
+
+#: apps/web/src/pages/shell/host-computer-prompt.tsx
+msgid "Máy bot chưa bật, nhờ chủ máy chọn Bảo mật dữ liệu"
+msgstr "Máy bot chưa bật, nhờ chủ máy chọn Bảo mật dữ liệu"
+
+#: apps/web/src/components/computers/BackupWarning.tsx
+msgid "Máy bot chưa được sao lưu ({size} / giới hạn {limit})."
+msgstr "Máy bot chưa được sao lưu ({size} / giới hạn {limit})."
+
+#: apps/web/src/components/computers/BackupWarning.tsx
+msgid "Máy bot chưa được sao lưu vì vượt giới hạn {limit}."
+msgstr "Máy bot chưa được sao lưu vì vượt giới hạn {limit}."
+
+#: apps/web/src/pages/shell/host-computer-prompt.tsx
+msgid "Máy bot chưa sẵn sàng"
+msgstr "Máy bot chưa sẵn sàng"
+
 #: apps/web/src/pages/Downloads.tsx
 msgid "Máy chủ Linux (Debian, Ubuntu): chạy lệnh này để cài hoặc cập nhật."
 msgstr "Máy chủ Linux (Debian, Ubuntu): chạy lệnh này để cài hoặc cập nhật."
+
+#: apps/web/src/pages/shell/host-computer-prompt.tsx
+msgid "Máy chưa cài Docker."
+msgstr "Máy chưa cài Docker."
+
+#: apps/mobile/app/(settings)/bot-template.tsx
+#: apps/web/src/components/bot-templates/bot-templates-dialog.tsx
+msgid "Máy của bạn"
+msgstr "Máy của bạn"
 
 #: apps/web/src/components/RemotePortal.tsx
 msgid "Máy đã dùng trước không còn để kết nối."
@@ -8072,6 +8679,10 @@ msgstr "Máy kia sẽ mất kết nối từ xa."
 #: apps/web/src/components/RemoteMachine.tsx
 msgid "Máy này đang tắt hoặc mất mạng."
 msgstr "Máy này đang tắt hoặc mất mạng."
+
+#: packages/i18n/src/computer-usage.ts
+msgid "Máy nhỏ"
+msgstr "Máy nhỏ"
 
 #: apps/web/src/components/models/ProviderSettingsForm.tsx
 msgid "MCP endpoint"
@@ -8321,8 +8932,8 @@ msgstr "minutes"
 msgid "Missed call"
 msgstr "Missed call"
 
+#: apps/web/src/components/bot-templates/bot-templates-dialog.tsx
 #: apps/web/src/components/RemotePortal.tsx
-#: apps/web/src/components/RemoteSettings.tsx
 msgid "Mở"
 msgstr "Mở"
 
@@ -8379,6 +8990,11 @@ msgstr "Model picker in chat"
 #: apps/mobile/components/cards/run-error-sheet.tsx
 msgid "Model provider"
 msgstr "Model provider"
+
+#: apps/mobile/app/(settings)/bot-template.tsx
+#: apps/web/src/components/bot-templates/bot-templates-dialog.tsx
+msgid "Model tạo ảnh"
+msgstr "Model tạo ảnh"
 
 #: apps/mobile/components/composer/composer-model-chip.tsx
 #: apps/web/src/pages/shell/chat/chat-model-picker.tsx
@@ -8469,9 +9085,12 @@ msgid "More apps"
 msgstr "More apps"
 
 #: apps/mobile/lib/bots/bot-template-copy.ts
-#: apps/web/src/components/bot-templates/bot-template-copy.ts
 msgid "Morning briefing"
 msgstr "Morning briefing"
+
+#: apps/web/src/pages/plugins/plugin-library.tsx
+msgid "Một số nguồn plugin chưa tải được."
+msgstr "Một số nguồn plugin chưa tải được."
 
 #: apps/mobile/components/models/model-role-settings.tsx
 #: apps/web/src/pages/model-settings/ModelRoleSettings.tsx
@@ -8511,6 +9130,10 @@ msgstr "Muted"
 #: apps/web/src/components/computers/ComputerProviderSettings.tsx
 msgid "My computers"
 msgstr "My computers"
+
+#: apps/web/src/components/billing/PlanControls.tsx
+msgid "Năm"
+msgstr "Năm"
 
 #: apps/mobile/app/(settings)/mcp-server.tsx
 #: apps/mobile/app/(settings)/organization.tsx
@@ -8578,6 +9201,11 @@ msgstr "Name your Bot"
 msgid "Names and terms (optional)"
 msgstr "Names and terms (optional)"
 
+#: apps/mobile/app/(settings)/bot-template.tsx
+#: apps/web/src/components/bot-templates/bot-templates-dialog.tsx
+msgid "Năng lực chính thức"
+msgstr "Năng lực chính thức"
+
 #: apps/web/src/lib/chat/roster-status.ts
 msgid "Needs an answer"
 msgstr "Needs an answer"
@@ -8628,6 +9256,10 @@ msgstr "Needs you"
 #: apps/web/src/pages/shell/bots/import-status.ts
 msgid "Needs: {names}"
 msgstr "Needs: {names}"
+
+#: apps/web/src/components/DesktopUpdates.tsx
+msgid "Network"
+msgstr "Network"
 
 #: apps/mobile/components/settings/approval-settings-rows.tsx
 #: apps/web/src/components/settings/ApprovalRulesSettings.tsx
@@ -8810,6 +9442,15 @@ msgstr "Next week"
 msgid "Ngoại tuyến"
 msgstr "Ngoại tuyến"
 
+#: apps/web/src/pages/shell/bots/bot-file-import.tsx
+msgid "Nhận bot"
+msgstr "Nhận bot"
+
+#: apps/web/src/pages/shell/bots/agent-import.tsx
+#: apps/web/src/pages/shell/bots/bot-file-import.tsx
+msgid "Nhập file bot"
+msgstr "Nhập file bot"
+
 #. placeholder {0}: email.trim()
 #: apps/web/src/pages/auth/Auth.tsx
 msgid "Nhập mã 6 số vừa được gửi tới <0>{0}</0>. Mã có hiệu lực trong 10 phút."
@@ -8818,6 +9459,10 @@ msgstr "Nhập mã 6 số vừa được gửi tới <0>{0}</0>. Mã có hiệu 
 #: apps/web/src/lib/tool-activity-label.ts
 msgid "No"
 msgstr "No"
+
+#: packages/i18n/src/user-error.ts
+msgid "No account uses this phone number. Enter a different number."
+msgstr "No account uses this phone number. Enter a different number."
 
 #: apps/mobile/app/(settings)/ai-data-sharing.tsx
 msgid "No AI services configured."
@@ -8846,6 +9491,10 @@ msgstr "No auth"
 msgid "No authentication"
 msgstr "No authentication"
 
+#: apps/web/src/components/billing/CreditChoice.tsx
+msgid "No automatic charges"
+msgstr "No automatic charges"
+
 #. js-lingui-explicit-id
 #: packages/i18n/src/vault.ts
 msgid "No bots"
@@ -8859,14 +9508,6 @@ msgstr "No bots"
 #: apps/web/src/pages/space/GroupPanel.tsx
 msgid "No bots match"
 msgstr "No bots match"
-
-#: apps/web/src/components/billing/PhoneTrialDialog.tsx
-msgid "No card required. Enter your Vietnamese phone number to receive a one-time verification code."
-msgstr "No card required. Enter your Vietnamese phone number to receive a one-time verification code."
-
-#: apps/web/src/components/billing/CreditChoice.tsx
-msgid "No card required. Verify your phone number to start immediately."
-msgstr "No card required. Verify your phone number to start immediately."
 
 #: apps/mobile/lib/pages/page-review-comments.tsx
 msgid "No comments yet."
@@ -8945,6 +9586,10 @@ msgstr "No messages yet"
 #: apps/web/src/pages/model-settings/ModelSettingsOverlay.tsx
 msgid "No model catalog is available."
 msgstr "No model catalog is available."
+
+#: apps/web/src/components/billing/CreditChoice.tsx
+msgid "No offers yet."
+msgstr "No offers yet."
 
 #: apps/web/src/pages/shell/bots/use-agent-import-source.ts
 msgid "No OpenClaw, Hermes or agent document found."
@@ -9066,6 +9711,10 @@ msgstr "No usage for this selection."
 #: packages/i18n/src/vault.ts
 msgid "No website and password columns found."
 msgstr "No website and password columns found."
+
+#: apps/web/src/components/bot-templates/bot-templates-dialog.tsx
+msgid "Nội dung mẫu"
+msgstr "Nội dung mẫu"
 
 #: apps/web/src/pages/shell/bots/avatar-studio-popover.tsx
 msgid "Nón"
@@ -9362,7 +10011,6 @@ msgstr "Only you"
 #: apps/mobile/app/(settings)/wallet.tsx
 #: apps/mobile/app/pages.tsx
 #: apps/mobile/components/cards/ImportSetupCard.tsx
-#: apps/web/src/components/bot-templates/bot-templates-dialog.tsx
 #: apps/web/src/components/computers/ComputerCard.tsx
 #: apps/web/src/components/messages/markdown-link-prompt.tsx
 #: apps/web/src/components/pages/PagesList.tsx
@@ -9444,6 +10092,10 @@ msgstr "Open navigation"
 #: apps/web/src/lib/builtin-tool-labels.ts
 msgid "Open path"
 msgstr "Open path"
+
+#: apps/web/src/components/spaces/SpaceMembersSettings.tsx
+msgid "Open remote access settings"
+msgstr "Open remote access settings"
 
 #: apps/web/src/components/models/SubscriptionSignInSteps.tsx
 msgid "Open settings"
@@ -9536,6 +10188,7 @@ msgstr "Or paste an API key"
 
 #: apps/mobile/app/(settings)/_layout.tsx
 #: apps/web/src/components/computers/ComputerProviderSettings.tsx
+#: apps/web/src/pages/settings/settings-nav.ts
 msgid "Organization"
 msgstr "Organization"
 
@@ -9687,9 +10340,21 @@ msgstr "Pages this group builds for you appear here."
 msgid "Pages this group builds for you appear here. Ask for a dashboard, tracker or plan to make one."
 msgstr "Pages this group builds for you appear here. Ask for a dashboard, tracker or plan to make one."
 
+#: apps/web/src/components/billing/CreditChoice.tsx
+msgid "Paid plans also include"
+msgstr "Paid plans also include"
+
 #: apps/web/src/lib/builtin-tool-labels.ts
 msgid "Paid request"
 msgstr "Paid request"
+
+#: apps/mobile/app/(settings)/benefits.tsx
+msgid "Partner offers"
+msgstr "Partner offers"
+
+#: apps/web/src/components/billing/CreditChoice.tsx
+msgid "Partner offers with eligibility requirements"
+msgstr "Partner offers with eligibility requirements"
 
 #: apps/mobile/app/(settings)/profile.tsx
 #: apps/web/src/components/account/PasskeySettings.tsx
@@ -9795,6 +10460,10 @@ msgstr "Pay {price} by bank transfer to extend your plan for one year."
 msgid "Pay by bank transfer to switch to {targetName}. Your new period extends from your current expiry date."
 msgstr "Pay by bank transfer to switch to {targetName}. Your new period extends from your current expiry date."
 
+#: apps/web/src/components/billing/CreditChoice.tsx
+msgid "Pay by QR bank transfer"
+msgstr "Pay by QR bank transfer"
+
 #: apps/web/src/lib/tool-activity-label.ts
 msgid "Pay on {site}?"
 msgstr "Pay on {site}?"
@@ -9854,6 +10523,14 @@ msgstr "Personal"
 #: apps/web/src/pages/plugins/source-form.tsx
 msgid "Personal access token"
 msgstr "Personal access token"
+
+#: apps/web/src/pages/shell/bots/bot-file-import.tsx
+msgid "Phiên bản file bot chưa được hỗ trợ."
+msgstr "Phiên bản file bot chưa được hỗ trợ."
+
+#: apps/web/src/pages/shell/host-computer-prompt.tsx
+msgid "Phiên bản này chưa hỗ trợ máy bot riêng trên hệ điều hành này."
+msgstr "Phiên bản này chưa hỗ trợ máy bot riêng trên hệ điều hành này."
 
 #: apps/mobile/components/vault/vault-item-editor.tsx
 #: apps/mobile/components/vault/vault-item-sheet.tsx
@@ -9920,6 +10597,7 @@ msgstr "Plain HTTP does not pair this computer. Use HTTPS, or a loopback server.
 
 #: apps/mobile/app/(settings)/billing.tsx
 #: apps/web/src/components/billing/ModelCredits.tsx
+#: apps/web/src/pages/settings/settings-nav.ts
 msgid "Plan"
 msgstr "Plan"
 
@@ -9954,12 +10632,18 @@ msgstr "Plugin"
 msgid "Plugin GitHub URL"
 msgstr "Plugin GitHub URL"
 
+#: apps/web/src/pages/plugins/plugin-library.tsx
+msgid "Plugin này không chạy trên bản VNBot hiện tại."
+msgstr "Plugin này không chạy trên bản VNBot hiện tại."
+
 #: apps/web/src/pages/plugins/AdminPluginsPage.tsx
 msgid "Plugin submissions"
 msgstr "Plugin submissions"
 
 #: apps/mobile/app/(settings)/skills.tsx
 #: apps/web/src/components/integrations/skills-dialog.tsx
+#: apps/web/src/pages/plugins/plugin-library.tsx
+#: apps/web/src/pages/plugins/PluginsOverlay.tsx
 msgid "Plugins"
 msgstr "Plugins"
 
@@ -9982,13 +10666,20 @@ msgid "Post to group"
 msgstr "Post to group"
 
 #: apps/mobile/lib/bots/bot-template-copy.ts
-#: apps/web/src/components/bot-templates/bot-template-copy.ts
 msgid "PR reviewer"
 msgstr "PR reviewer"
 
 #: apps/web/src/pages/settings/AccountSettingsOverlay.tsx
 msgid "Preferences"
 msgstr "Preferences"
+
+#: apps/web/src/components/billing/CreditChoice.tsx
+msgid "Premium bot collections and official updates"
+msgstr "Premium bot collections and official updates"
+
+#: apps/web/src/components/billing/CreditChoice.tsx
+msgid "Premium bot collections with official updates"
+msgstr "Premium bot collections with official updates"
 
 #. js-lingui-explicit-id
 #: packages/i18n/src/meeting.ts
@@ -10041,6 +10732,10 @@ msgstr "Previous settings sections"
 #: packages/i18n/src/routine-approval.ts
 msgid "Previously: {value}"
 msgstr "Previously: {value}"
+
+#: apps/mobile/app/(settings)/benefits.tsx
+msgid "Price protected until"
+msgstr "Price protected until"
 
 #: apps/web/src/pages/space/board-views.tsx
 #: apps/web/src/pages/space/Board.tsx
@@ -10154,6 +10849,7 @@ msgstr "Pull request"
 msgid "Put your bots to work"
 msgstr "Put your bots to work"
 
+#: apps/web/src/components/bot-templates/bot-templates-dialog.tsx
 #: apps/web/src/components/RemoteMachine.tsx
 #: apps/web/src/pages/Downloads.tsx
 msgid "Quay lại"
@@ -10175,6 +10871,11 @@ msgstr "Quote"
 #: apps/web/src/pages/shell/keyboard-shortcuts-dialog.tsx
 msgid "Quote selection"
 msgstr "Quote selection"
+
+#: apps/mobile/app/(settings)/_layout.tsx
+#: apps/mobile/app/(settings)/account.tsx
+msgid "Quyền lợi"
+msgstr "Quyền lợi"
 
 #: apps/mobile/app/(settings)/account.tsx
 msgid "Rate VNBot"
@@ -10487,10 +11188,6 @@ msgstr "Rejecting…"
 msgid "Reload"
 msgstr "Reload"
 
-#: apps/web/src/pages/billing/PrepaidPaymentPage.tsx
-msgid "Remaining balance to activate your plan"
-msgstr "Remaining balance to activate your plan"
-
 #: apps/web/src/lib/builtin-tool-labels.ts
 msgid "Remember"
 msgstr "Remember"
@@ -10498,6 +11195,10 @@ msgstr "Remember"
 #: apps/web/src/pages/shell/bot-capability-map.tsx
 msgid "Remember things"
 msgstr "Remember things"
+
+#: apps/web/src/pages/settings/settings-nav.ts
+msgid "Remote access"
+msgstr "Remote access"
 
 #: apps/mobile/components/integrations/add-custom-integration.tsx
 msgid "Remote MCP server"
@@ -10718,9 +11419,10 @@ msgstr "Render plot"
 msgid "Rendering a chart"
 msgstr "Rendering a chart"
 
-#: apps/web/src/components/billing/BillingOverview.tsx
-msgid "Renew"
-msgstr "Renew"
+#. placeholder {0}: offer.name
+#: apps/web/src/components/billing/CreditChoice.tsx
+msgid "Renew {0}"
+msgstr "Renew {0}"
 
 #: apps/mobile/app/(settings)/billing.tsx
 #: apps/mobile/lib/cards/run-error-presentation.ts
@@ -10961,6 +11663,10 @@ msgstr "Responses"
 msgid "Restart to update"
 msgstr "Restart to update"
 
+#: apps/web/src/components/DesktopUpdates.tsx
+msgid "Restarting"
+msgstr "Restarting"
+
 #: apps/mobile/app/bot-settings.tsx
 #: apps/mobile/components/computers/computer-home-versions.tsx
 #: apps/mobile/components/inbox/archived-bot-list.ios.tsx
@@ -11033,9 +11739,9 @@ msgstr "Resume notifications"
 #: apps/web/src/components/account/AccountAccess.tsx
 #: apps/web/src/components/account/PasskeySettings.tsx
 #: apps/web/src/components/bot-shares/bot-share-dialog.tsx
-#: apps/web/src/components/bot-templates/bot-templates-dialog.tsx
 #: apps/web/src/components/computers/CloudComputerSizes.tsx
 #: apps/web/src/components/computers/ComputerDeviceSettings.tsx
+#: apps/web/src/components/DesktopUpdates.tsx
 #: apps/web/src/components/integrations/plugin-marketplace.tsx
 #: apps/web/src/components/integrations/skills-dialog.tsx
 #: apps/web/src/components/vault/VaultItemActivity.tsx
@@ -11088,7 +11794,6 @@ msgid "Review page"
 msgstr "Review page"
 
 #: apps/mobile/lib/bots/bot-template-copy.ts
-#: apps/web/src/components/bot-templates/bot-template-copy.ts
 msgid "Reviews pull requests waiting on you"
 msgstr "Reviews pull requests waiting on you"
 
@@ -11155,7 +11860,7 @@ msgid "Routines"
 msgstr "Routines"
 
 #. placeholder {0}: primary.routines.length
-#: apps/web/src/pages/bot-share/BotSharePage.tsx
+#: apps/web/src/components/bot-shares/snapshot-content.tsx
 msgid "Routines ({0})"
 msgstr "Routines ({0})"
 
@@ -11264,6 +11969,10 @@ msgctxt "approval card field"
 msgid "Runs in this chat"
 msgstr "Runs in this chat"
 
+#: apps/web/src/components/billing/CreditChoice.tsx
+msgid "Runs on your computer"
+msgstr "Runs on your computer"
+
 #: apps/web/src/pages/routines/routine-editor/trigger-cards.tsx
 msgid "Runs when this bot receives a verified message from this provider."
 msgstr "Runs when this bot receives a verified message from this provider."
@@ -11272,6 +11981,10 @@ msgstr "Runs when this bot receives a verified message from this provider."
 #: packages/i18n/src/plugin-catalog.ts
 msgid "Sales & CRM"
 msgstr "Sales & CRM"
+
+#: apps/web/src/components/billing/CreditChoice.tsx
+msgid "Sales and marketing teams"
+msgstr "Sales and marketing teams"
 
 #: apps/mobile/app/(settings)/team-conversation.tsx
 msgid "Same as {bot}"
@@ -11291,6 +12004,15 @@ msgstr "Same as main model"
 msgid "Same as your account"
 msgstr "Same as your account"
 
+#: apps/mobile/app/(settings)/benefits.tsx
+#: apps/web/src/components/billing/CreditChoice.tsx
+msgid "Sample"
+msgstr "Sample"
+
+#: apps/mobile/app/(settings)/benefits.tsx
+msgid "Sample gift"
+msgstr "Sample gift"
+
 #: apps/web/src/components/RemoteSettings.tsx
 msgid "Sẵn sàng"
 msgstr "Sẵn sàng"
@@ -11299,9 +12021,17 @@ msgstr "Sẵn sàng"
 msgid "Sao chép lệnh"
 msgstr "Sao chép lệnh"
 
+#: apps/web/src/components/billing/BillingOverview.tsx
+msgid "Sắp đầy: xóa bớt file hoặc nâng gói"
+msgstr "Sắp đầy: xóa bớt file hoặc nâng gói"
+
 #: packages/i18n/src/cron.ts
 msgid "Saturday"
 msgstr "Saturday"
+
+#: apps/web/src/pages/bot-share/BotSharePage.tsx
+msgid "Sau khi thanh toán, VNBot sẽ mở lại link này để bạn nhận bot."
+msgstr "Sau khi thanh toán, VNBot sẽ mở lại link này để bạn nhận bot."
 
 #: apps/mobile/app/(settings)/mcp-server.tsx
 #: apps/mobile/app/(settings)/memory-note.tsx
@@ -11659,6 +12389,10 @@ msgstr "Searching the web: {detail}"
 msgid "Searching…"
 msgstr "Searching…"
 
+#: apps/web/src/components/billing/CreditChoice.tsx
+msgid "Seats and limits tailored to your needs"
+msgstr "Seats and limits tailored to your needs"
+
 #: apps/web/src/pages/routines/routine-editor/trigger-cards.tsx
 msgid "Secret"
 msgstr "Secret"
@@ -11698,6 +12432,10 @@ msgstr "Security & Ops"
 msgid "Security code"
 msgstr "Security code"
 
+#: apps/web/src/components/billing/CreditChoice.tsx
+msgid "See eligibility"
+msgstr "See eligibility"
+
 #: apps/web/src/pages/shell/chat/chat-header.tsx
 msgid "Select a bot"
 msgstr "Select a bot"
@@ -11715,6 +12453,14 @@ msgstr "Select text"
 #: packages/i18n/src/meeting.ts
 msgid "Selected"
 msgstr "Selected"
+
+#: apps/web/src/components/billing/CreditChoice.tsx
+msgid "Selected"
+msgstr "Selected"
+
+#: apps/web/src/components/DesktopUpdates.tsx
+msgid "Self-diagnosis"
+msgstr "Self-diagnosis"
 
 #: apps/web/src/components/models/ProviderSettingsForm.tsx
 msgid "Self-hosted"
@@ -11962,6 +12708,10 @@ msgstr "Share {name}"
 msgid "Share bot"
 msgstr "Share bot"
 
+#: apps/web/src/components/billing/CreditChoice.tsx
+msgid "Share bots with coworkers and students by link"
+msgstr "Share bots with coworkers and students by link"
+
 #: apps/web/src/components/call/AiDataConsentDialog.tsx
 msgid "Share data with {name}?"
 msgstr "Share data with {name}?"
@@ -12039,7 +12789,7 @@ msgstr "Show {0}"
 msgid "Show {field}"
 msgstr "Show {field}"
 
-#: apps/mobile/components/thread/message-bubble.tsx
+#: apps/mobile/components/thread/agent-event-label.tsx
 msgid "Show {label}"
 msgstr "Show {label}"
 
@@ -12250,7 +13000,6 @@ msgid "sk-…"
 msgstr "sk-…"
 
 #: apps/mobile/app/(settings)/bot-template.tsx
-#: apps/web/src/components/bot-templates/bot-templates-dialog.tsx
 msgid "Skill"
 msgstr "Skill"
 
@@ -12279,7 +13028,7 @@ msgid "Skills"
 msgstr "Skills"
 
 #. placeholder {0}: primary.skills.length
-#: apps/web/src/pages/bot-share/BotSharePage.tsx
+#: apps/web/src/components/bot-shares/snapshot-content.tsx
 msgid "Skills ({0})"
 msgstr "Skills ({0})"
 
@@ -12418,7 +13167,6 @@ msgid "Sorted by {column}, descending"
 msgstr "Sorted by {column}, descending"
 
 #: apps/mobile/lib/bots/bot-template-copy.ts
-#: apps/web/src/components/bot-templates/bot-template-copy.ts
 msgid "Sorts new email and drafts the replies"
 msgstr "Sorts new email and drafts the replies"
 
@@ -12534,6 +13282,10 @@ msgstr "Start {trialDays}-day free trial"
 msgid "Start cloud agent"
 msgstr "Start cloud agent"
 
+#: apps/web/src/components/billing/CreditChoice.tsx
+msgid "Start free on your computer. Upgrade to VNBot Cloud to keep bots working when your computer is off."
+msgstr "Start free on your computer. Upgrade to VNBot Cloud to keep bots working when your computer is off."
+
 #: apps/mobile/app/paywall.tsx
 msgid "Start free trial"
 msgstr "Start free trial"
@@ -12559,6 +13311,10 @@ msgstr "Start plan now"
 msgid "Start recording"
 msgstr "Start recording"
 
+#: apps/web/src/components/billing/CreditChoice.tsx
+msgid "Start trial"
+msgstr "Start trial"
+
 #: apps/mobile/app/paywall.tsx
 msgid "Start using VNBot"
 msgstr "Start using VNBot"
@@ -12579,6 +13335,10 @@ msgstr "Started {count}h late"
 #: packages/i18n/src/activity.ts
 msgid "Started {count}m late"
 msgstr "Started {count}m late"
+
+#: apps/web/src/components/bot-templates/bot-templates-dialog.tsx
+msgid "Starter"
+msgstr "Starter"
 
 #: apps/web/src/pages/settings/MessagingSettingsPanel.tsx
 #: packages/i18n/src/activity.ts
@@ -12749,6 +13509,10 @@ msgstr "Summaries and facts"
 msgid "Sunday"
 msgstr "Sunday"
 
+#: apps/web/src/components/DesktopUpdates.tsx
+msgid "Support info copied."
+msgstr "Support info copied."
+
 #: apps/mobile/app/(settings)/account.tsx
 #: apps/mobile/lib/billing/self-hosted-support.ts
 msgid "Support VNBot"
@@ -12831,6 +13595,14 @@ msgstr "Tab"
 msgid "Table"
 msgstr "Table"
 
+#: apps/web/src/pages/shell/host-computer-prompt.tsx
+msgid "Tài khoản chưa có quyền dùng Docker Desktop."
+msgstr "Tài khoản chưa có quyền dùng Docker Desktop."
+
+#: apps/web/src/pages/shell/host-computer-prompt.tsx
+msgid "Tài khoản chưa có quyền dùng Docker. Chạy lệnh sau, đăng xuất, đăng nhập lại rồi khởi động lại ứng dụng."
+msgstr "Tài khoản chưa có quyền dùng Docker. Chạy lệnh sau, đăng xuất, đăng nhập lại rồi khởi động lại ứng dụng."
+
 #: apps/web/src/pages/Downloads.tsx
 msgid "Tải về"
 msgstr "Tải về"
@@ -12845,6 +13617,19 @@ msgstr "Tải VNBot"
 #: apps/web/src/pages/shell/computers/computer-overlay.tsx
 msgid "Take control"
 msgstr "Take control"
+
+#: apps/web/src/components/billing/PlanControls.tsx
+msgid "tặng 2 tháng"
+msgstr "tặng 2 tháng"
+
+#: apps/mobile/app/(settings)/bot-template.tsx
+#: apps/web/src/components/bot-templates/bot-templates-dialog.tsx
+msgid "Tạo bản của tôi"
+msgstr "Tạo bản của tôi"
+
+#: apps/web/src/components/bot-templates/bot-templates-dialog.tsx
+msgid "Tạo bot"
+msgstr "Tạo bot"
 
 #: apps/mobile/components/media/inline-image-attachment.tsx
 msgid "Tap to open"
@@ -12862,6 +13647,10 @@ msgstr "Task"
 msgid "Task catalog"
 msgstr "Task catalog"
 
+#: apps/web/src/components/bot-templates/bot-templates-dialog.tsx
+msgid "Tất cả"
+msgstr "Tất cả"
+
 #: apps/web/src/components/teach/TeachComputerOverlay.tsx
 msgid "Teach a task"
 msgstr "Teach a task"
@@ -12871,6 +13660,7 @@ msgid "Teaching in progress. Stop teaching before sending a new message."
 msgstr "Teaching in progress. Stop teaching before sending a new message."
 
 #: apps/mobile/components/computers/computer-mode-picker.tsx
+#: apps/web/src/components/bot-templates/bot-templates-dialog.tsx
 #: apps/web/src/pages/shell/bots/bot-settings-sections.tsx
 msgid "Team"
 msgstr "Team"
@@ -12886,6 +13676,7 @@ msgid "Teams message"
 msgstr "Teams message"
 
 #: apps/mobile/components/cards/run-error-sheet.tsx
+#: apps/web/src/components/billing/CreditChoice.tsx
 msgid "Technical details"
 msgstr "Technical details"
 
@@ -12895,8 +13686,6 @@ msgstr "Template"
 
 #: apps/mobile/app/(settings)/integrations.tsx
 #: apps/mobile/app/(settings)/skills.tsx
-#: apps/web/src/components/integrations/skills-dialog.tsx
-#: apps/web/src/pages/plugins/PluginsOverlay.tsx
 msgid "Templates"
 msgstr "Templates"
 
@@ -12924,6 +13713,10 @@ msgstr "Tham gia"
 #: apps/web/src/pages/auth/Invite.tsx
 msgid "Tham gia {spaceName}"
 msgstr "Tham gia {spaceName}"
+
+#: apps/web/src/components/billing/PlanControls.tsx
+msgid "Tháng"
+msgstr "Tháng"
 
 #: apps/web/src/components/spaces/SharedSpaceRules.tsx
 msgid "Thành viên cùng thấy các cuộc trò chuyện, bot và trí nhớ ở đây"
@@ -12953,6 +13746,14 @@ msgstr "That URL is missing a host"
 #: apps/web/src/pages/settings/VoiceSettingsOverlay.tsx
 msgid "That voice isn't offered by this server, so it used {served} instead."
 msgstr "That voice isn't offered by this server, so it used {served} instead."
+
+#: apps/web/src/components/billing/PhoneTrialDialog.tsx
+msgid "The {trialDays}-day Starter trial includes about 10 hours of bot work on a small bot computer. Verify your phone number through Zalo. No card needed."
+msgstr "The {trialDays}-day Starter trial includes about 10 hours of bot work on a small bot computer. Verify your phone number through Zalo. No card needed."
+
+#: packages/i18n/src/user-error.ts
+msgid "The API key is invalid. Check the connection."
+msgstr "The API key is invalid. Check the connection."
 
 #: apps/mobile/components/thread/failed-send-bubble.tsx
 #: apps/web/src/pages/shell/composer/composer-error.tsx
@@ -13108,6 +13909,14 @@ msgstr "The server had a problem"
 msgid "The server had a problem. Try again in a moment."
 msgstr "The server had a problem. Try again in a moment."
 
+#: packages/i18n/src/user-error.ts
+msgid "The service has run out of credit."
+msgstr "The service has run out of credit."
+
+#: packages/i18n/src/user-error.ts
+msgid "The service took too long to respond. Try again."
+msgstr "The service took too long to respond. Try again."
+
 #: apps/mobile/app/page-share.tsx
 #: apps/web/src/components/pages/SharePopover.tsx
 msgid "The shared link stops working"
@@ -13127,6 +13936,11 @@ msgstr "The unused difference is credited to your next invoice."
 #: apps/mobile/components/settings/space-bots-model.tsx
 msgid "Their own model is cleared. You can pick one again in each bot."
 msgstr "Their own model is cleared. You can pick one again in each bot."
+
+#: apps/mobile/app/index.tsx
+#: apps/web/src/pages/Shell.tsx
+msgid "Thêm nhân viên từ Kho bot"
+msgstr "Thêm nhân viên từ Kho bot"
 
 #: apps/web/src/pages/shell/bots/use-agent-import-source.ts
 msgid "These files are too large to import."
@@ -13255,9 +14069,9 @@ msgstr "This cannot be undone."
 msgid "This code expired. Start again."
 msgstr "This code expired. Start again."
 
-#: apps/web/src/pages/shell/host-computer-prompt.tsx
-msgid "this computer"
-msgstr "this computer"
+#: packages/i18n/src/user-error.ts
+msgid "This computer has not given bots access. In the desktop app, open Settings → Bot computer and turn on “Let bots use this computer”."
+msgstr "This computer has not given bots access. In the desktop app, open Settings → Bot computer and turn on “Let bots use this computer”."
 
 #. js-lingui-explicit-id
 #: packages/i18n/src/run-error.ts
@@ -13272,6 +14086,10 @@ msgstr "This computer will stop running bots for your account"
 #: packages/i18n/src/run-error.ts
 msgid "This computer's system is damaged. Recover the computer to rebuild it."
 msgstr "This computer's system is damaged. Recover the computer to rebuild it."
+
+#: packages/i18n/src/user-error.ts
+msgid "This connection needs more permissions."
+msgstr "This connection needs more permissions."
 
 #. js-lingui-explicit-id
 #: packages/i18n/src/run-error.ts
@@ -13352,10 +14170,6 @@ msgstr "This item is blocked for bots. Allow it in the Vault, or dismiss the req
 #: packages/i18n/src/vault.ts
 msgid "This limits only this Space's bots. Your other Spaces choose for their own."
 msgstr "This limits only this Space's bots. Your other Spaces choose for their own."
-
-#: apps/web/src/pages/shell/host-computer-prompt.tsx
-msgid "this Mac"
-msgstr "this Mac"
 
 #. js-lingui-explicit-id
 #: packages/i18n/src/run-error.ts
@@ -13482,16 +14296,8 @@ msgid "This share link does not exist."
 msgstr "This share link does not exist."
 
 #: apps/web/src/pages/bot-share/BotSharePage.tsx
-msgid "This share link has been revoked by its owner."
-msgstr "This share link has been revoked by its owner."
-
-#: apps/web/src/pages/bot-share/BotSharePage.tsx
 msgid "This share link has expired."
 msgstr "This share link has expired."
-
-#: apps/web/src/pages/bot-share/BotSharePage.tsx
-msgid "This share link has reached its recipient limit."
-msgstr "This share link has reached its recipient limit."
 
 #. js-lingui-explicit-id
 #: packages/i18n/src/vault.ts
@@ -13513,7 +14319,6 @@ msgid "This template is no longer available."
 msgstr "This template is no longer available."
 
 #: apps/mobile/app/(settings)/bot-template.tsx
-#: apps/web/src/components/bot-templates/bot-templates-dialog.tsx
 msgid "This template was just updated. Check it again."
 msgstr "This template was just updated. Check it again."
 
@@ -13531,11 +14336,20 @@ msgstr "This week"
 msgid "Thread"
 msgstr "Thread"
 
+#: apps/mobile/app/(settings)/bot-template.tsx
+#: apps/web/src/components/bot-templates/bot-templates-dialog.tsx
 #: apps/web/src/components/RemoteMachine.tsx
 #: apps/web/src/components/RemotePortal.tsx
 #: apps/web/src/components/RemoteSettings.tsx
+#: apps/web/src/pages/shell/chat/message-cards.tsx
+#: apps/web/src/pages/shell/host-computer-prompt.tsx
 msgid "Thử lại"
 msgstr "Thử lại"
+
+#: apps/web/src/pages/plugins/plugin-library.tsx
+#: apps/web/src/pages/shell/sidebar/sidebar-footer.tsx
+msgid "Thử nghiệm"
+msgstr "Thử nghiệm"
 
 #: packages/i18n/src/cron.ts
 msgid "Thursday"
@@ -13544,6 +14358,14 @@ msgstr "Thursday"
 #: apps/web/src/pages/space/board-views.tsx
 msgid "Ticket"
 msgstr "Ticket"
+
+#: apps/web/src/pages/shell/host-computer-prompt.tsx
+msgid "Tiện lợi"
+msgstr "Tiện lợi"
+
+#: apps/web/src/pages/plugins/plugin-library.tsx
+msgid "Tìm plugin"
+msgstr "Tìm plugin"
 
 #: apps/mobile/components/routines/routine-schedule-editor.tsx
 #: apps/web/src/pages/routines/RoutineSchedule.tsx
@@ -13636,6 +14458,10 @@ msgstr "Too many attempts. Try again in a few minutes."
 msgid "Too many computer requests. Try again later."
 msgstr "Too many computer requests. Try again later."
 
+#: packages/i18n/src/user-error.ts
+msgid "Too many requests. Try again later."
+msgstr "Too many requests. Try again later."
+
 #: apps/mobile/lib/thread/send/thread-feedback.ts
 msgid "Too many unsent messages"
 msgstr "Too many unsent messages"
@@ -13669,7 +14495,6 @@ msgid "Tools for your bot."
 msgstr "Tools for your bot."
 
 #: apps/mobile/lib/bots/bot-template-copy.ts
-#: apps/web/src/components/bot-templates/bot-template-copy.ts
 msgid "Topic watch"
 msgstr "Topic watch"
 
@@ -13745,6 +14570,10 @@ msgstr "Transport"
 msgid "Treat like a person"
 msgstr "Treat like a person"
 
+#: apps/web/src/pages/shell/host-computer-prompt.tsx
+msgid "Trên Ubuntu hoặc Debian, chạy lệnh sau."
+msgstr "Trên Ubuntu hoặc Debian, chạy lệnh sau."
+
 #: apps/web/src/components/billing/BillingOverview.tsx
 #: apps/web/src/pages/settings/BillingSettingsPanel.tsx
 msgid "Trial"
@@ -13788,12 +14617,17 @@ msgstr "Trusted sites"
 #: apps/web/src/pages/model-settings/compatible-model-fields.tsx
 #: apps/web/src/pages/onboarding/first-bot.tsx
 #: apps/web/src/pages/onboarding/model-step.tsx
+#: apps/web/src/pages/onboarding/Onboarding.tsx
 #: apps/web/src/pages/SharedPage.tsx
 #: apps/web/src/pages/shell/meetings/meeting-calendar.tsx
 #: apps/web/src/pages/space/ActivityList.tsx
 #: apps/web/src/pages/space/SpaceSearch.tsx
 msgid "Try again"
 msgstr "Try again"
+
+#: apps/web/src/components/billing/PhoneTrialDialog.tsx
+msgid "Try again in {retrySeconds}s."
+msgstr "Try again in {retrySeconds}s."
 
 #: apps/mobile/app/(settings)/archived-bots.tsx
 #: apps/mobile/app/(settings)/bot-template.tsx
@@ -13826,10 +14660,6 @@ msgstr "Try again"
 #: apps/mobile/lib/thread/thread-voice.ts
 msgid "Try again."
 msgstr "Try again."
-
-#: apps/web/src/components/billing/CreditChoice.tsx
-msgid "Try VNBot free for {trialDays} days"
-msgstr "Try VNBot free for {trialDays} days"
 
 #: packages/i18n/src/cron.ts
 msgid "Tuesday"
@@ -13881,6 +14711,10 @@ msgstr "Type your answer"
 msgid "Unassigned"
 msgstr "Unassigned"
 
+#: apps/web/src/components/DesktopUpdates.tsx
+msgid "Unavailable"
+msgstr "Unavailable"
+
 #: apps/web/src/components/billing/BillingOverview.tsx
 #: apps/web/src/pages/billing/PrepaidPaymentPage.tsx
 msgid "Underpaid"
@@ -13890,6 +14724,14 @@ msgstr "Underpaid"
 #: apps/web/src/components/messages/AskCard.tsx
 msgid "Undo"
 msgstr "Undo"
+
+#: apps/web/src/pages/shell/host-computer-prompt.tsx
+msgid "Ứng dụng đã thử khởi động Docker. Hãy mở Docker rồi khởi động lại ứng dụng."
+msgstr "Ứng dụng đã thử khởi động Docker. Hãy mở Docker rồi khởi động lại ứng dụng."
+
+#: apps/web/src/components/bot-templates/bot-templates-dialog.tsx
+msgid "Ứng dụng kết nối"
+msgstr "Ứng dụng kết nối"
 
 #: apps/mobile/components/integrations/integration-detail.tsx
 #: apps/web/src/pages/plugins/connector-detail.tsx
@@ -13904,6 +14746,10 @@ msgstr "Unit"
 msgctxt "approval card field"
 msgid "Unit"
 msgstr "Unit"
+
+#: apps/web/src/components/DesktopUpdates.tsx
+msgid "Unknown"
+msgstr "Unknown"
 
 #: apps/mobile/app/(settings)/messaging.tsx
 #: apps/web/src/pages/settings/MessagingSettingsPanel.tsx
@@ -13957,6 +14803,11 @@ msgstr "Unsnooze {0}"
 msgid "Unsupported file type: {0}"
 msgstr "Unsupported file type: {0}"
 
+#. placeholder {0}: i18n.date(new Date(commerce.data.demoEndsAt), { dateStyle: "medium" })
+#: apps/web/src/components/billing/CreditChoice.tsx
+msgid "Until {0}."
+msgstr "Until {0}."
+
 #: apps/mobile/app/meeting-calendar.tsx
 #: apps/web/src/pages/shell/meetings/meeting-calendar.tsx
 msgid "Untitled meeting"
@@ -13970,6 +14821,10 @@ msgstr "Up"
 #: apps/web/src/components/vault/VaultItemEditor.tsx
 msgid "Up to {limit} sites."
 msgstr "Up to {limit} sites."
+
+#: apps/web/src/components/billing/CreditChoice.tsx
+msgid "Up to {members} people"
+msgstr "Up to {members} people"
 
 #: packages/i18n/src/computer-usage.ts
 msgid "Up to {vcpus} vCPU and {memoryGb} GB, {hours} Standard computer hours a month"
@@ -14156,10 +15011,6 @@ msgstr "Use {0}"
 msgid "Use {app} on your computer?"
 msgstr "Use {app} on your computer?"
 
-#: apps/web/src/pages/shell/host-computer-prompt.tsx
-msgid "Use {hostLabel}"
-msgstr "Use {hostLabel}"
-
 #: apps/mobile/lib/dialogs/text-prompt.ts
 msgid "Use {maxLength} characters or fewer"
 msgstr "Use {maxLength} characters or fewer"
@@ -14274,6 +15125,10 @@ msgstr "Use VNBot on your computer"
 #: apps/web/src/lib/builtin-tool-labels.ts
 msgid "Use your computer"
 msgstr "Use your computer"
+
+#: apps/web/src/components/billing/CreditChoice.tsx
+msgid "Use your existing AI subscription"
+msgstr "Use your existing AI subscription"
 
 #: apps/mobile/app/(settings)/model-connection.tsx
 msgid "Use your own key"
@@ -14421,9 +15276,18 @@ msgstr "Versions"
 msgid "Video model"
 msgstr "Video model"
 
+#: apps/mobile/app/(settings)/bot-template.tsx
+#: apps/web/src/components/bot-templates/bot-templates-dialog.tsx
+msgid "Việc đầu tiên"
+msgstr "Việc đầu tiên"
+
 #: apps/web/src/lib/locale/local-timezone.ts
 msgid "Vietnam time"
 msgstr "Vietnam time"
+
+#: apps/web/src/components/billing/CreditChoice.tsx
+msgid "Vietnamese documentation"
+msgstr "Vietnamese documentation"
 
 #: apps/mobile/components/integrations/integration-plugins.tsx
 #: apps/web/src/pages/plugins/plugin-browse.tsx
@@ -14438,6 +15302,10 @@ msgstr "View page"
 #: apps/web/src/components/integrations/plugin-marketplace.tsx
 msgid "View source"
 msgstr "View source"
+
+#: apps/mobile/app/(settings)/benefits.tsx
+msgid "View Team plan"
+msgstr "View Team plan"
 
 #: apps/mobile/app/meetings.tsx
 #: apps/web/src/pages/shell/meetings/meetings-dialog.tsx
@@ -14455,6 +15323,10 @@ msgstr "View transcript: {platform}, {time}"
 msgid "VNBot"
 msgstr "VNBot"
 
+#: apps/web/src/pages/shell/host-computer-prompt.tsx
+msgid "VNBot Cloud"
+msgstr "VNBot Cloud"
+
 #: apps/web/src/pages/auth/Auth.tsx
 msgid "VNBot community"
 msgstr "VNBot community"
@@ -14465,6 +15337,10 @@ msgstr "VNBot community"
 #: apps/web/src/pages/onboarding/use-onboarding-model.ts
 msgid "VNBot credits"
 msgstr "VNBot credits"
+
+#: apps/web/src/components/billing/CreditChoice.tsx
+msgid "VNBot for teams on your infrastructure"
+msgstr "VNBot for teams on your infrastructure"
 
 #: apps/mobile/app/(settings)/_layout.tsx
 #: apps/mobile/app/(settings)/account.tsx
@@ -14495,6 +15371,10 @@ msgstr "Voice data sharing was not allowed."
 #: apps/web/src/lib/calls/tts.ts
 msgid "Voice request timed out."
 msgstr "Voice request timed out."
+
+#: apps/web/src/components/billing/CreditChoice.tsx
+msgid "Voice, images and video with VNBot’s key are coming soon"
+msgstr "Voice, images and video with VNBot’s key are coming soon"
 
 #. js-lingui-explicit-id
 #: packages/i18n/src/meeting.ts
@@ -14658,6 +15538,10 @@ msgstr "What to watch"
 msgid "What your bots remember between chats."
 msgstr "What your bots remember between chats."
 
+#: apps/web/src/components/billing/CreditChoice.tsx
+msgid "What’s included"
+msgstr "What’s included"
+
 #: apps/web/src/pages/routines/routine-editor/trigger-cards.tsx
 #: apps/web/src/pages/routines/RoutineList.tsx
 msgid "When a webhook fires"
@@ -14700,10 +15584,6 @@ msgstr "When to use"
 #: packages/i18n/src/routine-approval.ts
 msgid "Where it runs"
 msgstr "Where it runs"
-
-#: apps/web/src/pages/shell/host-computer-prompt.tsx
-msgid "Where should bots run?"
-msgstr "Where should bots run?"
 
 #: apps/web/src/pages/settings/settings-nav.ts
 msgid "Where your bots pay from."
@@ -14780,7 +15660,6 @@ msgid "Working…"
 msgstr "Working…"
 
 #: apps/mobile/app/(settings)/bot-template.tsx
-#: apps/web/src/components/bot-templates/bot-templates-dialog.tsx
 msgid "Works with"
 msgstr "Works with"
 
@@ -14817,6 +15696,28 @@ msgstr "Writing a file"
 #: apps/web/src/lib/tool-activity-label.ts
 msgid "Writing the page code"
 msgstr "Writing the page code"
+
+#: apps/web/src/pages/shell/host-computer-prompt.tsx
+msgid "Xác nhận"
+msgstr "Xác nhận"
+
+#: apps/mobile/app/(settings)/bot-template.tsx
+#: apps/web/src/components/billing/BillingOverview.tsx
+#: apps/web/src/components/bot-templates/bot-templates-dialog.tsx
+msgid "Xem gói"
+msgstr "Xem gói"
+
+#: apps/web/src/pages/plugins/plugin-library.tsx
+msgid "Xem thêm"
+msgstr "Xem thêm"
+
+#: apps/web/src/components/computers/BackupWarning.tsx
+msgid "Xóa bớt file trong máy bot để sao lưu lại."
+msgstr "Xóa bớt file trong máy bot để sao lưu lại."
+
+#: apps/web/src/pages/shell/bots/bot-panel.tsx
+msgid "Xuất file bot"
+msgstr "Xuất file bot"
 
 #: packages/i18n/src/billing.ts
 msgid "year"
@@ -14890,10 +15791,6 @@ msgstr "Your account"
 msgid "Your account email is not allowed to use this share link."
 msgstr "Your account email is not allowed to use this share link."
 
-#: apps/web/src/components/DesktopOnly.tsx
-msgid "Your account works in the VNBot app, not on the web."
-msgstr "Your account works in the VNBot app, not on the web."
-
 #. js-lingui-explicit-id
 #: packages/i18n/src/run-error.ts
 msgid "Your Anthropic"
@@ -14949,7 +15846,6 @@ msgid "Your data"
 msgstr "Your data"
 
 #: apps/mobile/lib/bots/bot-template-copy.ts
-#: apps/web/src/components/bot-templates/bot-template-copy.ts
 msgid "Your day at a glance, every weekday morning"
 msgstr "Your day at a glance, every weekday morning"
 

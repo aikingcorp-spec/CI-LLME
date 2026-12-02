@@ -414,12 +414,11 @@ export function codeBlock(t, cmd) {
 }
 
 export function linuxDockerCommands() {
-  const composeUrl =
-    serverRelease.composeUrl ?? "https://dl.vnbot.run/server/vX.Y.Z/docker-compose.yml";
-  const firewallUrl =
-    serverRelease.firewallUrl ?? "https://dl.vnbot.run/server/vX.Y.Z/computer-network.sh";
+  const composeUrl = serverRelease.composeUrl;
+  const firewallUrl = serverRelease.firewallUrl;
   return {
     isLive: serverRelease.isLive,
+    version: serverRelease.version,
     composeUrl,
     firewallUrl,
     download: `mkdir -p vnbot && cd vnbot\ncurl -fsSL -O ${composeUrl}\ncurl -fsSL -O ${firewallUrl}`,
@@ -429,7 +428,7 @@ export function linuxDockerCommands() {
   };
 }
 
-export function guidePages(t, shell, showOffer = false) {
+export function guidePages(t, shell, showOffer = true, isPreview = false) {
   const tx = texts[t.lang],
     base = t.path + guidesRoot,
     label = langCopy(t, "Hướng dẫn VPS Hostinger", "Hostinger VPS guides"),
@@ -449,7 +448,7 @@ export function guidePages(t, shell, showOffer = false) {
   const installActions =
     host?.href && new URL(host.href, "https://vnbot.run").searchParams.has("compose_url")
       ? `<div class="guide-actions"><a class="btn btn-primary" rel="sponsored noopener" href="${esc(host.href)}">Deploy on Hostinger ${lucide("arrow-up-right", 15)}</a>${docker?.href ? `<a href="${esc(docker.href)}">Docker Compose ${lucide("download", 15)}</a>` : ""}<a href="${t.path}tu-van-hanh/#linux-docker">${langCopy(t, "Lệnh cài Linux Docker", "Linux Docker commands")} ${lucide("terminal", 15)}</a></div>`
-      : `<div class="guide-actions"><a class="btn btn-primary" href="${t.path}tu-van-hanh/#linux-docker">${langCopy(t, "Xem lệnh cài Docker trên VPS Linux", "See Linux VPS Docker commands")} ${lucide("terminal", 15)}</a></div><p class="release-notice">${langCopy(t, "Liên kết Deploy on Hostinger tự điền sẽ hoạt động khi biến phát hành LANDING_SERVER_COMPOSE_URL được gắn lúc build. Bạn vẫn có thể sao chép bộ lệnh Docker Compose đầy đủ ở trang Tự vận hành.", "The prefilled Deploy on Hostinger link activates when LANDING_SERVER_COMPOSE_URL is set at build time. Meanwhile, you can use the full Linux Docker Compose guide on the Self-hosting page.")}</p>`;
+      : `<div class="guide-actions"><a class="btn btn-primary" rel="sponsored noopener" href="${affiliate}">${langCopy(t, "Thuê VPS Hostinger (ưu đãi đối tác)", "Get a Hostinger VPS (partner offer)")} ${lucide("arrow-up-right", 15)}</a><a class="btn btn-ghost" href="${esc(serverRelease.composeUrl)}">docker-compose.yml ${lucide("download", 15)}</a><a href="${t.path}tu-van-hanh/#linux-docker">${langCopy(t, "Lệnh cài Linux Docker", "Linux Docker commands")} ${lucide("terminal", 15)}</a></div>`;
 
   const crumbs = (title) =>
     `<nav class="crumbs" aria-label="Breadcrumb"><a href="${t.path}">VNBot</a> / <a href="${base}">${label}</a>${title ? ` / <span>${esc(title)}</span>` : ""}</nav>`;
@@ -459,7 +458,7 @@ export function guidePages(t, shell, showOffer = false) {
     slug: guidesRoot,
     title: label,
     description: intro,
-    body: `<div class="w docs">${guideSidebar(t, "")}<article class="guide guide-hub">${crumbs("")}<h1>${label}</h1><p class="guide-lead">${intro}</p>${installActions}<ol class="guide-index">${cards}</ol>${campaign(t, showOffer)}</article></div>`,
+    body: `<div class="w docs">${guideSidebar(t, "")}<article class="guide guide-hub">${crumbs("")}<h1>${label}</h1><p class="guide-lead">${intro}</p>${installActions}<ol class="guide-index">${cards}</ol>${campaign(t, showOffer, isPreview)}</article></div>`,
   });
 
   const sourcesByGuide = (id) => {
@@ -503,7 +502,7 @@ export function guidePages(t, shell, showOffer = false) {
       const toc = `<nav class="guide-toc" aria-label="${langCopy(t, "Trong bài", "On this page")}"><strong>${langCopy(t, "Trong bài", "On this page")}</strong>${effectiveSections.map(([head], j) => `<a href="#step-${j + 1}">${esc(head)}</a>`).join("")}</nav>`;
       const partnerFooter =
         id === "vps"
-          ? campaign(t, showOffer)
+          ? campaign(t, showOffer, isPreview)
           : showOffer
             ? `<a class="guide-partner" href="${affiliate}" rel="sponsored noopener">${langCopy(t, "Xem ưu đãi đối tác Hostinger (liên kết giới thiệu)", "View Hostinger partner offer (referral link)")} ${lucide("arrow-up-right", 15)}</a>`
             : `<a class="guide-partner" href="${t.path}tu-van-hanh/#linux-docker">${langCopy(t, "Xem lệnh cài Docker Compose cho VPS Linux", "See Linux VPS Docker Compose commands")} ${lucide("arrow-right", 15)}</a>`;
@@ -516,13 +515,13 @@ export function guidePages(t, shell, showOffer = false) {
   ];
 }
 
-export function campaign(t, showOffer = false) {
+export function campaign(t, showOffer = true, isPreview = false) {
   if (!showOffer) return "";
   const vi = t.lang === "vi";
   const disclosure = vi
     ? "Liên kết giới thiệu đối tác Hostinger (AIKING có thể nhận hoa hồng khi bạn đăng ký qua liên kết này)"
     : "Hostinger partner referral link (AIKING may earn a commission if you sign up through this link)";
-  const badge = t.preview?.badge ? ` <span class="tag-sample">${esc(t.preview.badge)}</span>` : "";
+  const badge = isPreview && t.preview?.badge ? ` <span class="tag-sample">${esc(t.preview.badge)}</span>` : "";
   return `<aside class="partner-campaign" id="aiking-hostinger"><div class="campaign-copy">
     <div class="campaign-brands"><img src="/brand/aiking-group.webp" alt="AIKING" width="52" height="50"><span aria-hidden="true">×</span><img src="/brand/hostinger-logo.svg" alt="Hostinger" width="123" height="25"></div>
     <h2>${vi ? "Giảm " : ""}<strong>20<span>%</span></strong> ${vi ? "khi thuê VPS lần đầu" : "off your first VPS purchase"}${badge}</h2>

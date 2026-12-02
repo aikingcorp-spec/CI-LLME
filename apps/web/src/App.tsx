@@ -413,6 +413,20 @@ function AppAccessLayout() {
   );
 }
 
+const DESKTOP_ONLY_BYPASS_PATHS = [
+  "/share/bot/:token",
+  "/invite/:token",
+  "/join/:invitationId",
+  "/billing/pay/:orderId",
+  "/tai-app",
+  "/p/:slugToken",
+  "/reset-password",
+] as const;
+
+export function allowsRefusedWebUserRoute(pathname: string): boolean {
+  return DESKTOP_ONLY_BYPASS_PATHS.some((pattern) => matchPath(pattern, pathname) !== null);
+}
+
 function SessionApp() {
   const [searchParams] = useSearchParams();
   const next = signInNext(searchParams.get("next")) ?? planDestination(searchParams);
@@ -472,7 +486,9 @@ function SessionApp() {
   }
 
   const user = session.data?.user;
-  if (user && webAppIsRefused) return <DesktopOnlyPage />;
+  if (user && webAppIsRefused && !allowsRefusedWebUserRoute(pathname)) {
+    return <DesktopOnlyPage />;
+  }
   return (
     <QueryUserProvider value={user?.id ?? null}>
       <RemoteFrameBridge authenticated={Boolean(user)} />

@@ -58,7 +58,7 @@ vi.mock("@rakazo/ui-web", async () => {
   const Container = ({ children }: { children?: ReactNode }) => <div>{children}</div>;
   return {
     Button,
-    Badge: Container,
+    Badge: ({ children }: { children?: ReactNode }) => <span>{children}</span>,
     Input: (props: ComponentProps<"input">) => <input {...props} />,
     Skeleton: (props: ComponentProps<"div">) => <div {...props} />,
     Card: Container,
@@ -112,7 +112,7 @@ function buttonByLabel(container: HTMLElement, label: string) {
   return found as HTMLButtonElement;
 }
 
-async function renderChoice(choice: object = status) {
+async function renderChoice(choice: object = status, billingEnabled?: boolean) {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   const container = document.createElement("div");
   document.body.append(container);
@@ -120,7 +120,11 @@ async function renderChoice(choice: object = status) {
   await act(async () => {
     root.render(
       <QueryClientProvider client={new QueryClient()}>
-        <CreditChoice status={choice as never} client={{ billing } as never} />
+        <CreditChoice
+          status={choice as never}
+          client={{ billing } as never}
+          billingEnabled={billingEnabled}
+        />
       </QueryClientProvider>,
     );
     await flush();
@@ -257,11 +261,13 @@ it.each([true, false])(
         },
       ],
     });
-    expect(container.textContent).toContain("Giọng nói, tạo ảnh, video bằng key của VNBot: Sắp có");
+    expect(container.textContent).toContain(
+      "Voice, images and video with VNBot’s key are coming soon",
+    );
     expect(container.querySelectorAll("h2")).toHaveLength(4);
     expect(container.textContent).not.toContain("Quà khi tham gia");
-    expect(container.textContent).toContain("599.000đ");
-    expect(container.textContent).toContain("6.600đ");
+    expect(container.textContent).toContain("599,000đ");
+    expect(container.textContent).toContain("6,600 VND");
     const click = (label: string) =>
       settle(() =>
         [...container.querySelectorAll("button")]
@@ -269,15 +275,15 @@ it.each([true, false])(
           .click(),
       );
     await click("Nămtặng 2 tháng");
-    expect(container.textContent).toContain("1.990.000đ");
-    expect(container.textContent).toContain("5.500đ");
+    expect(container.textContent).toContain("1,990,000đ");
+    expect(container.textContent).toContain("5,500 VND");
     if (!trialAvailable) {
       billing.createOrder.mockResolvedValue({ id: "order-team" });
-      await click("Chọn gói Team");
+      await click("Choose Team");
       expect(billing.createOrder).toHaveBeenCalledWith({ tier: "pro", interval: "year" });
       expect(assign).toHaveBeenCalledWith("/billing/pay/order-team");
     }
-    expect(container.querySelector('a[href*="lien-he"]')?.textContent).toBe("Liên hệ AIKING");
+    expect(container.querySelector('a[href*="lien-he"]')?.textContent).toBe("Contact AIKING");
     expect(Boolean(container.querySelector('[data-testid="phone-trial-banner"]'))).toBe(
       trialAvailable,
     );
@@ -337,7 +343,7 @@ it("opens the selected Team yearly demo quote without creating a payable order",
     });
     expect(container.querySelectorAll("input")).toHaveLength(2);
   });
-  expect(container.textContent).toContain("TeamĐã chọn");
+  expect(container.textContent).toContain("TeamSelected");
   await settle(() =>
     Array.from(container.querySelectorAll("button"))
       .filter((b) => b.textContent === "Xem đơn mẫu")[1]!
@@ -367,6 +373,29 @@ it("opens the selected Team yearly demo quote without creating a payable order",
   expect(container.textContent).toContain("DEMO-test");
   expect(billing.createOrder).not.toHaveBeenCalled();
   expect(billing.checkout).not.toHaveBeenCalled();
+  act(() => root.unmount());
+  container.remove();
+});
+
+it("shows an unavailable state when billing is disabled", async () => {
+  const { container, root } = await renderChoice(status, false);
+  expect(container.querySelector('[role="status"]')?.textContent).toBe(
+    "Billing is not available yet",
+  );
+  expect(container.querySelector('button[aria-label="Subscribe with your own AI"]')).toBeNull();
+  expect(billing.checkout).not.toHaveBeenCalled();
+  act(() => root.unmount());
+  container.remove();
+});
+
+it("replaces checkout with the unavailable state when an older server refuses billing", async () => {
+  billing.checkout.mockRejectedValueOnce(new Error("Prepaid billing is not enabled"));
+  const { container, root } = await renderChoice();
+  await settle(() => buttonByLabel(container, "Subscribe with your own AI").click());
+  expect(container.querySelector('[role="status"]')?.textContent).toBe(
+    "Billing is not available yet",
+  );
+  expect(assign).not.toHaveBeenCalled();
   act(() => root.unmount());
   container.remove();
 });

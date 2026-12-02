@@ -15,8 +15,10 @@ vi.mock("@tanstack/react-query", () => import(reactQueryPath));
 
 vi.mock("@lingui/react/macro", () => ({
   useLingui: () => ({
-    t: (strings: TemplateStringsArray, ...values: unknown[]) =>
-      strings.reduce((text, part, index) => `${text}${values[index - 1] ?? ""}${part}`),
+    t: (strings: TemplateStringsArray | { message: string }, ...values: unknown[]) =>
+      "message" in strings
+        ? strings.message
+        : strings.reduce((text, part, index) => `${text}${values[index - 1] ?? ""}${part}`),
     i18n: { locale: "en" },
   }),
 }));
@@ -545,7 +547,7 @@ it("offers Computers once the Space has a cloud computer, with its sizes and pai
   const some = await render({ section: "computer" });
   try {
     expect(some.container.querySelector('[data-testid="settings-nav-computer"]')?.textContent).toBe(
-      "Máy bot",
+      "Bot computer",
     );
     expect(some.container.querySelector('[data-testid="settings-header"]')?.textContent).toContain(
       "The computer your bots work on.",
@@ -629,7 +631,7 @@ it("groups visible sections and omits empty groups", async () => {
       (node) => node.textContent,
     );
   try {
-    expect(headings()).toEqual(["Tài khoản", "Bot", "Máy", "Gói", "Nâng cao"]);
+    expect(headings()).toEqual(["Account", "Bot", "Computer", "Plan", "Advanced"]);
     expect(
       [...view.container.querySelectorAll("nav button")].map((row) => row.textContent),
     ).toEqual([
@@ -642,10 +644,10 @@ it("groups visible sections and omits empty groups", async () => {
       "Approvals",
       "Messaging",
       "Vault",
-      "Máy bot",
-      "Điều khiển từ xa",
+      "Bot computer",
+      "Remote access",
       "Billing",
-      "Quyền lợi",
+      "Benefits",
       "Usage",
       "Wallet",
       "Updates",
@@ -653,12 +655,12 @@ it("groups visible sections and omits empty groups", async () => {
     ]);
     expect(
       view.container.querySelector('[data-testid="settings-nav-connection"]')?.textContent,
-    ).toBe("Điều khiển từ xa");
+    ).toBe("Remote access");
     expect(
       view.container.querySelector('[data-testid="settings-nav-organization"]'),
     ).not.toBeNull();
     await view.rerender({ isMachineOwner: false, labsAvailable: [] });
-    expect(headings()).toEqual(["Tài khoản", "Bot", "Gói"]);
+    expect(headings()).toEqual(["Account", "Bot", "Plan"]);
   } finally {
     await view.cleanup();
     setRemoteEdition(undefined);

@@ -25,20 +25,21 @@ it("checks registered dependencies of skills, routines and shared skill packs", 
     expect(errors).toContain(`không có mã ${id}`);
 });
 
-it("keeps the 18 audited roles usable without required apps or plugins", () => {
-  const catalog = parseTemplateCatalog(bundled, true);
-  const roles = catalog.templates.filter((row) => row.demo);
+it("keeps the 18 audited roles free, visible without COMMERCE_DEMO, and usable without required apps or plugins", () => {
+  const catalog = parseTemplateCatalog(bundled, false);
   const audit = dependencies.demoAudit.roles;
+  const auditedIds = new Set(audit.map((row) => row.id));
+  const roles = catalog.templates.filter((row) => auditedIds.has(row.id));
+  expect(catalog.templates).toHaveLength(22);
+  expect(catalog.collections).toHaveLength(6);
   expect(audit.map((row) => row.sourceRole)).toEqual(Array.from({ length: 18 }, (_, i) => i + 1));
   expect(new Set(audit.map((row) => row.id))).toEqual(new Set(roles.map((row) => row.id)));
   for (const role of roles) {
     const review = audit.find((row) => row.id === role.id);
-    const tier =
-      role.access === "free" ? "free" : role.access.plans.includes("standard") ? "standard" : "pro";
-    expect(review).toMatchObject({ tier, optionalApps: role.apps });
+    expect(role.demo).toBe(false);
+    expect(role.access).toBe("free");
+    expect(review).toMatchObject({ tier: "free", optionalApps: role.apps });
     for (const step of [...role.skills, ...role.routines]) expect(step.requires).toEqual({});
   }
-  for (const tier of ["free", "standard", "pro"]) {
-    expect(audit.filter((row) => row.tier === tier)).toHaveLength(6);
-  }
+  expect(audit.filter((row) => row.tier === "free")).toHaveLength(18);
 });

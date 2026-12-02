@@ -16,7 +16,7 @@ import {
   userRunError,
 } from "@rakazo/core";
 import { isDatabaseUnavailable, retryWhileDatabaseUnavailable } from "@rakazo/db";
-import { getLogger } from "@rakazo/logging";
+import { bestEffort, getLogger } from "@rakazo/logging";
 import { sanitizedError } from "@rakazo/logging/monitoring";
 import { returnBotMessageOutcome } from "../../messaging/bot-messages.js";
 import {
@@ -41,6 +41,7 @@ import {
   requeueInterruptedRun,
 } from "./run-lifecycle.js";
 import {
+  delegatedRequestFailedText,
   notifyRun,
   runNotificationTitle,
   runSendsFinishNotification,
@@ -207,11 +208,23 @@ export async function failRun(
   }
   await enqueueSteeringContinuation(deps, failed.continuationRunId);
   if (run.trigger === "bot_message") {
+    const userLocale =
+      ctx.userLocale !== undefined
+        ? ctx.userLocale
+        : (
+            await bestEffort(
+              "delegated failure user locale",
+              deps.prisma.user?.findUnique?.({
+                where: { id: run.userId },
+                select: { locale: true },
+              }) ?? Promise.resolve(null),
+            )
+          )?.locale;
     await returnBotMessageOutcome(
       deps,
       { ...run, sourceMessageId: run.sourceMessageId },
       { id: bot.id, name: bot.name },
-      `Could not complete the delegated request: ${message}`,
+      delegatedRequestFailedText(userLocale, message),
       "status",
       { forceUnread: true },
     ).catch((returnError) => getLogger().error("bot message failure return", returnError));
@@ -258,6 +271,7 @@ export async function failRun(
       userId: run.userId,
       spaceId: run.spaceId,
       botId: bot.id,
+      userLocale: ctx.userLocale,
     });
   }
   // Nobody asked for a check-in, so its failure is not news to the user.

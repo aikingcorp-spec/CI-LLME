@@ -1,5 +1,7 @@
+import { useLingui } from "@lingui/react/macro";
 import type { BillingStatus, DemoQuoteInput } from "@rakazo/contracts";
 import { prepaidContinuationAvailable } from "@rakazo/contracts";
+import { isBillingUnavailable } from "@rakazo/i18n/user-error";
 import { useLocalSearchParams } from "expo-router";
 import type { ComponentRef } from "react";
 import { useRef, useState } from "react";
@@ -7,7 +9,7 @@ import { ActivityIndicator, Alert, ScrollView, TextInput, View } from "react-nat
 import Svg, { Path, Rect } from "react-native-svg";
 import { openBillingPage } from "../../lib/billing/billing";
 import { useMobileTokens } from "../../lib/native/native";
-import { rpcQuery, useSave } from "../../lib/query/query";
+import { accountRpcQuery, rpcQuery, useSave } from "../../lib/query/query";
 import { useScreenQuery } from "../../lib/query/screen-query";
 import { NativeActionButton } from "../native/native-action-button";
 import { NativeSegmentedControl } from "../native/native-segmented-control";
@@ -15,6 +17,9 @@ import { SettingsGroup, SettingsRow } from "../settings/settings-group";
 import { ContinuePrepaid } from "./continue-prepaid";
 
 export function PrepaidPlans({ status }: { status: BillingStatus }) {
+  const { t } = useLingui();
+  const billing = useScreenQuery(accountRpcQuery("me"));
+  const billingDisabled = billing.data?.billingEnabled === false;
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const plansY = useRef(0);
   const params = useLocalSearchParams<{ plan?: string; interval?: string }>();
@@ -31,9 +36,9 @@ export function PrepaidPlans({ status }: { status: BillingStatus }) {
   );
   const [draft, setDraft] = useState<string | null>(null);
   const [submitted, setSubmitted] = useState<string | null>(null);
-  const benefits = useScreenQuery(rpcQuery("billing/benefits"));
+  const benefits = useScreenQuery(rpcQuery("billing/benefits"), { enabled: !billingDisabled });
   const coupon = benefits.data?.demoCoupon;
-  const canPay = Boolean(status.canPay ?? status.canManage);
+  const canPay = !billingDisabled && Boolean(status.canPay ?? status.canManage);
   const quote = useScreenQuery(
     rpcQuery("billing/demoQuote", { plan, interval, coupon: submitted ?? "" }),
     { enabled: canPay && Boolean(coupon && submitted) },
@@ -42,16 +47,21 @@ export function PrepaidPlans({ status }: { status: BillingStatus }) {
   const tier = plan === "team" ? "pro" : "standard";
   const offer = status.byokTiers?.find((item) => item.tier === tier);
   const amount = interval === "year" ? offer?.annualPriceCents : offer?.monthlyPriceCents;
-  const money = (n: number) => n.toLocaleString("vi-VN") + " đ";
+  const money = (n: number) => `${n.toLocaleString("vi-VN")} đ`;
   const checkout = useSave<void>({
     stale: [rpcQuery("billing/status").queryKey],
     save: async (_, send) => {
       const { url } = await send("billing/checkout", { client: "mobile", tier, interval });
       await openBillingPage(url, send);
     },
-    onFailed: () => Alert.alert("Không mở được thanh toán."),
+    onFailed: (error) => {
+      if (!isBillingUnavailable(error)) Alert.alert(t`Could not open billing`);
+    },
   });
   const tokens = useMobileTokens();
+  if (billingDisabled || [benefits.error, quote.error, checkout.error].some(isBillingUnavailable)) {
+    return <SettingsRow title={t`Coming soon`} />;
+  }
   return (
     <ScrollView ref={scroll} contentInsetAdjustmentBehavior="automatic">
       {prepaidContinuationAvailable(status) && (
@@ -91,7 +101,7 @@ export function PrepaidPlans({ status }: { status: BillingStatus }) {
       ) : coupon ? (
         <SettingsGroup label={benefits.data.demoPercent ? "Ưu đãi ra mắt (mẫu)" : "Gia hạn (mẫu)"}>
           {Boolean(benefits.data.demoPercent) && (
-            <SettingsRow title="Giảm kỳ đầu" value={benefits.data.demoPercent + "%"} />
+            <SettingsRow title="Giảm kỳ đầu" value={`${benefits.data.demoPercent}%`} />
           )}
           <TextInput
             style={{ color: tokens.foreground }}
@@ -183,7 +193,8 @@ export function PrepaidPlans({ status }: { status: BillingStatus }) {
 function OpenDemoOrder({ input, total }: { input: DemoQuoteInput; total: number }) {
   const [code, setCode] = useState("");
   const save = useSave({
-    save: (_: void, send) => send("billing/createDemoOrder", { ...input, expectedTotalVnd: total }),
+    save: (_: undefined, send) =>
+      send("billing/createDemoOrder", { ...input, expectedTotalVnd: total }),
     onSaved: (result) => setCode(result.code),
     onFailed: () => Alert.alert("Không tạo được đơn mẫu. Hãy xem lại giá."),
   });
@@ -193,7 +204,7 @@ function OpenDemoOrder({ input, total }: { input: DemoQuoteInput; total: number 
     <NativeActionButton
       label="Tạo đơn mô phỏng"
       disabled={save.pending}
-      onPress={() => save.run()}
+      onPress={() => save.run(undefined)}
     />
   );
 }

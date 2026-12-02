@@ -1,13 +1,16 @@
+import { useLingui } from "@lingui/react/macro";
 import type { BenefitItem } from "@rakazo/contracts";
 import { useRouter } from "expo-router";
 import { ActivityIndicator, Alert, ScrollView } from "react-native";
 import { SettingsGroup, SettingsRow } from "../../components/settings/settings-group";
 import { openExternalUrl } from "../../lib/platform/open-url";
-import { rpcQuery } from "../../lib/query/query";
+import { accountRpcQuery, rpcQuery } from "../../lib/query/query";
 import { useScreenQuery } from "../../lib/query/screen-query";
 import { openFromSettingsSheet } from "../../lib/settings/settings-sheet";
 
 export default function BenefitsScreen() {
+  const { t, i18n } = useLingui();
+  const billing = useScreenQuery(accountRpcQuery("me"));
   const read = useScreenQuery(rpcQuery("billing/benefits"));
   const router = useRouter();
   const pricing = () =>
@@ -17,7 +20,10 @@ export default function BenefitsScreen() {
     });
   if (!read.data)
     return read.isError ? (
-      <SettingsRow title="Không tải được quyền lợi. Thử lại" onPress={() => void read.refetch()} />
+      <SettingsRow
+        title={t`Could not load benefits. Try again`}
+        onPress={() => void read.refetch()}
+      />
     ) : (
       <ActivityIndicator />
     );
@@ -28,64 +34,72 @@ export default function BenefitsScreen() {
     if (item.link === "?settings=computer") return router.push("/computers");
     void openExternalUrl(item.link);
   }
-  const group = (label: string, rows: BenefitItem[]) => (
-    <SettingsGroup key={label} label={label}>
-      {rows.map((item) => (
-        <SettingsRow
-          key={item.id}
-          title={item.title}
-          detail={[item.demo && "Mẫu", item.description, item.conditions, item.disclosure]
-            .filter(Boolean)
-            .join("\n")}
-          value={item.action}
-          onPress={() => open(item)}
-        />
-      ))}
-    </SettingsGroup>
-  );
-  return (
-    <ScrollView contentInsetAdjustmentBehavior="automatic">
-      {read.data.pioneer && (
-        <SettingsGroup label="Thành viên tiên phong (mẫu)">
-          {read.data.pioneer.gifts.map((g) => (
-            <SettingsRow key={g} title="Quà mẫu" value={g} />
-          ))}
-          {read.data.pioneer.protectedUntil && (
-            <SettingsRow
-              title="Giữ giá đến"
-              value={new Date(read.data.pioneer.protectedUntil).toLocaleDateString("vi-VN")}
-            />
-          )}
-        </SettingsGroup>
-      )}
-      {group(
-        "Đang dùng được",
-        items.filter((i) => i.group === "privilege" || i.group === "gift"),
-      )}
-      {group(
-        "Hệ sinh thái AIKING",
-        items.filter((i) => i.group === "ecosystem"),
-      )}
-      {group(
-        "Ưu đãi đối tác",
-        items.filter((i) => i.group === "partner"),
-      )}
-      <SettingsGroup label="Mở khi lên gói Team">
-        {teamPreview.map((item) => (
+  const group = (label: string, rows: BenefitItem[]) =>
+    rows.length > 0 && (
+      <SettingsGroup key={label} label={label}>
+        {rows.map((item) => (
           <SettingsRow
             key={item.id}
             title={item.title}
-            detail={item.description}
-            value="Xem gói Team"
-            onPress={pricing}
+            detail={[item.demo && t`Sample`, item.description, item.conditions, item.disclosure]
+              .filter(Boolean)
+              .join("\n")}
+            value={item.action}
+            onPress={() => open(item)}
           />
         ))}
       </SettingsGroup>
+    );
+  return (
+    <ScrollView contentInsetAdjustmentBehavior="automatic">
+      {read.data.pioneer &&
+        (read.data.pioneer.gifts.length > 0 || read.data.pioneer.protectedUntil) && (
+          <SettingsGroup label={t`Early members (sample)`}>
+            {read.data.pioneer.gifts.map((g) => (
+              <SettingsRow key={g} title={t`Sample gift`} value={g} />
+            ))}
+            {read.data.pioneer.protectedUntil && (
+              <SettingsRow
+                title={t`Price protected until`}
+                value={new Date(read.data.pioneer.protectedUntil).toLocaleDateString(i18n.locale)}
+              />
+            )}
+          </SettingsGroup>
+        )}
+      {group(
+        t`Available now`,
+        items.filter((i) => i.group === "privilege" || i.group === "gift"),
+      )}
+      {group(
+        t`AIKING ecosystem`,
+        items.filter((i) => i.group === "ecosystem"),
+      )}
+      {group(
+        t`Partner offers`,
+        items.filter((i) => i.group === "partner"),
+      )}
+      {teamPreview.length > 0 && (
+        <SettingsGroup label={t`Available with Team`}>
+          {teamPreview.map((item) => (
+            <SettingsRow
+              key={item.id}
+              title={item.title}
+              detail={item.description}
+              value={billing.data?.billingEnabled ? t`View Team plan` : undefined}
+              onPress={billing.data?.billingEnabled ? pricing : undefined}
+            />
+          ))}
+        </SettingsGroup>
+      )}
       {plan === "free" && (
         <SettingsGroup>
           <SettingsRow
-            title="Khám phá gói Starter và gói Team"
-            onPress={() => void openExternalUrl("https://vnbot.run/pricing/")}
+            title={
+              billing.data?.billingEnabled === false
+                ? t`Coming soon`
+                : t`Explore Starter and Team plans`
+            }
+            onPress={billing.data?.billingEnabled ? pricing : undefined}
           />
         </SettingsGroup>
       )}

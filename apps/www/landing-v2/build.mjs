@@ -13,12 +13,11 @@ import {
   avatarAssets,
   market,
   botPages,
-  SHOW_COMMERCE_OFFER,
 } from "./catalog.mjs";
 import { discovery, discoveryFooter } from "./discovery.mjs";
 import { campaign, codeBlock, guidePages, guidesRoot, linuxDockerCommands } from "./guides.mjs";
 import { productShowcase } from "./product-showcase.mjs";
-import { downloadOptions, serverRelease } from "./distribution.mjs";
+import { CLOUD_COMMERCIAL_ENABLED, desktopRelease, downloadOptions, serverRelease } from "./distribution.mjs";
 import { lucide, DEMO_ICON_MAP } from "./icons.mjs";
 import { esc } from "./html.mjs";
 import { en, vi } from "./content.mjs";
@@ -168,12 +167,14 @@ html,body,#root{height:100%;margin:0;overflow:hidden}
 
 // ---- Page shell ----
 const pageOn = (page) => Boolean(page) && (!page.pending || PREVIEW);
+const primaryStartUrl = (t) => (CLOUD_COMMERCIAL_ENABLED ? t.links.start : `${t.path}#tai-ve`);
 const routes = [
   ["kho-bot/", "kho", khoPage],
   ["bang-gia/", "pricing", pricingPage],
   ["doanh-nghiep/", "business", businessPage],
   ["tu-van-hanh/", "selfHost", selfHostPage],
   ["co-gi-moi/", "news", newsPage],
+  ["support/", "support", supportPage],
 ];
 const pageBySlug = (t) => Object.fromEntries(routes.map(([slug, key]) => [slug, t.pages[key]]));
 const href = (t, slug) => `${t.path}${slug}`;
@@ -184,21 +185,28 @@ const visible = (item) => !item?.pending || PREVIEW;
 function downloads(t) {
   const vi = t.lang === "vi";
   const options = downloadOptions(t.lang);
-  const symbols = { windows: "monitor", mac: "laptop", linux: "terminal", docker: "container", hostinger: "server" };
-  const links = options.map(({ id, label, href }) => {
-    const content = `${lucide(symbols[id], 19)}<span>${esc(label)}</span>`;
-    if (href) {
-      return `<a href="${esc(href)}"${id === "hostinger" ? ' rel="sponsored noopener"' : ""}>${content}${lucide("arrow-up-right", 15)}</a>`;
+  const symbolFor = (os, id) => {
+    if (os === "windows") return "monitor";
+    if (os === "mac") return "laptop";
+    if (os === "linux") return "terminal";
+    if (id === "docker") return "container";
+    return "server";
+  };
+  const links = options.map(({ id, os, label, href: linkHref }) => {
+    const content = `${lucide(symbolFor(os, id), 19)}<span>${esc(label)}</span>`;
+    if (linkHref) {
+      return `<a href="${esc(linkHref)}"${id === "hostinger" ? ' rel="sponsored noopener"' : ""}>${content}${lucide("arrow-up-right", 15)}</a>`;
     }
     if (id === "docker") {
       return `<a href="${t.path}tu-van-hanh/#linux-docker">${content}<small>${vi ? "Lệnh & hướng dẫn" : "CLI & guide"}</small>${lucide("arrow-right", 15)}</a>`;
     }
     if (id === "hostinger") {
-      return `<a href="${t.path}hostinger/install/">${content}<small>${vi ? "Docker Manager" : "Docker Manager"}</small>${lucide("arrow-right", 15)}</a>`;
+      return `<a href="${t.path}hostinger/install/">${content}<small>Docker Manager</small>${lucide("arrow-right", 15)}</a>`;
     }
     return `<span class="unavailable">${content}<small>${vi ? "Chờ phát hành" : "Awaiting release"}</small></span>`;
   });
   return `<details name="navigation" data-flyout class="download-menu"><summary>${vi ? "Tải VNBot" : "Download VNBot"}${lucide("chevron-down", 15)}</summary><div class="flyout download-options">${links.join("")}
+    <a class="download-guide" href="${t.path}#tai-ve">${lucide("shield-check", 19)}<span>${vi ? "Tất cả bộ cài & mã SHA-256" : "All installers & SHA-256"}</span>${lucide("arrow-right", 15)}</a>
     <a class="download-guide" href="${t.path}tu-van-hanh/#linux-docker">${lucide("terminal", 19)}<span>${vi ? "Lệnh Docker Compose (VPS Linux)" : "Docker Compose (Linux VPS)"}</span>${lucide("arrow-right", 15)}</a>
     <a class="download-guide" href="${t.path}hostinger/install/">${lucide("book-open", 19)}<span>${vi ? "Hướng dẫn Hostinger Docker Manager" : "Hostinger Docker Manager guide"}</span>${lucide("arrow-right", 15)}</a></div></details>`;
 }
@@ -208,10 +216,17 @@ function navLinks(t, slug) {
   const link = (label,url,icon) => url ? `<a href="${esc(url)}"${url === href(t,slug) ? ' aria-current="page"' : ""}>${icon ? lucide(icon,18) : ""}<span>${esc(label)}</span></a>` : "";
   const icons = {"kho-bot/":"users","doanh-nghiep/":"building-2","tu-van-hanh/":"server","co-gi-moi/":"newspaper"};
   const product = t.pages.nav.filter(n=>n.slug!=="bang-gia/").map(n=>link(n.label,destination(n),icons[n.slug])).join("");
-  const resource = [[vi?"Hướng dẫn VPS":"VPS guides",href(t,guidesRoot),"terminal"],[vi?"Nhà cung cấp AI":"AI providers",href(t,"nha-cung-cap/"),"layers"],[vi?"So sánh":"Compare",href(t,"so-sanh/"),"list-filter"],[t.nav.help,t.links.help,"book-open"]];
+  const resource = [
+    [vi ? "Hướng dẫn VPS" : "VPS guides", href(t, guidesRoot), "terminal"],
+    [vi ? "Nhà cung cấp AI" : "AI providers", href(t, "nha-cung-cap/"), "layers"],
+    [vi ? "So sánh" : "Compare", href(t, "so-sanh/"), "list-filter"],
+    [vi ? "Hỗ trợ" : "Support", href(t, "support/"), "globe"],
+    [t.nav.help, t.links.help, "book-open"],
+  ];
   const pricing = t.pages.nav.find(n=>n.slug==="bang-gia/");
+  const pricingHref = vi ? destination(pricing) : href(t, "pricing/");
   return `<details class="nav-mega" name="navigation" data-flyout><summary>${vi?"Khám phá":"Explore"}${lucide("chevron-down",15)}</summary><div class="flyout mega-panel">
-    <div><strong>${vi?"Sản phẩm":"Product"}</strong>${product}</div><div><strong>${vi?"Tài nguyên":"Resources"}</strong>${resource.map(args=>link(...args)).join("")}</div></div></details>${link(vi?"Kho bot":"Marketplace",href(t,"kho-bot/"))}${link(pricing.label,destination(pricing))}${downloads(t)}`;
+    <div><strong>${vi?"Sản phẩm":"Product"}</strong>${product}</div><div><strong>${vi?"Tài nguyên":"Resources"}</strong>${resource.map(args=>link(...args)).join("")}</div></div></details>${link(vi?"Kho bot":"Marketplace",href(t,"kho-bot/"))}${link(pricing.label,pricingHref)}${downloads(t)}`;
 }
 function footerLinks(t, group) {
   const pages = pageBySlug(t);
@@ -220,14 +235,20 @@ function footerLinks(t, group) {
       if (l.downloads) return downloads(t);
       if (l.help) return `<a href="${t.links.help}">${esc(l.label)}</a>`;
       if (l.aiking) return `<a href="${t.links.aiking}" rel="noopener">${esc(l.label)}</a>`;
+      if (l.slug === "dieu-khoan/" || l.slug === "terms/" || l.slug === "quyen-rieng-tu/" || l.slug === "privacy/" || l.slug === "pricing/") {
+        return `<a href="${href(t, l.slug)}">${esc(l.label)}</a>`;
+      }
+      if (l.slug === "bang-gia/" && t.lang === "en") return `<a href="${href(t, "pricing/")}">${esc(l.label)}</a>`;
       return pageOn(pages[l.slug]) ? `<a href="${href(t, l.slug)}">${esc(l.label)}</a>` : "";
     })
     .join("");
 }
 
 function startButtons(t) {
+  const startHref = primaryStartUrl(t);
+  const icon = CLOUD_COMMERCIAL_ENABLED ? lucide("arrow-up-right", 18) : lucide("download", 18);
   return `<div class="cta">
-      <div class="cta-col"><a class="btn btn-primary" href="${t.links.start}">${esc(t.hero.start)} ${lucide("arrow-up-right",18)}</a><span class="note">${esc(t.hero.startNote)}</span></div>
+      <div class="cta-col"><a class="btn btn-primary" href="${esc(startHref)}">${esc(t.hero.start)} ${icon}</a><span class="note">${esc(t.hero.startNote)}</span></div>
       <div class="cta-col cta-download">${downloads(t)}</div>
     </div>`;
 }
@@ -242,9 +263,13 @@ function closingBand(t, title, sub) {
 </div></section>`;
 }
 
-function shell(t, { slug = "", title, description, image = "/landing/img/og.jpg", body }) {
-  const url = `https://vnbot.run${t.path}${slug}`;
-  const otherHref = `${t.other.href}${slug}`;
+function shell(t, { slug = "", otherSlug = slug, canonicalUrl = null, viHrefOverride = null, enHrefOverride = null, noindex = false, title, description, image = "/landing/img/og.jpg", body }) {
+  const url = canonicalUrl ?? `https://vnbot.run${t.path}${slug}`;
+  const viSlug = t.lang === "vi" ? slug : otherSlug;
+  const enSlug = t.lang === "en" ? slug : otherSlug;
+  const viHref = viHrefOverride ?? `/${viSlug}`;
+  const enHref = enHrefOverride ?? `/en/${enSlug}`;
+  const otherHref = t.lang === "vi" ? enHref : viHref;
   return `<!doctype html>
 <html lang="${t.lang}">
 <head>
@@ -252,10 +277,10 @@ function shell(t, { slug = "", title, description, image = "/landing/img/og.jpg"
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${esc(title)}</title>
 <meta name="description" content="${esc(description)}">
-${PREVIEW ? '<meta name="robots" content="noindex">' : ""}
-<link rel="canonical" href="${url}">
-<link rel="alternate" hreflang="vi" href="https://vnbot.run/${slug}">
-<link rel="alternate" hreflang="en" href="https://vnbot.run/en/${slug}">
+${PREVIEW || noindex ? '<meta name="robots" content="noindex">' : ""}
+<link rel="canonical" href="${esc(url)}">
+<link rel="alternate" hreflang="vi" href="https://vnbot.run${esc(viHref)}">
+<link rel="alternate" hreflang="en" href="https://vnbot.run${esc(enHref)}">
 <meta property="og:title" content="${esc(title)}">
 <meta property="og:description" content="${esc(description)}">
 <meta property="og:image" content="https://vnbot.run${esc(image)}">
@@ -273,11 +298,11 @@ ${PREVIEW ? '<meta name="robots" content="noindex">' : ""}
   <a class="brand" href="${t.path}" aria-label="VNBot"><img class="theme-light-only" src="/brand/wordmark-light.svg" alt="VNBot" width="100" height="30"><img class="theme-dark-only" src="/brand/wordmark-dark.svg" alt="VNBot" width="100" height="30"></a>
   <nav class="nav" aria-label="${t.lang === "vi" ? "Chính" : "Main"}">${navLinks(t, slug)}</nav>
   <div class="hdr-actions">
-    <a class="lang" href="${otherHref}" hreflang="${t.lang === "vi" ? "en" : "vi"}">${esc(t.other.label)}</a>
+    <a class="lang" href="${esc(otherHref)}" hreflang="${t.lang === "vi" ? "en" : "vi"}">${esc(t.other.label)}</a>
     <button class="icon-btn" type="button" data-theme-toggle aria-label="${esc(t.nav.theme)}"><span class="theme-light-only">${lucide("moon",18)}</span><span class="theme-dark-only">${lucide("sun",18)}</span></button>
-    <a class="btn btn-primary btn-sm" href="${t.links.start}">${esc(t.hero.start)}</a>
+    <a class="btn btn-primary btn-sm" href="${esc(primaryStartUrl(t))}">${esc(t.hero.start)}</a>
     <details class="menu" data-flyout><summary class="icon-btn" aria-label="${esc(t.nav.menu)}">${lucide("menu",18)}</summary>
-      <div class="menu-panel">${navLinks(t, slug)}<a href="${otherHref}">${esc(t.other.label)}</a><a href="${t.links.start}">${esc(t.hero.start)}</a></div>
+      <div class="menu-panel">${navLinks(t, slug)}<a href="${esc(otherHref)}">${esc(t.other.label)}</a><a href="${esc(primaryStartUrl(t))}">${esc(t.hero.start)}</a></div>
     </details>
   </div>
 </div></header>
@@ -300,11 +325,11 @@ ${body}
     <div><h4>${esc(t.pages.footer.product.title)}</h4>${footerLinks(t, t.pages.footer.product)}</div>
     <div><h4>${esc(t.pages.footer.business.title)}</h4>${footerLinks(t, t.pages.footer.business)}</div>
     ${discoveryFooter(t)}
-    <div><h4>${t.lang === "vi" ? "Tài nguyên" : "Resources"}</h4><a href="${t.links.help}">${esc(t.nav.help)}</a><a href="${href(t,guidesRoot)}">${t.lang === "vi" ? "Hướng dẫn VPS" : "VPS guides"}</a></div>
+    <div><h4>${t.lang === "vi" ? "Tài nguyên" : "Resources"}</h4><a href="${t.links.help}">${esc(t.nav.help)}</a><a href="${href(t,guidesRoot)}">${t.lang === "vi" ? "Hướng dẫn VPS" : "VPS guides"}</a><a href="${href(t,"support/")}">${t.lang === "vi" ? "Hỗ trợ" : "Support"}</a></div>
     <div><h4>${t.lang==="vi"?"Hệ sinh thái":"Ecosystem"}</h4><a href="${t.links.store}" rel="noopener">${esc(t.footer.store)}</a><a href="${t.links.zaloGroup}" rel="noopener">${esc(t.footer.zalo)}</a><a href="${t.links.fanpage}" rel="noopener">${esc(t.footer.fanpage)}</a></div>
-    ${SHOW_COMMERCE_OFFER ? `<div><h4>${t.lang==="vi"?"Pháp lý":"Legal"}</h4><a href="https://www.hostinger.com/vn/legal/referral-program-agreement">${t.lang==="vi"?"Điều khoản ưu đãi đối tác Hostinger":"Hostinger partner referral terms"}</a></div>` : ""}
+    <div><h4>${esc(t.pages.footer.legal.title)}</h4>${footerLinks(t, t.pages.footer.legal)}<a href="https://www.hostinger.com/vn/legal/referral-program-agreement" rel="noopener">${t.lang==="vi"?"Điều khoản ưu đãi đối tác Hostinger":"Hostinger partner referral terms"}</a></div>
   </div>
-  <div class="ft-bottom"><span>${esc(t.footer.rights)}</span><span><a href="/${slug}">Tiếng Việt</a> · <a href="/en/${slug}">English</a></span></div>
+  <div class="ft-bottom"><span>${esc(t.footer.rights)}</span><span><a href="${esc(viHref)}">Tiếng Việt</a> · <a href="${esc(enHref)}">English</a></span></div>
 </div></footer>
 <script src="/app.js?v=${scriptRevision}" defer></script>
 </body>
@@ -321,7 +346,8 @@ function orgMock(team) {
 }
 
 function planCta(t, p) {
-  if (p.cta === "download") return `<div class="pc-download">${downloads(t)}</div>`;
+  if (p.cta === "download") return `<div class="pc-download"><a class="btn btn-primary" href="${esc(t.path + "#tai-ve")}">${lucide("download", 18)} ${esc(t.lang === "vi" ? "Tải bản miễn phí" : "Download free")}</a></div>`;
+  if (p.cta === "comingSoon") return `<span class="btn btn-ghost btn-soon" aria-disabled="true">${esc(p.ctaLabel)}</span>`;
   if (p.cta === "aiking") return `<a class="btn btn-ghost" href="${t.links.aiking}" rel="noopener">${esc(p.ctaLabel)}</a>`;
   const url = new URL(t.links.start);
   url.searchParams.set("plan", p.key);
@@ -336,8 +362,9 @@ function priceCard(t, p, showPrice = true) {
   const price = showPrice && p.priceYear
     ? `<div class="pc-price"><span data-price-month>${esc(amount)}<small>${esc(pr.per.month)}</small></span><span data-price-year hidden>${esc(p.priceYear)}<small>${esc(pr.per.year)}</small></span></div>`
     : `<div class="pc-price">${esc(amount)}</div>`;
-  return `<div id="plan-${esc(p.key)}" class="pc${p.highlight ? " hl" : ""} rv">
-    <h3>${esc(p.name)}${showPrice && p.priceYear ? tag(t, { pending: "gia" }) : ""}</h3>
+  const badge = p.statusBadge ? ` <span class="tag-soon">${esc(p.statusBadge)}</span>` : "";
+  return `<div id="plan-${esc(p.key)}" class="pc${p.highlight ? " hl" : ""}${p.comingSoon ? " is-soon" : ""} rv">
+    <h3>${esc(p.name)}${badge}${showPrice && p.priceYear ? tag(t, { pending: "gia" }) : ""}</h3>
     <p class="pc-lead">${esc(p.lead)}</p>
     ${price}
     <ul class="pc-list">${p.points.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>
@@ -453,19 +480,23 @@ function home(t) {
       const price = p.pricePending && !PREVIEW ? p.priceFallback : p.price;
       const action =
         k === "local"
-          ? downloads(t)
+          ? `<a class="btn btn-primary" href="${esc(t.path + "#tai-ve")}">${lucide("download", 18)} ${esc(t.lang === "vi" ? "Tải bản miễn phí" : "Download free")}</a>`
           : k === "cloud"
-            ? `<a class="btn btn-primary" href="${t.links.start}">${esc(t.hero.start)} ${lucide("arrow-up-right",18)}</a>`
+            ? p.comingSoon
+              ? `<span class="btn btn-ghost btn-soon" aria-disabled="true">${esc(p.ctaLabel)}</span>`
+              : `<a class="btn btn-primary" href="${t.links.start}">${esc(t.hero.start)} ${lucide("arrow-up-right",18)}</a>`
             : `<a class="btn btn-ghost" href="${href(t, p.slug)}">${esc(p.cta)} ${lucide("arrow-right",18)}</a>`;
-      return `<div class="plan${hl ? " cloud" : ""} rv"><h3>${esc(p.name)}${tag(t, p)}</h3><div class="price">${esc(price)}${p.pricePending ? tag(t, { pending: p.pricePending }) : ""}</div><p>${esc(p.text)}</p><ul>${p.points.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>${action}</div>`;
+      return `<div class="plan${hl ? " cloud" : ""}${p.comingSoon ? " is-soon" : ""} rv"><h3>${esc(p.name)}${tag(t, p)}</h3><div class="price">${esc(price)}${p.pricePending ? tag(t, { pending: p.pricePending }) : ""}</div><p>${esc(p.text)}</p><ul>${p.points.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>${action}</div>`;
     })
     .join("")}
   </div>
-  ${pageOn(t.pages.pricing) ? `<p class="center"><a href="${href(t, "bang-gia/")}">${esc(t.plans.full)} ${lucide("arrow-right",18)}</a></p>` : ""}
+  <p class="center"><a href="${href(t, t.lang === "vi" ? "bang-gia/" : "pricing/")}">${esc(t.plans.full)} ${lucide("arrow-right",18)}</a></p>
 </div></section>
 
+${downloadsBand(t)}
+
 ${ecosystem(t)}
-${SHOW_COMMERCE_OFFER ? `<div class="w">${campaign(t, true)}</div>` : ""}
+<div class="w">${campaign(t, true, PREVIEW)}</div>
 
 <section id="faq" class="alt"><div class="w editorial">
   <div class="sec-head rv"><span class="kicker">${esc(t.faq.eyebrow)}</span><h2>${esc(t.faq.title)}</h2></div>
@@ -476,10 +507,70 @@ ${closingBand(t, t.closing.title, t.closing.sub)}`;
   return shell(t, { title: t.meta.title, description: t.meta.description, body });
 }
 
+function downloadsBand(t) {
+  const d = t.downloadsSection;
+  const vi = t.lang === "vi";
+  const formats = desktopRelease.formats;
+  const iconForOs = (os) => (os === "windows" ? "monitor" : os === "mac" ? "laptop" : "terminal");
+  const cards = formats
+    .map((f) => {
+      const label = vi ? f.labelVi : f.labelEn;
+      const hint = vi ? f.hintVi : f.hintEn;
+      const hashLine = f.sha256
+        ? `<code class="dl-hash">${esc(f.sha256)}</code>`
+        : `<span class="dl-hash-pending">${esc(d.sha256PendingLabel)}</span>`;
+      return `<article class="dl-card${f.recommended ? " is-rec" : ""} rv">
+        <div class="dl-card-head">
+          <span class="cap-icon">${lucide(iconForOs(f.os), 18)}</span>
+          <div>
+            <h3>${esc(label)}</h3>
+            <p>${esc(hint)}</p>
+          </div>
+        </div>
+        <div class="dl-meta">
+          <div><small>${vi ? "Tệp cài đặt" : "Installer"}</small><code>${esc(f.filename)}</code></div>
+          <div><small>${esc(d.sha256Label)}</small>${hashLine}</div>
+        </div>
+        <a class="btn ${f.recommended ? "btn-primary" : "btn-ghost"}" href="${esc(f.url)}">${lucide("download", 17)} ${esc(vi ? "Tải xuống" : "Download")}</a>
+      </article>`;
+    })
+    .join("");
+  const unsigned = d.unsignedItems
+    .map((item) => `<div class="dl-guide-item"><h3>${esc(item.title)}</h3><p>${esc(item.text)}</p></div>`)
+    .join("");
+  const cmds = d.verifyCommands
+    .map(
+      (item) =>
+        `<div class="dl-cmd-item"><strong>${esc(item.os)}</strong>${codeBlock(t, item.cmd)}</div>`,
+    )
+    .join("");
+  return `<section id="tai-ve" class="dl-section"><div class="w">
+    <div class="sec-head rv"><span class="kicker">${esc(d.eyebrow)}</span><h2>${esc(d.title)}</h2><p>${esc(d.sub)}</p></div>
+    <div class="dl-grid">${cards}</div>
+    <div class="dl-safety rv">
+      <div class="dl-panel">
+        <h3>${esc(d.unsignedTitle)}</h3>
+        <div class="dl-guide-list">${unsigned}</div>
+      </div>
+      <div class="dl-panel">
+        <h3>${esc(d.sha256Heading)}</h3>
+        <p class="dl-sha-note">${esc(d.sha256Note)}</p>
+        <div class="dl-cmds">${cmds}</div>
+        <p class="dl-sums-link"><a href="${esc(desktopRelease.sha256sumsUrl)}">${esc(d.sha256ListLabel)} ${lucide("arrow-up-right", 15)}</a></p>
+      </div>
+    </div>
+  </div></section>`;
+}
+
 // ---- Deep pages ----
-function pricingPage(t) {
+function pricingPage(t, opts = {}) {
   const pr = t.pages.pricing;
-  const toggle = `<div class="billing" role="group" aria-label="${esc(pr.monthly)} / ${esc(pr.yearly)}"><button type="button" data-billing="month" aria-pressed="true">${esc(pr.monthly)}</button><button type="button" data-billing="year" aria-pressed="false">${esc(pr.yearly)} <span>${esc(pr.yearlyNote)}</span></button></div>`;
+  const slug = opts.slug ?? (t.lang === "vi" ? "bang-gia/" : "pricing/");
+  const otherSlug = opts.otherSlug ?? (t.lang === "vi" ? "pricing/" : "bang-gia/");
+  const hasYearly = pr.plans.some((p) => p.priceYear);
+  const toggle = hasYearly
+    ? `<div class="billing" role="group" aria-label="${esc(pr.monthly)} / ${esc(pr.yearly)}"><button type="button" data-billing="month" aria-pressed="true">${esc(pr.monthly)}</button><button type="button" data-billing="year" aria-pressed="false">${esc(pr.yearly)} <span>${esc(pr.yearlyNote)}</span></button></div>`
+    : "";
   const body = `${pageHero(pr, toggle)}
 <section class="tight"><div class="w">
   <div class="pc-grid">${pr.plans.map((p) => priceCard(t, p)).join("")}</div>
@@ -494,7 +585,7 @@ function pricingPage(t) {
   ${faqList(pr.faq)}
 </div></section>
 ${closingBand(t, t.pages.ctaBand.title, t.pages.ctaBand.sub)}`;
-  return shell(t, { slug: "bang-gia/", title: pr.title, description: pr.description, body });
+  return shell(t, { slug, otherSlug, canonicalUrl: opts.canonicalUrl ?? null, noindex: opts.noindex ?? false, title: pr.title, description: pr.description, body });
 }
 
 function khoPage(t) {
@@ -551,7 +642,7 @@ function selfHostPage(t) {
   ${releaseActions}
   <ol class="docker-steps">${d.steps.map((st, idx) => `<li class="docker-step rv"><h3>${esc(st.title)}</h3><p>${esc(st.text)}</p>${codeBlock(t, cmdList[idx])}</li>`).join("")}</ol>
   <div class="guide-actions docker-foot-actions"><a class="btn btn-ghost" href="${href(t, guidesRoot)}">${vi ? "Đọc hướng dẫn VPS Hostinger (Docker Manager)" : "Read Hostinger VPS guides (Docker Manager)"} ${lucide("arrow-right", 18)}</a></div>
-  ${campaign(t, SHOW_COMMERCE_OFFER)}
+  ${campaign(t, true, PREVIEW)}
 </div></section>
 <section><div class="w"><p class="center"><a href="${t.links.aiking}" rel="noopener">${esc(s.help)} ${lucide("arrow-up-right",18)}</a></p></div></section>
 ${closingBand(t, t.pages.ctaBand.title, t.pages.ctaBand.sub)}`;
@@ -568,12 +659,160 @@ ${closingBand(t, t.pages.ctaBand.title, t.pages.ctaBand.sub)}`;
   return shell(t, { slug: "co-gi-moi/", title: n.title, description: n.description, body });
 }
 
+function legalPage(t, page, opts) {
+  const body = `${pageHero(page)}
+<section class="tight"><div class="w legal-doc">
+  <p class="legal-updated">${esc(page.updated)}</p>
+  ${page.sections
+    .map(
+      (sec) =>
+        `<article class="legal-section"><h2>${esc(sec.title)}</h2>${sec.paragraphs.map((p) => `<p>${esc(p)}</p>`).join("")}</article>`,
+    )
+    .join("")}
+</div></section>
+${closingBand(t, t.pages.ctaBand.title, t.pages.ctaBand.sub)}`;
+  return shell(t, {
+    slug: opts.slug,
+    otherSlug: opts.otherSlug,
+    canonicalUrl: opts.canonicalUrl ?? null,
+    viHrefOverride: opts.viHrefOverride ?? null,
+    enHrefOverride: opts.enHrefOverride ?? null,
+    noindex: opts.noindex ?? false,
+    title: page.title,
+    description: page.description,
+    body,
+  });
+}
+
+function supportPage(t, opts = {}) {
+  const sp = t.pages.support;
+  const cards = sp.cards
+    .map((card) => {
+      const targetHref = card.href
+        ? card.href
+        : card.hrefKey
+          ? t.links[card.hrefKey]
+          : `${t.path}${card.slug}`;
+      const icon = card.external ? lucide("arrow-up-right", 16) : lucide("arrow-right", 16);
+      const rel = card.external ? ' rel="noopener"' : "";
+      return `<article class="support-card rv">
+        <h2>${esc(card.title)}</h2>
+        <p>${esc(card.text)}</p>
+        <a class="btn btn-ghost btn-sm" href="${esc(targetHref)}"${rel}>${esc(card.cta)} ${icon}</a>
+      </article>`;
+    })
+    .join("");
+  const body = `${pageHero(sp)}
+<section class="tight"><div class="w">
+  <div class="support-grid">${cards}</div>
+  <div class="box support-checklist rv">
+    <h2>${esc(sp.checklistTitle)}</h2>
+    <ul class="pc-list">${sp.checklist.map((item) => `<li>${esc(item)}</li>`).join("")}</ul>
+  </div>
+</div></section>
+${closingBand(t, t.pages.ctaBand.title, t.pages.ctaBand.sub)}`;
+  return shell(t, {
+    slug: opts.slug ?? "support/",
+    otherSlug: opts.otherSlug ?? "support/",
+    title: sp.title,
+    description: sp.description,
+    body,
+  });
+}
+
 function sitePages(t) {
-  const pages = [["", home(t)]];
-  for (const [slug, key, render] of routes) {
-    if (pageOn(t.pages[key])) pages.push([slug, render(t)]);
+  const vi = t.lang === "vi";
+  const canonicalPricingSlug = vi ? "bang-gia/" : "pricing/";
+  const canonicalTermsSlug = vi ? "dieu-khoan/" : "terms/";
+  const canonicalPrivacySlug = vi ? "quyen-rieng-tu/" : "privacy/";
+
+  const pages = [
+    ["", home(t), true],
+    ["kho-bot/", khoPage(t), true],
+    [canonicalPricingSlug, pricingPage(t, { slug: canonicalPricingSlug, otherSlug: vi ? "pricing/" : "bang-gia/" }), true],
+    ["doanh-nghiep/", businessPage(t), true],
+    ["tu-van-hanh/", selfHostPage(t), true],
+    ["support/", supportPage(t), true],
+    [canonicalTermsSlug, legalPage(t, t.pages.terms, { slug: canonicalTermsSlug, otherSlug: vi ? "terms/" : "dieu-khoan/" }), true],
+    [canonicalPrivacySlug, legalPage(t, t.pages.privacy, { slug: canonicalPrivacySlug, otherSlug: vi ? "privacy/" : "quyen-rieng-tu/" }), true],
+  ];
+
+  if (pageOn(t.pages.news)) pages.push(["co-gi-moi/", newsPage(t), true]);
+
+  if (vi) {
+    pages.push([
+      "pricing/",
+      pricingPage(t, {
+        slug: "pricing/",
+        otherSlug: "pricing/",
+        canonicalUrl: "https://vnbot.run/bang-gia/",
+        noindex: true,
+      }),
+      false,
+    ]);
+    pages.push([
+      "terms/",
+      legalPage(en, en.pages.terms, {
+        slug: "terms/",
+        otherSlug: "dieu-khoan/",
+        canonicalUrl: "https://vnbot.run/en/terms/",
+        viHrefOverride: "/dieu-khoan/",
+        enHrefOverride: "/en/terms/",
+        noindex: true,
+      }),
+      false,
+    ]);
+    pages.push([
+      "privacy/",
+      legalPage(en, en.pages.privacy, {
+        slug: "privacy/",
+        otherSlug: "quyen-rieng-tu/",
+        canonicalUrl: "https://vnbot.run/en/privacy/",
+        viHrefOverride: "/quyen-rieng-tu/",
+        enHrefOverride: "/en/privacy/",
+        noindex: true,
+      }),
+      false,
+    ]);
+  } else {
+    pages.push([
+      "bang-gia/",
+      pricingPage(t, {
+        slug: "bang-gia/",
+        otherSlug: "bang-gia/",
+        canonicalUrl: "https://vnbot.run/en/pricing/",
+        noindex: true,
+      }),
+      false,
+    ]);
+    pages.push([
+      "dieu-khoan/",
+      legalPage(t, t.pages.terms, {
+        slug: "dieu-khoan/",
+        otherSlug: "dieu-khoan/",
+        canonicalUrl: "https://vnbot.run/en/terms/",
+        noindex: true,
+      }),
+      false,
+    ]);
+    pages.push([
+      "quyen-rieng-tu/",
+      legalPage(t, t.pages.privacy, {
+        slug: "quyen-rieng-tu/",
+        otherSlug: "quyen-rieng-tu/",
+        canonicalUrl: "https://vnbot.run/en/privacy/",
+        noindex: true,
+      }),
+      false,
+    ]);
   }
-  return [...pages,...botPages(t,PREVIEW,shell),...discovery(t,shell,pageOn(t.pages.pricing) ? "bang-gia/" : "#plans"),...guidePages(t,shell,SHOW_COMMERCE_OFFER)];
+
+  return [
+    ...pages,
+    ...botPages(t, PREVIEW, shell).map(([s, h]) => [s, h, true]),
+    ...discovery(t, shell, canonicalPricingSlug).map(([s, h]) => [s, h, true]),
+    ...guidePages(t, shell, true, PREVIEW).map(([s, h]) => [s, h, true]),
+  ];
 }
 
 rmSync(dist, { recursive: true, force: true });
@@ -587,9 +826,9 @@ const copy = (from, to) => {
 };
 const urls = [];
 for (const t of [vi, en]) {
-  for (const [slug, html] of sitePages(t)) {
+  for (const [slug, html, inSitemap] of sitePages(t)) {
     write(`${t.path.slice(1)}${slug}index.html`, html);
-    urls.push("https://vnbot.run"+t.path+slug);
+    if (inSitemap) urls.push("https://vnbot.run"+t.path+slug);
   }
 }
 if (!PREVIEW) write("sitemap.xml",`<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls.map(url=>`<url><loc>${esc(url)}</loc></url>`).join("")}</urlset>`);

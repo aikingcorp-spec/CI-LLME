@@ -36,42 +36,153 @@ export function isFileUploadableNode(node: unknown): boolean {
   if (node.file_uploadable === true) return true;
   if (isPlainObject(node.properties)) {
     const props = node.properties;
-    if ("s3key" in props && ("mimetype" in props || "name" in props)) return true;
+    if (
+      "s3key" in props &&
+      ("mimetype" in props ||
+        "mime_type" in props ||
+        "name" in props ||
+        "filename" in props ||
+        (Array.isArray(node.required) && node.required.includes("s3key")))
+    ) {
+      return true;
+    }
   }
   return false;
 }
 
-function isFileUploadableUnion(node: Record<string, unknown>): "anyOf" | "oneOf" | undefined {
-  for (const key of ["anyOf", "oneOf"] as const) {
-    const variants = node[key];
-    if (Array.isArray(variants) && variants.some((variant) => isFileUploadableNode(variant))) {
-      return key;
-    }
-  }
-  return undefined;
-}
-
-function rewriteLeafToWorkspacePath(node: Record<string, unknown>): Record<string, unknown> {
-  const existing = typeof node.description === "string" ? node.description.trim() : "";
-  const description = existing
+function appendWorkspaceHint(existing: string): string {
+  return existing
     ? existing.includes("uploaded automatically")
       ? existing
       : `${existing} ${WORKSPACE_PATH_HINT}`
     : WORKSPACE_PATH_HINT;
+}
+
+function rewriteLeafToWorkspacePath(node: Record<string, unknown>): Record<string, unknown> {
+  const existing = typeof node.description === "string" ? node.description.trim() : "";
   const rewritten: Record<string, unknown> = {
     type: "string",
     format: "path",
-    description,
+    description: appendWorkspaceHint(existing),
   };
   if (typeof node.title === "string") rewritten.title = node.title;
   if (node.nullable === true) rewritten.nullable = true;
   return rewritten;
 }
 
+function rewritePropertyNode(
+  node: unknown,
+  path: string,
+  fileFields: Set<string>,
+): { value: unknown; changed: boolean } {
+  if (!isPlainObject(node)) return { value: node, changed: false };
+  if (isFileUploadableNode(node)) {
+    fileFields.add(path);
+    return { value: rewriteLeafToWorkspacePath(node), changed: true };
+  }
+
+  for (const unionKey of ["anyOf", "oneOf"] as const) {
+    const variants = node[unionKey];
+    if (!Array.isArray(variants)) continue;
+    let unionChanged = false;
+    let variantRecordedFile = false;
+    const rewrittenVariants = variants.map((variant) => {
+      if (isFileUploadableNode(variant)) {
+        variantRecordedFile = true;
+        unionChanged = true;
+        return rewriteLeafToWorkspacePath(variant as Record<string, unknown>);
+      }
+      if (isPlainObject(variant)) {
+        const sub = rewritePropertyNode(variant, path, fileFields);
+        if (sub.changed) {
+          unionChanged = true;
+          return sub.value;
+        }
+      }
+      return variant;
+    });
+    if (variantRecordedFile) fileFields.add(path);
+    if (unionChanged) {
+      const existing = typeof node.description === "string" ? node.description.trim() : "";
+      return {
+        value: {
+          ...node,
+          [unionKey]: rewrittenVariants,
+          ...(variantRecordedFile ? { description: appendWorkspaceHint(existing) } : {}),
+        },
+        changed: true,
+      };
+    }
+  }
+
+  if (node.type === "array" || isPlainObject(node.items)) {
+    const items = node.items;
+    if (isFileUploadableNode(items)) {
+      fileFields.add(path);
+      return {
+        value: {
+          ...node,
+          items: rewriteLeafToWorkspacePath(items as Record<string, unknown>),
+        },
+        changed: true,
+      };
+    }
+    if (isPlainObject(items)) {
+      const hasUnionFile = ["anyOf", "oneOf"].some(
+        (key) => Array.isArray(items[key]) && items[key].some((v) => isFileUploadableNode(v)),
+      );
+      if (hasUnionFile) {
+        const sub = rewritePropertyNode(items, path, fileFields);
+        if (sub.changed) {
+          return {
+            value: { ...node, items: sub.value },
+            changed: true,
+          };
+        }
+      }
+      const subObject = rewritePropertyNode(items, `${path}[]`, fileFields);
+      if (subObject.changed) {
+        return {
+          value: { ...node, items: subObject.value },
+          changed: true,
+        };
+      }
+    }
+  }
+
+  if (isPlainObject(node.properties)) {
+    const nested = rewritePropertiesMap(node.properties, path, fileFields);
+    if (nested.changed) {
+      return {
+        value: { ...node, properties: nested.properties },
+        changed: true,
+      };
+    }
+  }
+
+  return { value: node, changed: false };
+}
+
+function rewritePropertiesMap(
+  rawProps: Record<string, unknown>,
+  prefix: string,
+  fileFields: Set<string>,
+): { properties: Record<string, unknown>; changed: boolean } {
+  let changed = false;
+  const nextProps: Record<string, unknown> = {};
+  for (const [key, propValue] of Object.entries(rawProps)) {
+    const fieldPath = prefix ? `${prefix}.${key}` : key;
+    const rewritten = rewritePropertyNode(propValue, fieldPath, fileFields);
+    if (rewritten.changed) changed = true;
+    nextProps[key] = rewritten.value;
+  }
+  return { properties: nextProps, changed };
+}
+
 /**
  * Rewrites `file_uploadable` schema fields into workspace file path strings so the model never
- * sees Composio's internal `{ name, mimetype, s3key }` descriptor, and returns the top-level
- * parameter keys that require file staging at execute time.
+ * sees Composio's internal `{ name, mimetype, s3key }` descriptor, and returns the parameter
+ * field paths that require file staging at execute time.
  */
 export function rewriteFileUploadableSchema(schema: Record<string, unknown>): {
   schema: Record<string, unknown>;
@@ -81,56 +192,9 @@ export function rewriteFileUploadableSchema(schema: Record<string, unknown>): {
   const rawProps = schema.properties;
   if (!isPlainObject(rawProps)) return { schema, fileFields };
 
-  let changed = false;
-  const nextProps: Record<string, unknown> = {};
-  for (const [key, propValue] of Object.entries(rawProps)) {
-    if (!isPlainObject(propValue)) {
-      nextProps[key] = propValue;
-      continue;
-    }
-    if (isFileUploadableNode(propValue)) {
-      fileFields.add(key);
-      nextProps[key] = rewriteLeafToWorkspacePath(propValue);
-      changed = true;
-      continue;
-    }
-    const unionKey = isFileUploadableUnion(propValue);
-    if (unionKey) {
-      fileFields.add(key);
-      const variants = propValue[unionKey] as unknown[];
-      const rewrittenVariants = variants.map((variant) =>
-        isFileUploadableNode(variant)
-          ? rewriteLeafToWorkspacePath(variant as Record<string, unknown>)
-          : variant,
-      );
-      const existing =
-        typeof propValue.description === "string" ? propValue.description.trim() : "";
-      nextProps[key] = {
-        ...propValue,
-        [unionKey]: rewrittenVariants,
-        description: existing
-          ? existing.includes("uploaded automatically")
-            ? existing
-            : `${existing} ${WORKSPACE_PATH_HINT}`
-          : WORKSPACE_PATH_HINT,
-      };
-      changed = true;
-      continue;
-    }
-    if (propValue.type === "array" && isFileUploadableNode(propValue.items)) {
-      fileFields.add(key);
-      nextProps[key] = {
-        ...propValue,
-        items: rewriteLeafToWorkspacePath(propValue.items as Record<string, unknown>),
-      };
-      changed = true;
-      continue;
-    }
-    nextProps[key] = propValue;
-  }
-
+  const rewritten = rewritePropertiesMap(rawProps, "", fileFields);
   return {
-    schema: changed ? { ...schema, properties: nextProps } : schema,
+    schema: rewritten.changed ? { ...schema, properties: rewritten.properties } : schema,
     fileFields,
   };
 }
@@ -144,32 +208,39 @@ export function rewriteDiscoveredToolSchemas(
   payload: unknown,
   onTool: (toolSlug: string, fileFields: Set<string>) => void,
 ): unknown {
+  const isSchemaKey = (key: string) =>
+    key === "input_schema" ||
+    key === "inputParameters" ||
+    key === "input_parameters" ||
+    key === "inputSchema" ||
+    key === "parameters";
+
   const walk = (node: unknown, inheritedSlug?: string): unknown => {
     if (Array.isArray(node)) {
       return node.map((item) => walk(item));
     }
     if (!isPlainObject(node)) return node;
 
+    const hasInlineSchema = Object.entries(node).some(
+      ([k, v]) => isSchemaKey(k) && isPlainObject(v),
+    );
     const slug =
       typeof node.tool_slug === "string"
         ? node.tool_slug
-        : typeof node.slug === "string"
-          ? node.slug
-          : typeof node.name === "string" &&
-              (isPlainObject(node.input_schema) ||
-                isPlainObject(node.inputParameters) ||
-                isPlainObject(node.parameters))
-            ? node.name
-            : inheritedSlug;
+        : typeof node.toolSlug === "string"
+          ? node.toolSlug
+          : typeof node.slug === "string"
+            ? node.slug
+            : typeof node.tool_name === "string"
+              ? node.tool_name
+              : typeof node.name === "string" && hasInlineSchema
+                ? node.name
+                : inheritedSlug;
 
     let changed = false;
     const out: Record<string, unknown> = {};
     for (const [key, value] of Object.entries(node)) {
-      if (
-        (key === "input_schema" || key === "inputParameters" || key === "parameters") &&
-        isPlainObject(value) &&
-        isPlainObject(value.properties)
-      ) {
+      if (isSchemaKey(key) && isPlainObject(value) && isPlainObject(value.properties)) {
         const rewritten = rewriteFileUploadableSchema(value);
         if (slug) onTool(slug, rewritten.fileFields);
         if (rewritten.schema !== value) changed = true;
@@ -256,7 +327,6 @@ export async function stageComposioUploadArgs(input: {
   uploadFile: ComposioFileUploader;
 }): Promise<Record<string, unknown>> {
   if (input.fileFields.size === 0) return input.args;
-  let staged: Record<string, unknown> | undefined;
 
   const uploadOne = async (value: unknown): Promise<unknown> => {
     if (isAlreadyStagedFile(value)) return value;
@@ -276,6 +346,9 @@ export async function stageComposioUploadArgs(input: {
       toolSlug: input.toolSlug,
       toolkitSlug: input.toolkitSlug,
     });
+    if (!uploaded || typeof uploaded.s3key !== "string" || uploaded.s3key.trim().length === 0) {
+      throw new Error(`Composio file upload did not return a valid s3key for "${localPath}".`);
+    }
     return {
       name: uploaded.name || loaded.name,
       mimetype: uploaded.mimetype || loaded.mimeType,
@@ -283,26 +356,42 @@ export async function stageComposioUploadArgs(input: {
     };
   };
 
-  for (const field of input.fileFields) {
-    if (!(field in input.args)) continue;
-    const current = input.args[field];
-    if (current === undefined || current === null) continue;
-    if (Array.isArray(current)) {
-      const nextArray = await Promise.all(current.map((entry) => uploadOne(entry)));
-      if (nextArray.some((entry, idx) => entry !== current[idx])) {
-        staged ??= { ...input.args };
-        staged[field] = nextArray;
+  const stageAtPath = async (node: unknown, segments: string[]): Promise<unknown> => {
+    if (node === undefined || node === null) return node;
+    if (segments.length === 0) {
+      if (Array.isArray(node)) {
+        const nextArray = await Promise.all(node.map((entry) => uploadOne(entry)));
+        return nextArray.some((entry, idx) => entry !== node[idx]) ? nextArray : node;
       }
-      continue;
+      return uploadOne(node);
     }
-    const nextValue = await uploadOne(current);
-    if (nextValue !== current) {
-      staged ??= { ...input.args };
-      staged[field] = nextValue;
+    const [rawHead, ...rest] = segments;
+    if (!rawHead) return node;
+    const isArrayElement = rawHead.endsWith("[]");
+    const key = isArrayElement ? rawHead.slice(0, -2) : rawHead;
+    if (!isPlainObject(node) || !(key in node)) return node;
+    const current = node[key];
+    if (current === undefined || current === null) return node;
+
+    let nextValue: unknown;
+    if (isArrayElement) {
+      if (!Array.isArray(current)) return node;
+      const nextArray = await Promise.all(current.map((entry) => stageAtPath(entry, rest)));
+      nextValue = nextArray.some((entry, idx) => entry !== current[idx]) ? nextArray : current;
+    } else {
+      nextValue = await stageAtPath(current, rest);
     }
+    if (nextValue === current) return node;
+    return { ...node, [key]: nextValue };
+  };
+
+  let currentArgs: Record<string, unknown> = input.args;
+  for (const field of input.fileFields) {
+    const nextArgs = await stageAtPath(currentArgs, field.split("."));
+    if (isPlainObject(nextArgs)) currentArgs = nextArgs;
   }
 
-  return staged ?? input.args;
+  return currentArgs;
 }
 
 function isDownloadableFileObject(

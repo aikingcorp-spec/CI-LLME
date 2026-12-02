@@ -14,6 +14,7 @@ function subscribe(channel) {
 
 contextBridge.exposeInMainWorld("rakazoDesktop", {
   platform: process.platform,
+  diagnostics: (retry) => ipcRenderer.invoke("desktop.diagnostics", retry),
   nativeWindowFrame: process.platform === "win32",
   clipboard: {
     writeText: (text) => ipcRenderer.invoke("desktop.clipboard.write", text),

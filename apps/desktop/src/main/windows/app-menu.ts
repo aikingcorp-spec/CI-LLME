@@ -4,6 +4,7 @@ import { desktop } from "../desktop-state.js";
 import { desktopLocale, t } from "../i18n.js";
 import { showSetupWindow } from "../setup/setup-window.js";
 import type { createLocalComputerChoice } from "../this-computer/local-settings.js";
+import { NativeStackController } from "../this-computer/native-stack.js";
 import { quitAndStopBotsItem } from "../this-computer/stop-local-stack.js";
 import { updaterSupport } from "../updates/auto-update.js";
 import { remoteServerOrigin } from "./app-window.js";
@@ -66,14 +67,40 @@ async function runMenuUpdateCheck() {
     });
   }
 }
+export async function confirmUpdateRestart() {
+  const stack = desktop.localStack;
+  const active =
+    stack instanceof NativeStackController
+      ? await stack.hasActiveRuns()
+      : stack.managedStackRunning()
+        ? null
+        : false;
+  if (active === false) return true;
+  const options = {
+    type: "warning",
+    message:
+      desktopLocale() === "vi"
+        ? active
+          ? "Bot vẫn đang làm việc. Khởi động lại ngay có thể gián đoạn tác vụ."
+          : "VNBot chưa kiểm tra được bot có đang làm việc không. Khởi động lại có thể gián đoạn tác vụ."
+        : active
+          ? "Bots are still working. Restarting now may interrupt their tasks."
+          : "VNBot could not check whether bots are still working. Restarting may interrupt tasks.",
+    buttons: [t("Later"), t("Restart")],
+    defaultId: 0,
+    cancelId: 0,
+    noLink: true,
+  } satisfies Electron.MessageBoxOptions;
+  const win = desktop.mainWindow;
+  const { response } =
+    win && !win.isDestroyed()
+      ? await dialog.showMessageBox(win, options)
+      : await dialog.showMessageBox(options);
+  return response === 1;
+}
+
 export async function installUpdate() {
-  if (desktop.desktopUpdater.state().phase !== "ready") return desktop.desktopUpdater.state();
-  desktop.quitting = true;
-  const state = await desktop.desktopUpdater.install();
-  // A failed install stays ready for retry but reports a message. Restore normal
-  // window behavior while the user keeps working after that failure.
-  if (state.phase !== "ready" || state.message !== null) desktop.quitting = false;
-  return state;
+  return desktop.desktopUpdater.install();
 }
 /** Keeps the menu item's label and the Dock or taskbar progress bar in step with the updater. */
 export function followUpdateState(rebuildMenu: () => void) {

@@ -203,9 +203,7 @@ function modelTurnRequest(
       replyLanguage,
       botInstructions: [
         runIdentityInstruction(bot, run.trigger),
-        !ctx.providers.media.image && !ctx.providers.media.video
-          ? MEDIA_CONNECTION_GUIDANCE
-          : undefined,
+        !ctx.providers.media.image ? MEDIA_CONNECTION_GUIDANCE : undefined,
         botEmail
           ? botEmailInstruction(botEmail, {
               // Only the tools this bot has: its owner may turn any of them off.

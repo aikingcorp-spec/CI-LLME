@@ -283,6 +283,16 @@ it("passes on the issuer refusing an address it has not approved, OTP errors, an
   const bareRateLimit = await f.call("/email-otp/send-verification-otp", { email: source.email });
   expect(bareRateLimit.status).toBe(429);
   expect(await bareRateLimit.json()).toMatchObject({ code: "TOO_MANY_REQUESTS" });
+  refuse(503, { message: "SMTP credentials and account details" });
+  const unavailable = await f.call("/email-otp/send-verification-otp", { email: source.email });
+  expect(unavailable.status).toBe(503);
+  expect(await unavailable.json()).toMatchObject({
+    code: "EMAIL_DELIVERY_UNAVAILABLE",
+    message: "Could not send the sign-in code. Try again shortly.",
+  });
+  const verification = await f.call("/sign-in/email-otp", { email: source.email, otp: "123456" });
+  expect(verification.status).toBe(503);
+  expect(await verification.text()).not.toContain("SMTP credentials");
   refuse(403, { code: "SOMETHING_ELSE" });
   const other = await f.call("/email-otp/send-verification-otp", { email: source.email });
   expect(other.status).toBe(401);

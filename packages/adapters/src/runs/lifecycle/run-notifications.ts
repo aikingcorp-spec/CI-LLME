@@ -306,6 +306,24 @@ export type RunNotificationTitleKey =
   | "{botName} needs you on the screen"
   | "{botName} failed";
 
+const DELEGATED_REQUEST_FAILED_CATALOGS: Readonly<
+  Record<string, Readonly<Record<string, string>>>
+> = {
+  vi: {
+    "Could not complete the delegated request: {message}":
+      "Không thể hoàn tất yêu cầu được giao: {message}",
+  },
+};
+
+export function delegatedRequestFailedText(savedLocale: unknown, message: string): string {
+  return translateServerCopy(
+    savedLocale,
+    DELEGATED_REQUEST_FAILED_CATALOGS,
+    "Could not complete the delegated request: {message}",
+    { message },
+  );
+}
+
 export function runNotificationTitle(
   savedLocale: unknown,
   key: RunNotificationTitleKey,

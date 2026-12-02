@@ -78,19 +78,24 @@ export function mountWebhookHttpRoutes(app: Hono, deps: WebhookDeps) {
       take: 5,
     });
     if (webhookRoutines.length === 0) {
-      return c.json({ ok: true, ignored: true });
+      return c.json({ ok: true, ignored: true, reason: "no_active_webhook_routine" });
     }
 
     const payload = parseWebhookPayload(raw, c.req.header("content-type"));
     const eventPrompt = formatWebhookPrompt(payload);
 
     // A payload id often names the resource, not the delivery, so only byte-identical retries collapse.
+    const hasPayloadId = [payload.id, payload.event_id, payload.update_id].some(
+      (value) =>
+        (typeof value === "string" && value.trim().length > 0) ||
+        (typeof value === "number" && Number.isFinite(value)),
+    );
     const idempotencyKey =
       c.req.header("idempotency-key")?.trim() ||
       c.req.header("x-idempotency-key")?.trim() ||
       c.req.header("webhook-id")?.trim() ||
       c.req.header("svix-id")?.trim() ||
-      (typeof payload.id === "string" || typeof payload.event_id === "string" ? raw : "") ||
+      (hasPayloadId ? raw : "") ||
       undefined;
 
     return webhookDeliveryResponse(

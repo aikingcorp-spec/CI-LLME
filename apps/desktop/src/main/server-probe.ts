@@ -1,5 +1,7 @@
 import type { DesktopReachability } from "@rakazo/contracts";
 import { net } from "electron";
+import { setupDiagnosticError } from "./desktop-diagnostics.js";
+import { classifyHttpFailure, classifyNetworkFailure } from "./diagnostic-report.js";
 import { t } from "./i18n.js";
 import {
   desktopStackImageTag,
@@ -45,7 +47,10 @@ export async function probeServer(
         ok: false,
         status: response.status,
         url,
-        error: t("The server answered with HTTP {status}.", { status: response.status }),
+        error:
+          response.status === 403 || response.status === 429 || response.status >= 500
+            ? setupDiagnosticError(classifyHttpFailure(response.status))
+            : t("The server answered with HTTP {status}.", { status: response.status }),
       };
     }
     const health = await readProbeJson(response);
@@ -63,7 +68,13 @@ export async function probeServer(
       url,
     };
   } catch (error) {
-    return { ok: false, url, error: probeFailureMessage(error) };
+    const code = timeout.aborted ? "timeout" : classifyNetworkFailure(error, net.isOnline());
+    const guidance = setupDiagnosticError(code);
+    return {
+      ok: false,
+      url,
+      error: code === "unreachable" ? probeFailureMessage(error) : guidance,
+    };
   }
 }
 /** A public health response is not enough: another checkout may own the same fixed port. */

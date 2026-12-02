@@ -14,17 +14,6 @@ import { Clock, X } from "lucide-react";
 import { cronFreqLabel } from "../../lib/routines/cron";
 
 const UNITS: CronUnit[] = ["minutes", "hours", "days"];
-const TIMES = [
-  "6:00 AM",
-  "7:00 AM",
-  "8:00 AM",
-  "9:00 AM",
-  "12:00 PM",
-  "3:00 PM",
-  "6:00 PM",
-  "9:00 PM",
-];
-
 const TIMED: CronFreq[] = ["Every day", "Weekdays", "Every week", "Every month"];
 
 function russianIntervalControlLead(): string {
@@ -43,7 +32,6 @@ export function RoutineSchedule({
   onRemove: () => void;
 }) {
   const { i18n, t } = useLingui();
-  const times = TIMES.includes(value.time) ? TIMES : [...TIMES, value.time];
   const numbers = cronIntervalAmounts(value.unit, value.n);
 
   function patch(partial: Partial<CronPreset>) {
@@ -76,13 +64,15 @@ export function RoutineSchedule({
   );
 
   const timeSelect = (
-    <OptionSelect
+    <Input
+      type="time"
       size="sm"
       className="w-fit"
-      value={value.time}
+      value={localizedClock(value.time, "en-GB").padStart(5, "0")}
       aria-label={t`Time of day`}
-      options={times.map((time) => ({ value: time, label: localizedClock(time, i18n.locale) }))}
-      onValueChange={(time) => patch({ time })}
+      onChange={(event) => {
+        if (event.currentTarget.value) patch({ time: event.currentTarget.value });
+      }}
     />
   );
 

@@ -971,11 +971,15 @@ export class ComposioConnector implements ComposioProvider {
         return;
       }
       const composio = await this.sdk();
-      const upload = composio.files?.upload?.bind(composio.files);
+      const upload: ComposioFileUploader = composio.files?.upload
+        ? composio.files.upload.bind(composio.files)
+        : async ({ file }) => {
+            throw new Error(
+              `Cannot upload "${file.name}": Composio file upload is unavailable on this SDK client.`,
+            );
+          };
       for (const item of planned) {
-        const itemArgs = upload
-          ? await this.stageExecutionItemArgs(item, toolkits, context, upload)
-          : item.args;
+        const itemArgs = await this.stageExecutionItemArgs(item, toolkits, context, upload);
         const result = await session.execute(
           item.tool,
           itemArgs,

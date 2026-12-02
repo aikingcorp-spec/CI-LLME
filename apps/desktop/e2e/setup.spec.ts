@@ -98,9 +98,10 @@ function launch(extraEnv: Record<string, string> = {}) {
   };
   // A stale RAKAZO_WEB_URL from the developer's shell would bypass setup entirely.
   delete env.RAKAZO_WEB_URL;
+  delete env.RAKAZO_FORCE_SETUP;
   // A first launch stays in setup. These specs remain offline.
   if (!extraEnv.RAKAZO_WEB_URL && !existsSync(path.join(userData, "setup.json"))) {
-    env.RAKAZO_FORCE_SETUP = "1";
+    env.RAKAZO_FORCE_SETUP = "picker";
   }
   const executablePath = process.env.RAKAZO_E2E_EXECUTABLE;
   return electron.launch({
@@ -112,7 +113,7 @@ function launch(extraEnv: Record<string, string> = {}) {
 }
 
 test("a first launch prepares this computer without a server picker", async () => {
-  app = await launch();
+  app = await launch({ RAKAZO_FORCE_SETUP: "1" });
   if (process.env.RAKAZO_E2E_EXECUTABLE) {
     expect(await app.evaluate(({ app }) => app.isPackaged)).toBe(true);
   }
@@ -298,6 +299,39 @@ test("an unreachable address is reported instead of being saved", async () => {
   await setup.screenshot({
     path: path.join(import.meta.dirname, "screenshots", "04-setup-unreachable.png"),
   });
+});
+
+test("setup explains access denial and copies redacted diagnostics before retrying", async () => {
+  const blocked = createServer((_request, response) => {
+    response.writeHead(403);
+    response.end("Authorization: Bearer fake-support-token");
+  });
+  await new Promise<void>((resolve) => blocked.listen(0, "127.0.0.1", resolve));
+  const address = blocked.address();
+  if (address === null || typeof address === "string") throw new Error("Expected a TCP port");
+  try {
+    const launched = await launch();
+    app = launched;
+    const setup = await shownWindow(launched);
+    await setup.getByRole("radio", { name: /Existing instance/ }).check();
+    await setup.locator("#server-url").fill(`http://127.0.0.1:${address.port}`);
+    await setup.getByRole("button", { name: "Check connection" }).click();
+    await expect(setup.locator("#status")).toContainText("Access denied.");
+    await expect(setup.getByRole("button", { name: "Retry" })).toBeEnabled();
+    await setup.getByText("Self-diagnosis", { exact: true }).click();
+    await expect(setup.getByText("Your existing bot data is kept.")).toBeVisible();
+    await setup.getByRole("button", { name: "Copy support info" }).click();
+    await expect(setup.getByText("Support info copied.")).toBeVisible();
+    await setup.screenshot({
+      path: path.join(import.meta.dirname, "screenshots", "12-setup-self-diagnosis.png"),
+    });
+    const report = await launched.evaluate(({ clipboard }) => clipboard.readText());
+    expect(report).toContain("Last error: access-denied");
+    expect(report).not.toContain("fake-support-token");
+    expect(report).not.toContain(String(address.port));
+  } finally {
+    await new Promise<void>((resolve) => blocked.close(() => resolve()));
+  }
 });
 
 test("an HTTP error document is not accepted after a healthy probe", async () => {

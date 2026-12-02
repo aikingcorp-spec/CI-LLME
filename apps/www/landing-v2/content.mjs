@@ -1,26 +1,16 @@
 // All copy for landing v2, one object per language. Section order and decisions: specs/070-landing-v2/SPEC.md (plan repo).
-
-const links = {
-  start: "https://app.vnbot.run/sign-up",
-  help: "https://vnbot.run/help",
-  catalog: "https://vnbot.run/kho-bot",
-  zaloGroup: "https://zalo.me/g/qd14ki3pghxb5u3enjxh",
-  fanpage: "https://www.facebook.com/profile.php?id=61574988445270",
-  aiking: "https://aikingx.com",
-  workshop: "https://store.vnbot.run/su-kien/bot-la-gi-tu-chatbot-den-doi-bot-agent",
-  store: "https://store.vnbot.run/",
-  downloads: {
-    windows: "https://dl.vnbot.run/desktop/VNBot-Setup-0.5.1.exe",
-    mac: "https://dl.vnbot.run/desktop/VNBot-0.5.1-universal.dmg",
-    linux: "https://dl.vnbot.run/desktop/VNBot-0.5.1.AppImage",
-  },
-};
+import {
+  CLOUD_COMMERCIAL_ENABLED,
+  desktopRelease,
+  downloadsSectionCopy,
+  landingLinks,
+} from "./distribution.mjs";
 
 export const vi = {
   lang: "vi",
   path: "/",
   other: { label: "English", href: "/en/" },
-  links,
+  links: landingLinks,
   meta: {
     title: "VNBot: Đội ngũ AI của riêng bạn",
     description:
@@ -42,8 +32,10 @@ export const vi = {
     titleHtml: 'Đội ngũ AI <span class="hl">của riêng bạn</span>',
     pillars: ["AI của bạn", "Kỹ năng của bạn", "Bạn duyệt việc quan trọng"],
     sub: "Dùng tài khoản AI bạn đã có, giao việc bằng tiếng Việt. Đội bot tự thao tác trên máy tính, chạy theo lịch và báo kết quả cho bạn.",
-    start: "Dùng thử miễn phí",
-    startNote: "7 ngày trên VNBot Cloud · Không cần thẻ",
+    start: CLOUD_COMMERCIAL_ENABLED ? "Dùng thử miễn phí" : "Tải VNBot miễn phí",
+    startNote: CLOUD_COMMERCIAL_ENABLED
+      ? "7 ngày trên VNBot Cloud · Không cần thẻ"
+      : `Phiên bản ${desktopRelease.version} miễn phí · Windows, macOS, Linux`,
     download: "Tải bản miễn phí",
     downloadFor: { windows: "Tải cho Windows", mac: "Tải cho Mac", linux: "Tải cho Linux" },
     demoNote: "Giao diện thật của app · dữ liệu mẫu",
@@ -376,6 +368,7 @@ export const vi = {
       { title: "Bot là của bạn", text: "Xuất bot ra file để sao lưu hoặc mang sang máy khác." },
     ],
   },
+  downloadsSection: downloadsSectionCopy.vi,
   plans: {
     eyebrow: "Chọn cách dùng",
     title: "Đội bot sẽ làm việc ở đâu?",
@@ -384,33 +377,39 @@ export const vi = {
       name: "Máy của bạn",
       price: "Miễn phí",
       text: "Cài app desktop trên máy tính cá nhân, dùng tài khoản AI bạn đã có. Bot làm việc khi máy bạn bật.",
-      points: ["Windows, Mac, Linux (máy cá nhân)", "Dữ liệu ở ngay máy bạn", "Dùng tài khoản ChatGPT, Claude sẵn có"],
+      points: ["Windows (.msi/.exe), macOS, Linux", "Dữ liệu ở ngay máy bạn", "22 mẫu bot tiếng Việt miễn phí"],
     },
-    cloud: {
-      name: "VNBot Cloud",
-      price: "Từ 199.000đ/tháng",
-      pricePending: "gia",
-      priceFallback: "Xem bảng giá",
-      text: "Đội bot có máy bot đám mây, vẫn làm khi bạn tắt máy.",
-      points: ["Máy bot đám mây riêng", "Dùng từ điện thoại, máy nào cũng được", "Chia sẻ bot cho cả đội"],
-    },
+    cloud: CLOUD_COMMERCIAL_ENABLED
+      ? {
+          name: "VNBot Cloud",
+          price: "Từ 199.000đ/tháng",
+          text: "Đội bot có máy bot đám mây, vẫn làm khi bạn tắt máy.",
+          points: ["Máy bot đám mây riêng", "Dùng từ điện thoại, máy nào cũng được", "Chia sẻ bot cho cả đội"],
+        }
+      : {
+          name: "VNBot Cloud",
+          price: "Sắp ra mắt",
+          comingSoon: true,
+          text: "Đội bot có máy bot đám mây riêng, vẫn làm cả khi bạn tắt máy.",
+          points: ["Máy bot đám mây riêng 24/7", "Dùng từ điện thoại, máy nào cũng được", "Chia sẻ bot cho cả đội"],
+          ctaLabel: "Sắp ra mắt",
+        },
     self: {
       name: "Máy chủ của bạn",
       price: "Tự vận hành",
-      text: "Triển khai bằng Docker Compose trên VPS Linux hoặc Docker Manager của Hostinger (không cần mã nguồn).",
+      text: "Triển khai bằng Docker Compose trên VPS Linux hoặc Docker Manager của Hostinger (dùng được cả với tài khoản chưa có gói Cloud).",
       points: ["Dữ liệu nằm ở máy chủ bạn chọn", "Chi phí máy chủ cố định", "Có lệnh Docker & hướng dẫn từng bước"],
       cta: "Xem cách tự vận hành",
       slug: "tu-van-hanh/",
-      pending: "18",
     },
   },
   news: {
     eyebrow: "Luôn có cái mới",
     title: "Các bản cập nhật VNBot",
     items: [
-      { tag: "0.6.0", text: "VNBot Cloud: máy bot đám mây, dùng thử 7 ngày không cần thẻ." },
-      { tag: "0.6.0", text: "Mã xác minh gửi qua Zalo khi kích hoạt dùng thử." },
-      { tag: "0.6.0", text: "Thành viên chuyển Organization ngay từ menu tài khoản." },
+      { tag: desktopRelease.version, text: "22 mẫu bot tiếng Việt miễn phí trên VNBot Desktop." },
+      { tag: desktopRelease.version, text: "Hỗ trợ bộ cài Windows (.msi, .exe), macOS Universal (.dmg), Linux (.AppImage, .deb)." },
+      { tag: desktopRelease.version, text: "Tự vận hành Docker Compose trên VPS Linux cho tài khoản chưa có gói Cloud." },
     ],
     more: "Xem tất cả",
     pending: "19",
@@ -425,33 +424,66 @@ export const vi = {
       { key: "community", title: "Cộng đồng hơn 1.000 thành viên", text: "Mang câu hỏi hoặc quy trình bạn vừa làm vào nhóm Zalo để trao đổi với người đang dùng VNBot.", cta: "Vào nhóm Zalo" },
       { key: "store", title: "AIKING Store", text: "Tìm tài nguyên cho việc đang làm, hoặc đăng bán bộ câu lệnh, kỹ năng và quy trình bạn tự viết.", cta: "Khám phá Store" },
       { key: "help", title: "Tài liệu tiếng Việt", text: "Hướng dẫn từng bước, kèm workshop khi AIKING mở lịch.", cta: "Đọc hướng dẫn" },
-      { key: "hostinger", title: "Đối tác Hostinger", text: "Hạ tầng khi bạn muốn tự vận hành VNBot.", cta: "Tự vận hành", pending: "20" },
+      { key: "hostinger", title: "Đối tác Hostinger", text: "Hạ tầng khi bạn muốn tự vận hành VNBot.", cta: "Tự vận hành" },
     ],
   },
   faq: {
     eyebrow: "Hỏi đáp",
     title: "Bạn còn băn khoăn?",
     items: [
-      { q: "Tôi không biết công nghệ, dùng được không?", a: "Được. Bạn nhắn việc bằng tiếng Việt như nhắn cho nhân viên. Có sẵn bot mẫu để bắt đầu ngay, không cần cài đặt gì phức tạp." },
+      { q: "Tôi không biết công nghệ, dùng được không?", a: "Được. Bạn nhắn việc bằng tiếng Việt như nhắn cho nhân viên. Có sẵn 22 bot mẫu để bắt đầu ngay, không cần cài đặt gì phức tạp." },
       { q: "Đã có ChatGPT, Claude rồi, cần VNBot làm gì?", a: "VNBot làm việc cùng tài khoản AI bạn đã có. ChatGPT, Claude là bộ não. Những việc bạn có thể giao: mỗi bot giữ một vai, tự thao tác trên máy tính, nhớ việc và tự chạy theo lịch." },
-      { q: "Có miễn phí thật không, có mất phí ngầm không?", a: "App trên máy miễn phí. VNBot Cloud có dùng thử miễn phí, không cần thẻ. Bạn chỉ trả tiền khi chủ động mua gói." },
+      {
+        q: "Có miễn phí thật không, có mất phí ngầm không?",
+        a: CLOUD_COMMERCIAL_ENABLED
+          ? "App trên máy miễn phí. VNBot Cloud có dùng thử miễn phí, không cần thẻ. Bạn chỉ trả tiền khi chủ động mua gói."
+          : "VNBot Desktop trên máy tính miễn phí 100%, không cần thẻ thanh toán và không mất phí ngầm. VNBot Cloud (máy bot đám mây trả phí) hiện đang ở trạng thái Sắp ra mắt.",
+      },
       { q: "Dùng tài khoản ChatGPT hoặc Claude tôi đang trả tiền được không?", a: "Được. Bot chạy bằng tài khoản AI của bạn, nên bạn không phải mua thêm gói AI. Bot dùng vào hạn mức của tài khoản đó như khi bạn tự dùng." },
-      { q: "Tắt máy thì bot có làm tiếp không?", a: "App trên máy chỉ làm việc khi máy bạn bật. Muốn bot làm cả khi bạn tắt máy, hãy dùng VNBot Cloud." },
-      { q: "Tôi có phải tự thuê máy chủ không?", a: "Không. Bản miễn phí chạy trên máy bạn, VNBot Cloud đã có máy sẵn cho bot. Máy chủ riêng chỉ dành cho ai muốn tự vận hành." },
-      { q: "Hết dùng thử thì bot của tôi đi đâu?", a: "Máy bot đám mây dừng, bot và dữ liệu được giữ 30 ngày. Trong thời gian đó, bạn có thể mua gói để chạy tiếp, hoặc xuất bot ra file để dùng miễn phí trên máy của bạn." },
-      { q: "Bot cài từ Kho bot có còn khi tôi ngừng gói không?", a: "Còn. Bot đã cài là của bạn và vẫn chạy trên máy bạn. Chỉ bản cập nhật chính thức và Bộ bot đặc quyền mới cần gói." },
-      { q: "Máy tôi yếu có chạy được không?", a: "Dùng VNBot Cloud thì máy nào cũng được, kể cả điện thoại. Cài trên máy: Windows 10/11 64-bit, macOS hoặc Linux 64-bit, nên có 8 GB RAM và còn trống khoảng 2 GB ổ (thêm khoảng 3 GB nếu chọn chế độ Bảo mật dữ liệu)." },
-      { q: "Dữ liệu của tôi có an toàn không?", a: "Bạn quyết định dữ liệu nằm ở đâu. Dùng trên máy thì dữ liệu ở ngay máy bạn. Dùng Cloud thì dữ liệu được mã hóa khi lưu trên máy chủ VNBot. Bot chỉ dùng những ứng dụng bạn cho phép, và hỏi bạn trước khi gửi tin, xóa dữ liệu hay thanh toán." },
+      {
+        q: "Tắt máy thì bot có làm tiếp không?",
+        a: CLOUD_COMMERCIAL_ENABLED
+          ? "App trên máy chỉ làm việc khi máy bạn bật. Muốn bot làm cả khi bạn tắt máy, hãy dùng VNBot Cloud."
+          : "App trên máy chỉ làm việc khi máy bạn bật. Để bot chạy 24/7 khi tắt máy cá nhân, bạn có thể tự vận hành bằng Docker trên VPS Linux (dùng được với tài khoản chưa có gói Cloud), hoặc chờ VNBot Cloud sắp ra mắt.",
+      },
+      {
+        q: "Tôi có phải tự thuê máy chủ không?",
+        a: CLOUD_COMMERCIAL_ENABLED
+          ? "Không. Bản miễn phí chạy trên máy bạn, VNBot Cloud đã có máy sẵn cho bot. Máy chủ riêng chỉ dành cho ai muốn tự vận hành."
+          : "Không bắt buộc. Bản miễn phí chạy ngay trên máy tính cá nhân của bạn. Máy chủ riêng chỉ dành cho ai muốn tự vận hành bằng Docker trên VPS.",
+      },
+      {
+        q: CLOUD_COMMERCIAL_ENABLED ? "Hết dùng thử thì bot của tôi đi đâu?" : "Khi VNBot Cloud ra mắt, dữ liệu từ máy tính có chuyển lên được không?",
+        a: CLOUD_COMMERCIAL_ENABLED
+          ? "Máy bot đám mây dừng, bot và dữ liệu được giữ 30 ngày. Trong thời gian đó, bạn có thể mua gói để chạy tiếp, hoặc xuất bot ra file để dùng miễn phí trên máy của bạn."
+          : "Được. Toàn bộ bot và kỹ năng bạn tạo trên VNBot Desktop có thể xuất ra file để sao lưu hoặc chuyển sang môi trường khác bất kỳ lúc nào.",
+      },
+      { q: "Bot cài từ Kho bot có còn khi tôi ngừng gói không?", a: "Còn. Toàn bộ 22 mẫu bot tiếng Việt hiện tại đều miễn phí và chạy trên máy bạn. Chỉ Bộ bot đặc quyền phát hành riêng mới cần gói." },
+      {
+        q: "Máy tôi yếu có chạy được không?",
+        a: "Cài trên máy: Windows 10/11 64-bit, macOS hoặc Linux 64-bit, nên có 8 GB RAM và còn trống khoảng 2 GB ổ (thêm khoảng 3 GB nếu chọn chế độ Bảo mật dữ liệu). Nếu muốn chạy từ xa trên thiết bị yếu, bạn có thể tự vận hành bằng Docker trên VPS hoặc chờ VNBot Cloud sắp ra mắt.",
+      },
+      { q: "Dữ liệu của tôi có an toàn không?", a: "Bạn quyết định dữ liệu nằm ở đâu. Dùng trên máy thì dữ liệu ở ngay máy bạn. Dùng máy chủ tự vận hành thì dữ liệu ở VPS của bạn. Bot chỉ dùng những ứng dụng bạn cho phép, và hỏi bạn trước khi gửi tin, xóa dữ liệu hay thanh toán." },
       { q: "Dùng với Zalo được không?", a: "Được, qua plugin cộng đồng chạy trên Máy của bạn (bản Desktop hoặc tự vận hành; không áp dụng cho VNBot Cloud). Vào nhóm Zalo cộng đồng VNBot để được hướng dẫn cài." },
       { q: "AIKING Store là gì?", a: "Nơi cộng đồng chia sẻ và mua bán skill, template, prompt và workflow. Tài nguyên có nhãn \"Dùng được với VNBot\" đưa được vào bot của bạn." },
-      { q: "Thanh toán thế nào?", a: "Chuyển khoản qua mã QR ngân hàng, có hóa đơn. Gói được kích hoạt ngay khi tiền về." },
-      { q: "Doanh nghiệp muốn triển khai riêng thì sao?", a: "VNBot có gói cho đội nhóm. Doanh nghiệp cần triển khai riêng có thể liên hệ hợp tác với AIKING." },
+      {
+        q: "Thanh toán thế nào?",
+        a: CLOUD_COMMERCIAL_ENABLED
+          ? "Chuyển khoản qua mã QR ngân hàng, có hóa đơn. Gói được kích hoạt ngay khi tiền về."
+          : "VNBot Desktop hoàn toàn miễn phí. Các gói VNBot Cloud trả phí đang ở trạng thái Sắp ra mắt; doanh nghiệp cần triển khai riêng có thể liên hệ trực tiếp với AIKING.",
+      },
+      { q: "Doanh nghiệp muốn triển khai riêng thì sao?", a: "Doanh nghiệp cần triển khai riêng trên hạ tầng công ty có thể liên hệ hợp tác trực tiếp với AIKING qua gói Business." },
     ],
   },
-  closing: {
-    title: "Giao việc đầu tiên cho bot",
-    sub: "Dùng thử VNBot Cloud 7 ngày, hoặc tải bản miễn phí cho máy của bạn.",
-  },
+  closing: CLOUD_COMMERCIAL_ENABLED
+    ? {
+        title: "Giao việc đầu tiên cho bot",
+        sub: "Dùng thử VNBot Cloud 7 ngày, hoặc tải bản miễn phí cho máy của bạn.",
+      }
+    : {
+        title: "Tải VNBot miễn phí ngay hôm nay",
+        sub: "Cài đặt trên Windows, macOS, Linux trong vài phút — hoặc tự vận hành bằng Docker trên VPS Linux.",
+      },
   footer: {
     tagline: "Đội ngũ AI của riêng bạn.",
     by: "Một sản phẩm của",
@@ -475,461 +507,5 @@ export const vi = {
   },
 };
 
-export const en = {
-  lang: "en",
-  path: "/en/",
-  other: { label: "Tiếng Việt", href: "/" },
-  links,
-  meta: {
-    title: "VNBot: Your own AI team",
-    description:
-      "Turn the AI account you already pay for into a team of bots. Your bots work on the computer, keep their skills and run on a schedule. Start free.",
-  },
-  nav: {
-    features: "What the team does",
-    team: "For teams",
-    how: "How it works",
-    compare: "Your AI",
-    faq: "FAQ",
-    help: "Help",
-    theme: "Toggle light and dark",
-    menu: "Open menu",
-  },
-  hero: {
-    eyebrow: "AI employees for Vietnam",
-    title: "Your own AI team",
-    titleHtml: 'Your own <span class="hl">AI team</span>',
-    pillars: ["Your AI", "Your skills", "You approve key actions"],
-    sub: "Bring the AI account you already have and hand over work in plain words. Your bots work on the computer, run on a schedule and report back.",
-    start: "Try it free",
-    startNote: "7 days on VNBot Cloud · No card needed",
-    download: "Download free",
-    downloadFor: { windows: "Download for Windows", mac: "Download for Mac", linux: "Download for Linux" },
-    demoNote: "The real app interface · sample data",
-  },
-  demo: {
-    lead: "This is the real VNBot app. Click through each job.",
-    tabs: ["A day of work", "Customer care", "Zalo", "Morning report", "Add from Kho bot"],
-    composer: "Message",
-    working: "Working…",
-    done: "Done",
-    toolsCount: "tools",
-    today: "Today 09:41",
-    computerHeading: "Computer",
-    openComputer: "Open",
-    asleep: "Asleep",
-    wake: "Wake",
-    routinesHeading: "Routines",
-    newRoutine: "New routine",
-    modelLabel: "GPT-5",
-    sections: { pinned: "Pinned", content: "Content", sales: "Sales" },
-    bots: {
-      cskh: {
-        name: "Sen",
-        role: "Customer care",
-        shape: "sen",
-        body: "#F1A4A4",
-        tone: "light",
-        bubbleBg: "#C97F80",
-        bubbleFg: "#FFFFFF",
-        time: "09:41",
-        preview: "Sent lotus tea quote on Telegram",
-        routine: { name: "Telegram inbox", schedule: "On new message" },
-      },
-      post: {
-        name: "Ao Dai",
-        role: "Content editor",
-        shape: "aodai",
-        body: "#C8322B",
-        tone: "dark",
-        bubbleBg: "#C8322B",
-        bubbleFg: "#FFFFFF",
-        time: "08:00",
-        preview: "Launch post scheduled for Monday 08:00",
-        routine: { name: "Launch post", schedule: "Monday at 08:00" },
-      },
-      report: {
-        name: "Chung",
-        role: "Reports",
-        shape: "chung",
-        body: "#93A460",
-        tone: "dark",
-        bubbleBg: "#8A9B57",
-        bubbleFg: "#FFFFFF",
-        time: "07:02",
-        preview: "Yesterday's revenue 18.4M (+12%)",
-        routine: { name: "Morning report", schedule: "Daily at 07:00" },
-      },
-      sales: {
-        name: "Bản tin buổi sáng",
-        role: "Template from Kho bot",
-        shape: "ran",
-        body: "#4D5A80",
-        tone: "dark",
-        bubbleBg: "#4D5A80",
-        bubbleFg: "#FFFFFF",
-        time: "New",
-        preview: "New bot from Kho bot",
-        routine: { name: "Bản tin buổi sáng", schedule: "7:30 Mon–Fri · paused" },
-      },
-    },
-    scenes: [
-      {
-        bot: "post",
-        screen: "Launch post · Lotus tea gift box",
-        pc: {
-          post: {
-            image: "Lotus tea gift box\nLaunching Monday",
-            text: "West Lake lotus, scented by hand, in a gift box with a handwritten card. Pre-order today for New Year gifting.",
-          },
-        },
-        steps: [
-          {
-            from: "me",
-            text: "We launch the lotus tea gift box next week. Find 3 competitors, write an intro post, make an image and schedule it for 8am Monday.",
-          },
-          {
-            from: "tools",
-            duration: "52s",
-            items: [
-              "Open browser · find 3 competitors",
-              "Record prices · Competitor prices.xlsx",
-              "Write post · 2 versions",
-              "Create image · lotus-gift-box.png",
-              "Create schedule · Monday at 08:00",
-            ],
-          },
-          {
-            from: "bot",
-            text: "Done. The 3 competitors' prices are on the bot's computer. The post leads with what sets us apart: hand-scented lotus and a gift box with a card. Post and image are scheduled for 8:00 Monday; I'll send them to you Sunday evening to approve.",
-          },
-        ],
-      },
-      {
-        bot: "cskh",
-        screen: "Price list 2026.xlsx",
-        pc: {
-          sheet: [
-            ["Product", "Price", "Shipping"],
-            ["Lotus tea, 1 box", "160,000", "30,000"],
-            ["Set of 3", "450,000", "Free"],
-            ["Set of 5", "720,000", "Free"],
-            ["Da Nang", "2–3 days", ""],
-          ],
-        },
-        steps: [
-          {
-            from: "ext",
-            who: "Customer · Telegram",
-            text: "Hi! How much is the 3-box lotus tea set, and how long does shipping to Da Nang take?",
-          },
-          {
-            from: "tools",
-            duration: "4s",
-            items: ["Read price list · Price list 2026.xlsx", "Check shipping · Da Nang"],
-          },
-          {
-            from: "bot",
-            text: "I checked the price list and Da Nang shipping. Approve the draft below to send it:",
-          },
-          {
-            from: "draft",
-            source: "Telegram draft",
-            toLabel: "To",
-            to: "Customer · Telegram",
-            body: "The 3-box lotus tea set is 450,000đ with free shipping right now. Delivery to Da Nang takes 2–3 days. Could you share your address so we can place the order?",
-            discard: "Discard",
-            send: "Send",
-            approved: "Approved",
-            afterTool: "Sent to the customer on Telegram",
-          },
-        ],
-      },
-      {
-        bot: "cskh",
-        screen: "Zalo · running on your computer",
-        pc: {
-          sheet: [
-            ["Product", "In stock", "Hanoi delivery"],
-            ["Lotus tea gift box", "24", "Same day"],
-            ["Set of 3", "40", "Same day"],
-            ["Lotus tea, 1 box", "120", "Same day"],
-          ],
-        },
-        steps: [
-          {
-            from: "ext",
-            who: "Customer · Zalo",
-            text: "Hi, do you still have the lotus tea gift box? Can you deliver to Cau Giay today?",
-          },
-          {
-            from: "tools",
-            duration: "3s",
-            items: ["Read Zalo message · via plugin", "Check stock · Inventory.xlsx"],
-          },
-          {
-            from: "bot",
-            text: "24 gift boxes left, same-day delivery in Hanoi. Approve the draft below to send it:",
-          },
-          {
-            from: "draft",
-            source: "Zalo draft",
-            toLabel: "To",
-            to: "Customer · Zalo",
-            body: "Yes, the lotus tea gift box is in stock and we deliver to Cau Giay today. Send us your address and a delivery time and we'll place the order!",
-            discard: "Discard",
-            send: "Send",
-            approved: "Approved",
-            afterTool: "Sent to the customer on Zalo",
-          },
-        ],
-      },
-      {
-        bot: "report",
-        screen: "December revenue.xlsx",
-        pc: {
-          sheet: [
-            ["Date", "Orders", "Revenue"],
-            ["Dec 28", "11", "14.2M"],
-            ["Dec 29", "12", "16.4M"],
-            ["Dec 30", "14", "18.4M"],
-            ["Total", "37", "49.0M"],
-          ],
-        },
-        steps: [
-          {
-            from: "tools",
-            duration: "9s",
-            items: [
-              "Schedule · 07:00 every morning",
-              "Read Google Sheets · December revenue",
-              "Read Gmail · 14 new orders",
-            ],
-          },
-          {
-            from: "bot",
-            text: "This morning's report:",
-            bullets: [
-              "Yesterday's revenue 18.4M đ, up 12%",
-              "14 new orders, 2 need a confirmation call",
-              "Lotus tea set is the week's best seller",
-            ],
-          },
-        ],
-      },
-      {
-        bot: "sales",
-        screen: "Bot templates",
-        pc: { idle: true },
-        catalog: true,
-        steps: [
-          {
-            from: "tools",
-            duration: "2s",
-            items: ["Open Kho bot", "Create bot · Bản tin buổi sáng"],
-          },
-          {
-            from: "bot",
-            text: "Hi! I'm Bản tin buổi sáng. At 7:30 every weekday I'll send you today's calendar, emails that need a reply and news worth knowing. Which city are you in, and which topics should I follow? The routine stays paused until you connect Gmail and Google Calendar and turn it on.",
-          },
-        ],
-      },
-    ],
-    catalog: {
-      title: "Kho bot",
-      closeLabel: "Close Kho bot",
-      all: "All",
-      soon: "More templates are being written.",
-      highlight: "morning-briefing",
-    },
-  },
-  features: {
-    eyebrow: "What the team does",
-    title: "What’s on your desk today?",
-    figure: "Three bots work together on flights, rooms and an itinerary in a VNBot group chat.",
-    zoom: "Enlarge the group conversation",
-    sub: "Sen answers customers. Chưng gathers the numbers. Message a bot directly or bring the team into one conversation.",
-    items: [
-      { mascot: "sen", title: "Customer care", text: "Answer customers on Telegram, WhatsApp, Slack, and Zalo through a plugin on your computer." },
-      { mascot: "aodai", title: "Scheduled posts", text: "Draft, schedule and publish posts to the social accounts you connect." },
-      { mascot: "non", title: "Images and video", text: "Create images from one sentence, with the AI tool you connect." },
-      { mascot: "chung", title: "Morning reports", text: "Pull numbers from Gmail and Google Sheets and send you a summary." },
-      { mascot: "longden", title: "Market watch", text: "Track competitor prices, news and new products, and tell you what changed." },
-      { mascot: "tre", title: "Repetitive web work", text: "Enter data, fill forms and download files on the web for you." },
-      { mascot: "suong", title: "Learns by watching", text: "Record your screen once; next time the bot does it for you." },
-      { mascot: "ran", title: "Bots work together", text: "Message the bot you need directly, or let a lead bot split the work across the team." },
-    ],
-  },
-  how: {
-    eyebrow: "How it works",
-    title: "Three steps to your AI team",
-    steps: [
-      { title: "Pick a bot", text: "Add a ready-made template or create a bot for the role you need." },
-      { title: "Message the task", text: "Describe the job in plain words, as you would to a colleague." },
-      { title: "The team does it", text: "Bots work on the computer, run on schedule and report back." },
-    ],
-  },
-  team: {
-    eyebrow: "For teams",
-    title: "One AI team for the whole company",
-    sub: "A space per department, with its own bots, skills and data. The whole company shares one plan.",
-    org: "West Lake Lotus Tea",
-    spaces: [
-      { name: "Marketing", bots: ["aodai", "non"], people: 3 },
-      { name: "Sales", bots: ["sen", "ran"], people: 5 },
-      { name: "Operations", bots: ["chung", "tre"], people: 2 },
-    ],
-    peopleLabel: "people",
-    more: "For business",
-    items: [
-      { title: "One plan for the team, up to 20 people", text: "With the Team plan, nobody buys a seat of their own." },
-      { title: "Direct or through a lead", text: "Message the Marketing or Research bot directly, or let a lead bot coordinate." },
-      { title: "Bots improve with the team", text: "One person teaches a skill, the whole department uses it.", pending: "01" },
-      { title: "Invoices for companies", text: "AIKING issues invoices in your company's name." },
-    ],
-    cta: "See the Team plan",
-  },
-  aiPlus: {
-    eyebrow: "Your AI",
-    title: "Put your existing AI account to work",
-    brain: {
-      label: "The brain you already have",
-      text: "Connect the account you want your bots to use for reading, drafting and analysis.",
-    },
-    plus: "What you can delegate",
-    caps: [
-      { icon: "users", title: "A team, one role per bot", text: "One bot posts, one looks after customers, one reports. Each remembers its own work." },
-      { icon: "monitor", title: "Works on the computer", text: "Opens the browser, fills in forms and handles files for you." },
-      { icon: "clock", title: "Runs on a schedule", text: "A 7:30 briefing, a Monday post. On VNBot Cloud, bots work while your computer is off." },
-      { icon: "message-square", title: "Takes work where you chat", text: "Telegram, Slack, WhatsApp, and Zalo via plugin on your computer (Desktop or self-hosted)." },
-      { icon: "book-open", title: "Skills stay with the bot", text: "Teach once with an instruction or a demonstration; next time the bot does it." },
-      { icon: "shield-check", title: "You approve what matters", text: "You choose which actions a bot must ask about first." },
-    ],
-    foot: "No extra AI plan to buy. Switch to another AI any time; your team keeps its skills.",
-  },
-  kho: {
-    eyebrow: "Kho bot",
-    title: "Pick the first bot for your team",
-    sub: "Who does your team need? Explore a specialty, see what each bot brings and add one to your team.",
-    more: "See all of Kho bot",
-  },
-  integrations: {
-    eyebrow: "Extend",
-    title: "Works with the apps and AI accounts you already use",
-    pillars: [
-      { title: "Apps", text: "Gmail, Google Sheets, Notion and hundreds more." },
-      { title: "Plugins", text: "Zalo (on your computer) and community plugins that give bots new abilities." },
-      { title: "Skills", text: "Teach a bot with one instruction, or record your screen once." },
-    ],
-    apps: "Apps",
-    ai: "AI accounts you already have",
-    zalo: "Zalo · on your computer",
-  },
-  trust: {
-    eyebrow: "Safety",
-    title: "You stay in charge",
-    items: [
-      { title: "You choose where data lives", text: "On your machine, data stays on your machine. On Cloud, it is encrypted at rest." },
-      { title: "Important actions wait for you", text: "You choose which actions a bot must ask about first, like messaging a customer or deleting data." },
-      { title: "Only what you allow", text: "Bots only open the apps you have connected and allowed." },
-      { title: "Your bots are yours", text: "Export a bot to a file to back it up or move it to another computer." },
-    ],
-  },
-  plans: {
-    eyebrow: "Choose how to run it",
-    title: "Where will your bots work?",
-    full: "See full pricing",
-    local: {
-      name: "Your computer",
-      price: "Free",
-      text: "Install the desktop app on a personal computer and use the AI account you already have. Bots work while your machine is on.",
-      points: ["Windows, Mac, Linux (personal computer)", "Data stays on your machine", "Use your ChatGPT or Claude account"],
-    },
-    cloud: {
-      name: "VNBot Cloud",
-      price: "From 199,000đ/month",
-      pricePending: "gia",
-      priceFallback: "See pricing",
-      text: "Your bots get a cloud bot computer and keep working when yours is off.",
-      points: ["A cloud bot computer of your own", "Use it from your phone or any device", "Share bots with your team"],
-    },
-    self: {
-      name: "Your own server",
-      price: "Self-hosted",
-      text: "Deploy with Docker Compose on any Linux VPS or Hostinger Docker Manager (no source code needed).",
-      points: ["Data stays on the server you choose", "A fixed server cost", "Linux Docker commands & step-by-step guide"],
-      cta: "See how to self-host",
-      slug: "tu-van-hanh/",
-      pending: "18",
-    },
-  },
-  news: {
-    eyebrow: "Always something new",
-    title: "VNBot release notes",
-    items: [
-      { tag: "0.6.0", text: "VNBot Cloud: a cloud bot computer, with a 7-day trial and no card." },
-      { tag: "0.6.0", text: "Verification codes sent over Zalo when you start a trial." },
-      { tag: "0.6.0", text: "Members switch Organization right from the account menu." },
-    ],
-    more: "See everything",
-    pending: "19",
-  },
-  ecosystem: {
-    eyebrow: "The AIKING ecosystem",
-    title: "What have you built with your bots?",
-    resource: "Explore the sales banner design guide",
-    workshop: "Past workshop · View session details",
-    workshopAlt: "AIKING workshop on November 18: From a chatbot to an AI team.",
-    items: [
-      { key: "community", title: "A community of 1,000+ members", text: "Bring a question or a workflow to the Zalo group and compare notes with other VNBot users.", cta: "Join the Zalo group" },
-      { key: "store", title: "AIKING Store", text: "Skills, templates, prompts and workflows for people who work with AI. Publish your own and earn from it.", cta: "Explore the Store" },
-      { key: "help", title: "Guides", text: "Step-by-step guides, plus workshops when AIKING runs them.", cta: "Read the guides" },
-      { key: "hostinger", title: "Hostinger partner", text: "Infrastructure when you want to run VNBot yourself.", cta: "Self-host", pending: "20" },
-    ],
-  },
-  faq: {
-    eyebrow: "FAQ",
-    title: "Still wondering?",
-    items: [
-      { q: "I'm not technical. Can I use it?", a: "Yes. You message tasks in plain words, the way you would to a colleague. Ready-made templates get you started without complicated setup." },
-      { q: "I already have ChatGPT or Claude. Why VNBot?", a: "VNBot works with the AI account you already have. ChatGPT and Claude are the brain; VNBot gives it a team: one role per bot, work on the computer, memory and a schedule." },
-      { q: "Is it really free? Any hidden fees?", a: "The desktop app is free. VNBot Cloud has a free trial with no card. You only pay when you choose to buy a plan." },
-      { q: "Can I use the ChatGPT or Claude account I pay for?", a: "Yes. Bots run on your own AI account, so there is no extra AI plan to buy. They use that account's allowance just as you would." },
-      { q: "Do bots keep working when I turn my computer off?", a: "The desktop app works while your machine is on. To keep bots working when it is off, use VNBot Cloud." },
-      { q: "Do I need to rent a server?", a: "No. The free app runs on your computer and VNBot Cloud comes with a computer for your bots. Your own server is only for people who want to self-host." },
-      { q: "What happens to my bots when the trial ends?", a: "Your bots, skills and data are kept for 30 days. In that time you can buy a plan to keep going, or export your bots and use them free on your own computer." },
-      { q: "Do bots from Kho bot stay if I stop paying?", a: "Yes. A bot you installed is yours and keeps running on your computer. Only official updates and premium Bộ bot need a plan." },
-      { q: "Will it run on a modest computer?", a: "VNBot Cloud runs from any device, even your phone. To install it: Windows 10/11 64-bit, macOS or 64-bit Linux, 8 GB of RAM recommended and about 2 GB of free disk (about 3 GB more for the isolated mode)." },
-      { q: "Is my data safe?", a: "You decide where your data lives. On your machine it stays on your machine. On Cloud it is encrypted at rest on VNBot's servers. Bots only use the apps you allow, and they ask you before sending messages, deleting data or paying." },
-      { q: "Does it work with Zalo?", a: "Yes, through a community plugin running on your own computer (Desktop or self-hosted; not available on VNBot Cloud). Join the VNBot Zalo community group for setup help." },
-      { q: "What is AIKING Store?", a: "Where the community shares and sells skills, templates, prompts and workflows. Resources marked \"Works with VNBot\" can go straight into your bots." },
-      { q: "How do I pay?", a: "By bank transfer with a QR code, with an invoice. Your plan starts as soon as the payment arrives." },
-      { q: "We're a company and want our own deployment.", a: "VNBot has team plans. For a dedicated deployment, partner with AIKING." },
-    ],
-  },
-  closing: {
-    title: "Give your first bot a task",
-    sub: "Try VNBot Cloud for 7 days, or download the free app for your computer.",
-  },
-  footer: {
-    tagline: "Your own AI team.",
-    by: "A product of",
-    product: "Product",
-    business: "Business",
-    partner: "Partner with AIKING",
-    community: "Community",
-    zalo: "VNBot Zalo group",
-    fanpage: "Fanpage",
-    help: "Help",
-    catalog: "Bot templates",
-    store: "AIKING Store",
-    selfHost: "Self-hosting",
-    news: "What's new",
-    otherBuilds: "Other downloads",
-    rights: "© AIKING.",
-  },
-  preview: {
-    badge: "Sample",
-    note: "Preview: items marked Sample are not published on vnbot.run yet.",
-  },
-};
+export { en } from "./content-en.mjs";
+

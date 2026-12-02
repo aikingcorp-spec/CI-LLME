@@ -99,6 +99,7 @@ function setup() {
     mcpServerSpace: { createMany: vi.fn() },
     secret: { create: vi.fn(), count: vi.fn().mockResolvedValue(1) },
     botSecret: { count: vi.fn().mockResolvedValue(0) },
+    pluginSubmission: { findMany: vi.fn().mockResolvedValue([]) },
     vaultCredential: { count: vi.fn().mockResolvedValue(0) },
     userIntegrationProviderConfig: { count: vi.fn().mockResolvedValue(0) },
     integrationProviderConfig: { count: vi.fn().mockResolvedValue(0) },
@@ -450,12 +451,17 @@ describe("confirmed plugin installation", () => {
 });
 
 describe("plugin RPC boundary", () => {
-  function client(currentActor: Actor | null = actor, pluginRepoFetcher = fetcher) {
+  function client(
+    currentActor: Actor | null = actor,
+    pluginRepoFetcher = fetcher,
+    pluginMarketplaceRead?: RouterDeps["pluginMarketplaceRead"],
+  ) {
     const { deps, prisma } = setup();
     const router = createRouter({
       prisma: deps.prisma,
       secrets: deps.secrets,
       pluginRepoFetcher,
+      pluginMarketplaceRead,
       remoteConnectors: { resolveHostname: async () => [{ address: "203.0.113.10", family: 4 }] },
       env: { webOrigin: "http://localhost:5173", defaultProvider: "fake", defaultModel: "fake" },
       dataDir: "/tmp/plugin-rpc-test",
@@ -467,6 +473,60 @@ describe("plugin RPC boundary", () => {
       code: "UNAUTHORIZED",
     });
   });
+  it.each([new Error("HTTP 404"), unreachable["the host times out"]])(
+    "previews, installs, and updates a direct repo while the registry fails with %s",
+    async (failure) => {
+      vi.stubEnv("VNBOT_PLUGIN_REGISTRY_URL", "https://registry.example.test/index.json");
+      vi.stubEnv("VNBOT_ALLOW_LOCAL_ADDONS", "false");
+      let revision = sha;
+      const readRegistry = vi.fn().mockRejectedValue(failure);
+      const { rpc, prisma } = client(
+        actor,
+        async () => {
+          const { files } = await fetcher();
+          return {
+            resolvedSha: revision,
+            files: files.filter((file) => file.path !== ".mcp.json"),
+          };
+        },
+        readRegistry,
+      );
+      const preview = await rpc.capabilities.pluginPreview({ source });
+      const installed = await rpc.capabilities.install({
+        kind: "plugin",
+        source,
+        name: preview.name,
+        config: {},
+        pluginDigest: preview.digest,
+      });
+      const saved = prisma.capabilityInstall.create.mock.calls[0]?.[0].data;
+      const row = {
+        ...saved,
+        id: installed.id,
+        createdAt: new Date(0),
+        availableIn: [],
+      };
+      prisma.capabilityInstall.findFirst.mockResolvedValue(row);
+      prisma.capabilityInstall.update.mockImplementationOnce(async ({ data }) => ({
+        ...row,
+        ...data,
+      }));
+      revision = "b".repeat(40);
+      const result = await rpc.capabilities.checkPluginUpdates({ id: installed.id });
+      if (result.status !== "available")
+        throw new Error("Expected an available direct repo update");
+      await expect(
+        rpc.capabilities.updatePlugin({
+          id: installed.id,
+          source: result.preview.pinnedSource,
+          digest: result.preview.digest,
+          currentVersion: result.currentVersion,
+          currentDigest: result.currentDigest,
+        }),
+      ).resolves.toMatchObject({ version: revision });
+      expect(readRegistry).toHaveBeenCalled();
+    },
+  );
   it("returns summaries without sensitive material and requires digest at install", async () => {
     const { rpc, prisma } = client();
     const result = await rpc.capabilities.pluginPreview({ source });

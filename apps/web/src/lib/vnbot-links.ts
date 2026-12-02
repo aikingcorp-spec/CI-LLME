@@ -28,10 +28,21 @@ export const VNBOT_COMMUNITY_URL = httpsUrl(
 );
 
 export const VNBOT_DOCS_URL = "https://vnbot.run/help/";
+export const VNBOT_SUPPORT_URL = "https://vnbot.run/support/";
 export const VNBOT_DOWNLOAD_URL = httpsUrl(
   import.meta.env.VITE_DOWNLOAD_URL,
   "https://vnbot.run/#tai-ve",
 );
+export const VNBOT_DOWNLOAD_EN_URL = httpsUrl(
+  import.meta.env.VITE_DOWNLOAD_URL ?? import.meta.env.VITE_DOWNLOAD_EN_URL,
+  "https://vnbot.run/en/#tai-ve",
+);
+
+export function vnbotDownloadUrl(locale?: string): string {
+  return !locale || locale.toLowerCase().startsWith("vi")
+    ? VNBOT_DOWNLOAD_URL
+    : VNBOT_DOWNLOAD_EN_URL;
+}
 
 export const VNBOT_TERMS_URL = "https://vnbot.run/dieu-khoan";
 export const VNBOT_PRIVACY_URL = "https://vnbot.run/quyen-rieng-tu";

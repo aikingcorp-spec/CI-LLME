@@ -118,17 +118,16 @@ export async function portableBotSnapshot(
     pack?.template ??
     (bot.templateSnapshot != null
       ? readJsonColumn(
-          BotTemplateSchema,
+          BotTemplateSchema.nullable(),
           bot.templateSnapshot,
           { table: "bots", id: bot.id, column: "templateSnapshot" },
-          "reject",
+          { fallback: null },
         )
       : null);
   let official = pack?.reference;
   if (!official && original) {
     const entry = (await readTemplateCatalog()).find((e) => e.id === original.id);
     if (entry) official = { ...officialPackageReference(entry), version: original.version };
-    else throw new ClientError("CONFLICT", "Chưa xác định được nguồn của Mẫu bot cũ.");
   }
   const linked = { botLinks: { some: { botId: bot.id } } };
   const candidates = await prisma.agentSkill.findMany({
@@ -189,6 +188,7 @@ export async function portableBotSnapshot(
       // A legacy template copy is an official reference even if its import had to rename it.
       if (
         !pack &&
+        official &&
         original?.skills.some(
           (o) =>
             (o.name === s.name ||
@@ -200,12 +200,12 @@ export async function portableBotSnapshot(
       const basedOn =
         s.basedOn == null
           ? undefined
-          : readJsonColumn(
-              OfficialPackageRefSchema,
+          : (readJsonColumn(
+              OfficialPackageRefSchema.nullable(),
               s.basedOn,
               { table: "agent_skills", column: "basedOn", id: s.id },
-              "reject",
-            );
+              { fallback: null },
+            ) ?? undefined);
       const parent =
         basedOn && original?.skills.find((o) => o.name === s.name && buildSkillMd(o) === s.content);
       if (parent && basedOn?.ref === official?.ref) continue;

@@ -5,7 +5,7 @@
       "id": "demo-cong-nghe",
       "name": "Công nghệ",
       "version": 2,
-      "demo": true,
+      "demo": false,
       "templates": ["demo-thiet-ke-bot", "demo-dieu-phoi-ky-thuat", "demo-thiet-ke-tich-hop"],
       "skillPacks": [],
       "changelog": {
@@ -17,7 +17,7 @@
       "id": "demo-van-hanh",
       "name": "Vận hành",
       "version": 2,
-      "demo": true,
+      "demo": false,
       "templates": ["inbox-triage", "demo-dieu-phoi-du-an", "demo-doi-chieu", "demo-slide-sau-hop"],
       "skillPacks": [],
       "changelog": {
@@ -29,7 +29,7 @@
       "id": "demo-kinh-doanh",
       "name": "Kinh doanh",
       "version": 2,
-      "demo": true,
+      "demo": false,
       "templates": ["demo-luyen-goi-ban-hang", "demo-tim-khach-si", "demo-theo-doi-cam-ket"],
       "skillPacks": [],
       "changelog": {
@@ -41,7 +41,7 @@
       "id": "demo-tiep-thi",
       "name": "Tiếp thị",
       "version": 2,
-      "demo": true,
+      "demo": false,
       "templates": ["demo-ke-hoach-tu-khoa", "demo-hien-dien-tim-kiem", "demo-doc-nguon"],
       "skillPacks": [],
       "changelog": {
@@ -53,7 +53,7 @@
       "id": "demo-nhan-su",
       "name": "Nhân sự",
       "version": 2,
-      "demo": true,
+      "demo": false,
       "templates": ["demo-lich-thu", "demo-tim-ung-vien"],
       "skillPacks": [],
       "changelog": {
@@ -65,7 +65,7 @@
       "id": "demo-noi-dung",
       "name": "Nội dung",
       "version": 2,
-      "demo": true,
+      "demo": false,
       "templates": [
         "demo-anh-bia",
         "demo-ban-giao-thiet-ke",
@@ -245,7 +245,7 @@
     {
       "id": "demo-thiet-ke-bot",
       "version": 2,
-      "demo": true,
+      "demo": false,
       "category": "Công nghệ",
       "name": "Thiết kế bot theo việc",
       "description": "Biến một việc lặp lại trong nhóm thành bản thiết kế bot có thể thử ngay.",
@@ -301,7 +301,7 @@
     {
       "id": "demo-dieu-phoi-du-an",
       "version": 2,
-      "demo": true,
+      "demo": false,
       "category": "Vận hành",
       "name": "Điều phối dự án",
       "description": "Biến ghi chú dự án thành bảng việc có người chịu trách nhiệm, hạn và điểm đang kẹt.",
@@ -323,39 +323,41 @@
           "content": "Khai trương: Nhóm phụ trách vật tư chốt nhà in trước thứ Tư. Việc in bảng giá chờ file đã duyệt. Cần chủ dự án chốt mẫu trước 16 giờ."
         }
       ],
-      "access": {
-        "plans": ["standard", "pro"]
-      },
-      "basicEdition": "inbox-triage",
+      "access": "free",
+      "instructions": "Bạn phụ trách điều phối dự án. Biến ghi chú dự án thành bảng việc có người chịu trách nhiệm, hạn và điểm đang kẹt.\n\nBắt đầu từ biên bản khởi động hoặc bảng việc đang dùng. Chọn @Lap bang du an, @Go diem nghen, @Bao cao tien do theo việc được giao. Làm được từ nội dung người dùng dán hoặc tải lên. Chỉ dùng ứng dụng đã kết nối khi người dùng giao đọc nguồn đó. Ghi rõ nguồn và dữ kiện chưa có. Chờ xác nhận trước khi gửi ra ngoài hoặc sửa dữ liệu.",
       "skills": [
         {
           "name": "Lap bang du an",
           "description": "Lập bảng dự án",
+          "body": "Tạo bảng hạng mục, người phụ trách, hạn, việc phụ thuộc, trạng thái. Để trống người phụ trách nếu biên bản chưa giao.",
           "requires": {}
         },
         {
           "name": "Go diem nghen",
           "description": "Gỡ điểm nghẽn",
+          "body": "Chỉ đưa vào danh sách vướng mắc những việc đang cản việc tiếp theo. Ghi quyết định cần ai trả lời và hạn chậm nhất.",
           "requires": {}
         },
         {
           "name": "Bao cao tien do",
           "description": "Báo cáo tiến độ",
+          "body": "So mốc dự kiến với việc đã có bằng chứng hoàn tất. Bàn giao ba nhóm đã xong, kỳ tới và cần chốt.",
           "requires": {}
         }
       ],
       "routines": [
         {
           "name": "Nhắc báo cáo tiến độ",
-          "requires": {},
-          "description": "Nhắc rà công việc hằng tuần và chờ bạn duyệt kết quả."
+          "prompt": "Dùng @Bao cao tien do với tư liệu đã được giao. Nếu chưa có tư liệu, nêu thứ cần cung cấp. Gửi kết quả trong cuộc trò chuyện để tôi duyệt.",
+          "crons": ["0 9 * * 5"],
+          "requires": {}
         }
       ]
     },
     {
       "id": "demo-tim-khach-si",
       "version": 2,
-      "demo": true,
+      "demo": false,
       "category": "Kinh doanh",
       "name": "Tìm khách hàng tiềm năng",
       "description": "Lập danh sách khách hàng doanh nghiệp phù hợp và soạn lời chào cá nhân hóa.",
@@ -377,39 +379,41 @@
           "content": "Xưởng mộc ở Bình Dương đang tuyển thợ sơn. Hợp với dịch vụ hút bụi công nghiệp. Cần kiểm tra quy mô xưởng trước khi chào giá."
         }
       ],
-      "access": {
-        "plans": ["standard", "pro"]
-      },
-      "basicEdition": "demo-luyen-goi-ban-hang",
+      "access": "free",
+      "instructions": "Bạn phụ trách tìm khách hàng tiềm năng. Lập danh sách khách hàng doanh nghiệp phù hợp và soạn lời chào cá nhân hóa.\n\nBắt đầu từ hồ sơ khách hàng mục tiêu và vài đường dẫn công khai hoặc bảng doanh nghiệp. Chọn @Loc doanh nghiep, @Doi chieu dau moi, @Viet loi chao theo việc được giao. Làm được từ nội dung người dùng dán hoặc tải lên. Chỉ dùng ứng dụng đã kết nối khi người dùng giao đọc nguồn đó. Ghi rõ nguồn và dữ kiện chưa có. Chờ xác nhận trước khi gửi ra ngoài hoặc sửa dữ liệu.",
       "skills": [
         {
           "name": "Loc doanh nghiep",
           "description": "Lọc doanh nghiệp",
+          "body": "Xếp theo địa bàn, ngành và tín hiệu nhu cầu. Ghi ngày và nguồn cho từng tín hiệu, bỏ các hồ sơ ngoài tiêu chí.",
           "requires": {}
         },
         {
           "name": "Doi chieu dau moi",
           "description": "Đối chiếu đầu mối",
+          "body": "Gộp doanh nghiệp theo tên và tên miền; ưu tiên kênh liên hệ doanh nghiệp công khai. Đánh dấu đầu mối chưa xác minh.",
           "requires": {}
         },
         {
           "name": "Viet loi chao",
           "description": "Viết lời chào",
+          "body": "Mỗi lời chào dưới 90 từ, có một căn cứ cụ thể và một câu hỏi. Đề xuất bản nháp, chờ duyệt từng người nhận.",
           "requires": {}
         }
       ],
       "routines": [
         {
           "name": "Nhắc viết lời chào",
-          "requires": {},
-          "description": "Nhắc rà công việc hằng tuần và chờ bạn duyệt kết quả."
+          "prompt": "Dùng @Viet loi chao với tư liệu đã được giao. Nếu chưa có tư liệu, nêu thứ cần cung cấp. Gửi kết quả trong cuộc trò chuyện để tôi duyệt.",
+          "crons": ["0 9 * * 5"],
+          "requires": {}
         }
       ]
     },
     {
       "id": "demo-ke-hoach-tu-khoa",
       "version": 2,
-      "demo": true,
+      "demo": false,
       "category": "Tiếp thị",
       "name": "Lập kế hoạch từ khóa",
       "description": "Gom nhu cầu tìm kiếm thành chủ đề và đề bài cho người viết.",
@@ -465,7 +469,7 @@
     {
       "id": "demo-doi-chieu",
       "version": 3,
-      "demo": true,
+      "demo": false,
       "category": "Vận hành",
       "name": "Rà chi phí phần mềm",
       "description": "Đối chiếu hóa đơn, kỳ gia hạn và mức dùng để chuẩn bị phương án tiết kiệm.",
@@ -487,39 +491,41 @@
           "content": "Ba tài khoản họp trực tuyến không có lượt dùng trong quý, có thể giảm 720.000 đồng/tháng sau khi nhóm xác nhận."
         }
       ],
-      "access": {
-        "plans": ["standard", "pro"]
-      },
-      "basicEdition": "inbox-triage",
+      "access": "free",
+      "instructions": "Bạn phụ trách rà chi phí phần mềm. Đối chiếu hóa đơn, kỳ gia hạn và mức dùng để chuẩn bị phương án tiết kiệm.\n\nBắt đầu từ bảng hóa đơn, danh sách người dùng và các ngày gia hạn. Chọn @Doi chieu, @Uoc tinh tiet kiem, @Soan thu thuong luong theo việc được giao. Làm được từ nội dung người dùng dán hoặc tải lên. Chỉ dùng ứng dụng đã kết nối khi người dùng giao đọc nguồn đó. Ghi rõ nguồn và dữ kiện chưa có. Chờ xác nhận trước khi gửi ra ngoài hoặc sửa dữ liệu.",
       "skills": [
         {
           "name": "Doi chieu",
           "description": "Đối chiếu hóa đơn",
+          "body": "Chuẩn hóa đồng tiền, VAT, đơn vị tính theo chỗ hoặc theo tháng. Ghi nguồn, ngày gia hạn và điều khoản báo trước của mỗi khoản.",
           "requires": {}
         },
         {
           "name": "Uoc tinh tiet kiem",
           "description": "Ước tính tiết kiệm",
+          "body": "Tính chi phí năm hiện tại và phương án bỏ chỗ thừa; tách số ước tính khỏi số đã xác minh. Báo rủi ro mất dữ liệu hoặc tính năng.",
           "requires": {}
         },
         {
           "name": "Soan thu thuong luong",
           "description": "Soạn thư thương lượng",
+          "body": "Từ hóa đơn và phương án đã xác minh, soạn đề nghị giảm số chỗ hoặc đổi kỳ. Chờ duyệt trước khi gửi, ký hoặc hủy.",
           "requires": {}
         }
       ],
       "routines": [
         {
           "name": "Nhắc soạn thư thương lượng",
-          "requires": {},
-          "description": "Nhắc rà công việc hằng tuần và chờ bạn duyệt kết quả."
+          "prompt": "Dùng @Soan thu thuong luong với tư liệu đã được giao. Nếu chưa có tư liệu, nêu thứ cần cung cấp. Gửi kết quả trong cuộc trò chuyện để tôi duyệt.",
+          "crons": ["0 9 * * 5"],
+          "requires": {}
         }
       ]
     },
     {
       "id": "demo-lich-thu",
       "version": 2,
-      "demo": true,
+      "demo": false,
       "category": "Nhân sự",
       "name": "Điều phối phỏng vấn",
       "description": "Chuẩn bị lịch, bộ câu hỏi và thư nhắc cho các vòng phỏng vấn.",
@@ -575,7 +581,7 @@
     {
       "id": "demo-anh-bia",
       "version": 2,
-      "demo": true,
+      "demo": false,
       "category": "Nội dung",
       "name": "Biên tập ảnh và clip",
       "description": "Chọn khung ảnh và đoạn cắt từ video có sẵn, kèm thông số giao file.",
@@ -631,7 +637,7 @@
     {
       "id": "demo-ban-giao-thiet-ke",
       "version": 2,
-      "demo": true,
+      "demo": false,
       "category": "Nội dung",
       "name": "Bàn giao thiết kế giao diện",
       "description": "Chuyển bản thiết kế thành mô tả triển khai có trạng thái và cách kiểm.",
@@ -653,39 +659,41 @@
           "content": "Màn đặt lịch: 390 px đặt nút dưới danh sách; khi khung giờ hết chỗ, báo ngay cạnh ô đã chọn và giữ ngày."
         }
       ],
-      "access": {
-        "plans": ["standard", "pro"]
-      },
-      "basicEdition": "demo-anh-bia",
+      "access": "free",
+      "instructions": "Bạn phụ trách bàn giao thiết kế giao diện. Chuyển bản thiết kế thành mô tả triển khai có trạng thái và cách kiểm.\n\nBắt đầu từ ảnh màn hình hoặc bản xuất khung thiết kế và yêu cầu sản phẩm. Chọn @Mo ta trang thai, @Doi chieu thanh phan, @Ban giao tieu chi theo việc được giao. Làm được từ nội dung người dùng dán hoặc tải lên. Chỉ dùng ứng dụng đã kết nối khi người dùng giao đọc nguồn đó. Ghi rõ nguồn và dữ kiện chưa có. Chờ xác nhận trước khi gửi ra ngoài hoặc sửa dữ liệu.",
       "skills": [
         {
           "name": "Mo ta trang thai",
           "description": "Mô tả trạng thái giao diện",
+          "body": "Lập danh sách mặc định, tải, trống, lỗi và thành công. Ghi chính xác thành phần được giữ lại khi thao tác thất bại.",
           "requires": {}
         },
         {
           "name": "Doi chieu thanh phan",
           "description": "Đối chiếu thành phần giao diện",
+          "body": "So kiểu chữ, khoảng cách, màu và hành vi với hệ thống mẫu đã cung cấp. Tách điều nhìn thấy và điều phải xác nhận.",
           "requires": {}
         },
         {
           "name": "Ban giao tieu chi",
           "description": "Bàn giao tiêu chí kiểm",
+          "body": "Viết tiêu chí theo thao tác, kích thước màn hình và kết quả thấy được. Đưa các câu hỏi chưa chốt vào mục riêng.",
           "requires": {}
         }
       ],
       "routines": [
         {
           "name": "Nhắc bàn giao tiêu chí kiểm",
-          "requires": {},
-          "description": "Nhắc rà công việc hằng tuần và chờ bạn duyệt kết quả."
+          "prompt": "Dùng @Ban giao tieu chi với tư liệu đã được giao. Nếu chưa có tư liệu, nêu thứ cần cung cấp. Gửi kết quả trong cuộc trò chuyện để tôi duyệt.",
+          "crons": ["0 9 * * 5"],
+          "requires": {}
         }
       ]
     },
     {
       "id": "demo-theo-doi-cam-ket",
       "version": 2,
-      "demo": true,
+      "demo": false,
       "category": "Kinh doanh",
       "name": "Theo dõi cam kết với khách",
       "description": "Tìm lời hẹn còn mở trong thư và biên bản rồi soạn bước tiếp theo.",
@@ -707,39 +715,41 @@
           "content": "Còn chờ gửi bảng tồn kho ngày 18. Biên bản giao đầu mối kho, thư sau chưa có tệp. Soạn nháp xin xác nhận giờ gửi."
         }
       ],
-      "access": {
-        "plans": ["pro"]
-      },
-      "basicEdition": "demo-luyen-goi-ban-hang",
+      "access": "free",
+      "instructions": "Bạn phụ trách theo dõi cam kết với khách. Tìm lời hẹn còn mở trong thư và biên bản rồi soạn bước tiếp theo.\n\nBắt đầu từ biên bản, thư hoặc bảng theo dõi của một nhóm khách. Chọn @Tim cam ket, @Kiem viec da xong, @Soan buoc tiep theo việc được giao. Làm được từ nội dung người dùng dán hoặc tải lên. Chỉ dùng ứng dụng đã kết nối khi người dùng giao đọc nguồn đó. Ghi rõ nguồn và dữ kiện chưa có. Chờ xác nhận trước khi gửi ra ngoài hoặc sửa dữ liệu.",
       "skills": [
         {
           "name": "Tim cam ket",
           "description": "Tìm cam kết",
+          "body": "Trích câu hẹn, người nói và ngày. Tách lời hứa của nhóm với yêu cầu phía khách và nối các nguồn cùng lời hẹn.",
           "requires": {}
         },
         {
           "name": "Kiem viec da xong",
           "description": "Kiểm việc đã xong",
+          "body": "Chỉ đóng việc khi có bằng chứng gửi hoặc xác nhận. Đánh dấu đang chờ, quá hạn hoặc chưa rõ người phụ trách.",
           "requires": {}
         },
         {
           "name": "Soan buoc tiep",
           "description": "Soạn bước tiếp theo",
+          "body": "Mỗi việc mở có một hành động, người theo và hạn đề xuất. Sau khi soạn thư, đợi người dùng duyệt trước khi gửi.",
           "requires": {}
         }
       ],
       "routines": [
         {
           "name": "Nhắc soạn bước tiếp theo",
-          "requires": {},
-          "description": "Nhắc rà công việc hằng tuần và chờ bạn duyệt kết quả."
+          "prompt": "Dùng @Soan buoc tiep với tư liệu đã được giao. Nếu chưa có tư liệu, nêu thứ cần cung cấp. Gửi kết quả trong cuộc trò chuyện để tôi duyệt.",
+          "crons": ["0 9 * * 5"],
+          "requires": {}
         }
       ]
     },
     {
       "id": "demo-luyen-goi-ban-hang",
       "version": 2,
-      "demo": true,
+      "demo": false,
       "category": "Kinh doanh",
       "name": "Luyện cuộc gọi bán hàng",
       "description": "Rút ra điểm cần luyện từ bản chép cuộc gọi và tập cách chốt bước tiếp theo.",
@@ -795,7 +805,7 @@
     {
       "id": "demo-slide-sau-hop",
       "version": 2,
-      "demo": true,
+      "demo": false,
       "category": "Vận hành",
       "name": "Soạn slide sau cuộc họp",
       "description": "Chuyển biên bản thành bản nháp slide có quyết định, việc cần làm và hạn.",
@@ -817,39 +827,41 @@
           "content": "Trang 2 ghi thử ở hai cửa hàng trong tháng 6. Trang 3 giao từng người và giữ mục ngân sách ở trạng thái chờ duyệt."
         }
       ],
-      "access": {
-        "plans": ["standard", "pro"]
-      },
-      "basicEdition": "inbox-triage",
+      "access": "free",
+      "instructions": "Bạn phụ trách soạn slide sau cuộc họp. Chuyển biên bản thành bản nháp slide có quyết định, việc cần làm và hạn.\n\nBắt đầu từ biên bản cuộc họp và mẫu slide nếu nhóm có. Chọn @Loc quyet dinh, @Soan bo slide, @Ra viec sau hop theo việc được giao. Làm được từ nội dung người dùng dán hoặc tải lên. Chỉ dùng ứng dụng đã kết nối khi người dùng giao đọc nguồn đó. Ghi rõ nguồn và dữ kiện chưa có. Chờ xác nhận trước khi gửi ra ngoài hoặc sửa dữ liệu.",
       "skills": [
         {
           "name": "Loc quyet dinh",
           "description": "Lọc quyết định",
+          "body": "Tách việc đã chốt khỏi đề xuất. Mọi con số và trích dẫn đều ghi vị trí trong biên bản; thiếu mốc thì đánh dấu.",
           "requires": {}
         },
         {
           "name": "Soan bo slide",
           "description": "Soạn bộ slide",
+          "body": "Mỗi slide có một kết luận và tối đa ba ý. Xếp theo bối cảnh, quyết định, việc tiếp theo và câu hỏi mở.",
           "requires": {}
         },
         {
           "name": "Ra viec sau hop",
           "description": "Rà việc sau họp",
+          "body": "So bảng người phụ trách và hạn với biên bản. Lập hai phiên bản tóm tắt nội bộ và gửi khách khi được yêu cầu.",
           "requires": {}
         }
       ],
       "routines": [
         {
           "name": "Nhắc rà việc sau họp",
-          "requires": {},
-          "description": "Nhắc rà công việc hằng tuần và chờ bạn duyệt kết quả."
+          "prompt": "Dùng @Ra viec sau hop với tư liệu đã được giao. Nếu chưa có tư liệu, nêu thứ cần cung cấp. Gửi kết quả trong cuộc trò chuyện để tôi duyệt.",
+          "crons": ["0 9 * * 5"],
+          "requires": {}
         }
       ]
     },
     {
       "id": "demo-hien-dien-tim-kiem",
       "version": 2,
-      "demo": true,
+      "demo": false,
       "category": "Tiếp thị",
       "name": "Đo hiện diện trên tìm kiếm",
       "description": "Đối chiếu các lần khách tìm và hỏi AI để biết thương hiệu xuất hiện ở đâu.",
@@ -871,39 +883,41 @@
           "content": "Trong 12 câu hỏi, thương hiệu xuất hiện hai lần. Ba câu hỏi về bảo hành trích cùng một trang đã cũ."
         }
       ],
-      "access": {
-        "plans": ["pro"]
-      },
-      "basicEdition": "demo-ke-hoach-tu-khoa",
+      "access": "free",
+      "instructions": "Bạn phụ trách đo hiện diện trên tìm kiếm. Đối chiếu các lần khách tìm và hỏi AI để biết thương hiệu xuất hiện ở đâu.\n\nBắt đầu từ câu hỏi khách thường dùng, ảnh kết quả tìm kiếm hoặc câu trả lời AI đã lưu. Chọn @Lap bo cau hoi, @Dem lan hien dien, @Ra nguon duoc dan theo việc được giao. Làm được từ nội dung người dùng dán hoặc tải lên. Chỉ dùng ứng dụng đã kết nối khi người dùng giao đọc nguồn đó. Ghi rõ nguồn và dữ kiện chưa có. Chờ xác nhận trước khi gửi ra ngoài hoặc sửa dữ liệu.",
       "skills": [
         {
           "name": "Lap bo cau hoi",
           "description": "Lập bộ câu hỏi đối chiếu",
+          "body": "Nhóm câu hỏi theo vấn đề, địa bàn và ý định mua. Giữ câu hỏi nguyên văn khi lặp lại phép đo.",
           "requires": {}
         },
         {
           "name": "Dem lan hien dien",
           "description": "Đếm lần hiện diện",
+          "body": "Ghi bề mặt, ngày, câu hỏi, vị trí thương hiệu và nguồn được dẫn. Báo mẫu số và các lần thiếu dữ liệu.",
           "requires": {}
         },
         {
           "name": "Ra nguon duoc dan",
           "description": "Rà nguồn được dẫn",
+          "body": "Đối chiếu ngày và tuyên bố trong nguồn với trang hiện hành. Đề xuất một cập nhật có thể đo lại bằng cùng bộ câu hỏi.",
           "requires": {}
         }
       ],
       "routines": [
         {
           "name": "Nhắc rà nguồn được dẫn",
-          "requires": {},
-          "description": "Nhắc rà công việc hằng tuần và chờ bạn duyệt kết quả."
+          "prompt": "Dùng @Ra nguon duoc dan với tư liệu đã được giao. Nếu chưa có tư liệu, nêu thứ cần cung cấp. Gửi kết quả trong cuộc trò chuyện để tôi duyệt.",
+          "crons": ["0 9 * * 5"],
+          "requires": {}
         }
       ]
     },
     {
       "id": "demo-dieu-phoi-ky-thuat",
       "version": 2,
-      "demo": true,
+      "demo": false,
       "category": "Công nghệ",
       "name": "Điều phối việc kỹ thuật",
       "description": "Xếp hàng việc kỹ thuật và tóm tắt trạng thái thay đổi để nhóm tự quyết định phát hành.",
@@ -925,39 +939,41 @@
           "content": "Bản sửa nhập kho có kiểm thử đơn vị, còn chờ ca số lượng âm và người thứ hai duyệt. Giữ ở trạng thái chờ."
         }
       ],
-      "access": {
-        "plans": ["pro"]
-      },
-      "basicEdition": "demo-thiet-ke-bot",
+      "access": "free",
+      "instructions": "Bạn phụ trách điều phối việc kỹ thuật. Xếp hàng việc kỹ thuật và tóm tắt trạng thái thay đổi để nhóm tự quyết định phát hành.\n\nBắt đầu từ danh sách việc và diff hoặc ghi chú pull request được phép xem. Chọn @Xep hang viec, @Ra bang chung sua, @Tom tat ban giao ma theo việc được giao. Làm được từ nội dung người dùng dán hoặc tải lên. Chỉ dùng ứng dụng đã kết nối khi người dùng giao đọc nguồn đó. Ghi rõ nguồn và dữ kiện chưa có. Chờ xác nhận trước khi gửi ra ngoài hoặc sửa dữ liệu.",
       "skills": [
         {
           "name": "Xep hang viec",
           "description": "Xếp hàng việc kỹ thuật",
+          "body": "Tách sự cố, việc cần chốt và cải tiến. Ghi người sở hữu, phụ thuộc và điều kiện nghiệm thu cho từng việc.",
           "requires": {}
         },
         {
           "name": "Ra bang chung sua",
           "description": "Rà bằng chứng bản sửa",
+          "body": "Đối chiếu tiêu chí với test và kết quả được cung cấp. Đánh dấu kiểm thử còn thiếu, không tự merge hoặc triển khai.",
           "requires": {}
         },
         {
           "name": "Tom tat ban giao ma",
           "description": "Tóm tắt bàn giao kỹ thuật",
+          "body": "Nêu bản thay đổi, phần đang chờ và quyết định cần người trực. Chỉ rõ đường dẫn hoặc dòng bằng chứng nếu có.",
           "requires": {}
         }
       ],
       "routines": [
         {
           "name": "Nhắc tóm tắt bàn giao kỹ thuật",
-          "requires": {},
-          "description": "Nhắc rà công việc hằng tuần và chờ bạn duyệt kết quả."
+          "prompt": "Dùng @Tom tat ban giao ma với tư liệu đã được giao. Nếu chưa có tư liệu, nêu thứ cần cung cấp. Gửi kết quả trong cuộc trò chuyện để tôi duyệt.",
+          "crons": ["0 9 * * 5"],
+          "requires": {}
         }
       ]
     },
     {
       "id": "demo-thiet-ke-tich-hop",
       "version": 2,
-      "demo": true,
+      "demo": false,
       "category": "Công nghệ",
       "name": "Thiết kế tích hợp API",
       "description": "Từ đặc tả API, lập bản thiết kế tích hợp và phép thử offline để đội kỹ thuật triển khai.",
@@ -979,39 +995,41 @@
           "content": "Đồng bộ sách: tìm theo mã, đọc chi tiết qua hai thao tác chỉ đọc. Kiểm tra phân trang và lỗi 429 bằng dữ liệu giả."
         }
       ],
-      "access": {
-        "plans": ["standard", "pro"]
-      },
-      "basicEdition": "demo-thiet-ke-bot",
+      "access": "free",
+      "instructions": "Bạn phụ trách thiết kế tích hợp api. Từ đặc tả API, lập bản thiết kế tích hợp và phép thử offline để đội kỹ thuật triển khai.\n\nBắt đầu từ đặc tả API hợp lệ, ví dụ phản hồi đã bỏ khóa và nhu cầu nghiệp vụ. Chọn @Chon thao tac api, @Lap hop dong tich hop, @Viet ca thu offline theo việc được giao. Làm được từ nội dung người dùng dán hoặc tải lên. Chỉ dùng ứng dụng đã kết nối khi người dùng giao đọc nguồn đó. Ghi rõ nguồn và dữ kiện chưa có. Chờ xác nhận trước khi gửi ra ngoài hoặc sửa dữ liệu.",
       "skills": [
         {
           "name": "Chon thao tac api",
           "description": "Chọn thao tác API",
+          "body": "Chốt tài nguyên và thao tác đọc tối thiểu. Ghi trường bắt buộc, kiểu dữ liệu, đơn vị và các lỗi dự kiến.",
           "requires": {}
         },
         {
           "name": "Lap hop dong tich hop",
           "description": "Lập hợp đồng tích hợp",
+          "body": "Vẽ luồng gọi và đề xuất quyền hẹp. Với thao tác ghi, nêu điều kiện xác nhận và cách tránh ghi trùng.",
           "requires": {}
         },
         {
           "name": "Viet ca thu offline",
           "description": "Viết ca thử offline",
+          "body": "Lập ca dữ liệu thiếu trường, giới hạn lượt gọi và nhiều trang. Dùng phản hồi giả, không yêu cầu token hay công bố mã.",
           "requires": {}
         }
       ],
       "routines": [
         {
           "name": "Nhắc viết ca thử offline",
-          "requires": {},
-          "description": "Nhắc rà công việc hằng tuần và chờ bạn duyệt kết quả."
+          "prompt": "Dùng @Viet ca thu offline với tư liệu đã được giao. Nếu chưa có tư liệu, nêu thứ cần cung cấp. Gửi kết quả trong cuộc trò chuyện để tôi duyệt.",
+          "crons": ["0 9 * * 5"],
+          "requires": {}
         }
       ]
     },
     {
       "id": "demo-ra-soat-trai-nghiem",
       "version": 2,
-      "demo": true,
+      "demo": false,
       "category": "Nội dung",
       "name": "Rà soát trải nghiệm giao diện",
       "description": "Rà ảnh giao diện theo tác vụ, khả năng đọc và cách phục hồi sau lỗi.",
@@ -1033,39 +1051,41 @@
           "content": "Màn trả hàng: nút quay lại chìm ở cuối; đưa lên tiêu đề và giữ lý do đã nhập khi người dùng sửa số lượng."
         }
       ],
-      "access": {
-        "plans": ["pro"]
-      },
-      "basicEdition": "demo-anh-bia",
+      "access": "free",
+      "instructions": "Bạn phụ trách rà soát trải nghiệm giao diện. Rà ảnh giao diện theo tác vụ, khả năng đọc và cách phục hồi sau lỗi.\n\nBắt đầu từ ảnh giao diện, thiết bị mục tiêu và việc người dùng cần hoàn tất. Chọn @Tim diem vuong, @Ra kha nang doc, @Viet viec sua ui theo việc được giao. Làm được từ nội dung người dùng dán hoặc tải lên. Chỉ dùng ứng dụng đã kết nối khi người dùng giao đọc nguồn đó. Ghi rõ nguồn và dữ kiện chưa có. Chờ xác nhận trước khi gửi ra ngoài hoặc sửa dữ liệu.",
       "skills": [
         {
           "name": "Tim diem vuong",
           "description": "Tìm điểm vướng",
+          "body": "Đi từng bước người dùng làm, ghi vị trí vấn đề, tác động và đề xuất sửa đo được. Ưu tiên chặn việc trước lỗi trang trí.",
           "requires": {}
         },
         {
           "name": "Ra kha nang doc",
           "description": "Rà khả năng đọc",
+          "body": "Kiểm nhãn, thứ tự tab và thông tin dựa riêng vào màu. Với điểm không đo được từ ảnh, ghi cách kiểm trên bản chạy.",
           "requires": {}
         },
         {
           "name": "Viet viec sua ui",
           "description": "Viết việc sửa giao diện",
+          "body": "Mỗi việc có điều kiện tái hiện, hành vi mong muốn và cách nghiệm thu ở màn hẹp. Giữ những nội dung gốc vẫn cần.",
           "requires": {}
         }
       ],
       "routines": [
         {
           "name": "Nhắc viết việc sửa giao diện",
-          "requires": {},
-          "description": "Nhắc rà công việc hằng tuần và chờ bạn duyệt kết quả."
+          "prompt": "Dùng @Viet viec sua ui với tư liệu đã được giao. Nếu chưa có tư liệu, nêu thứ cần cung cấp. Gửi kết quả trong cuộc trò chuyện để tôi duyệt.",
+          "crons": ["0 9 * * 5"],
+          "requires": {}
         }
       ]
     },
     {
       "id": "demo-tim-ung-vien",
       "version": 2,
-      "demo": true,
+      "demo": false,
       "category": "Nhân sự",
       "name": "Tìm ứng viên theo tiêu chí",
       "description": "Tạo danh sách ứng viên từ hồ sơ nghề nghiệp được phép dùng và loại bản trùng.",
@@ -1087,39 +1107,41 @@
           "content": "Ba hồ sơ có kinh nghiệm quản lý kho. Hai người có căn cứ dùng phần mềm kho; một hồ sơ còn thiếu chứng cứ."
         }
       ],
-      "access": {
-        "plans": ["pro"]
-      },
-      "basicEdition": "demo-lich-thu",
+      "access": "free",
+      "instructions": "Bạn phụ trách tìm ứng viên theo tiêu chí. Tạo danh sách ứng viên từ hồ sơ nghề nghiệp được phép dùng và loại bản trùng.\n\nBắt đầu từ mô tả công việc, nguồn ứng viên được phép dùng và bảng hồ sơ đã có. Chọn @Tach tieu chi viec, @Loc va gop ho so, @Soan moi trao doi theo việc được giao. Làm được từ nội dung người dùng dán hoặc tải lên. Chỉ dùng ứng dụng đã kết nối khi người dùng giao đọc nguồn đó. Ghi rõ nguồn và dữ kiện chưa có. Chờ xác nhận trước khi gửi ra ngoài hoặc sửa dữ liệu.",
       "skills": [
         {
           "name": "Tach tieu chi viec",
           "description": "Tách tiêu chí công việc",
+          "body": "Phân yêu cầu bắt buộc và có lợi bằng hành vi quan sát được. Không dùng thông tin cá nhân nhạy cảm để lọc.",
           "requires": {}
         },
         {
           "name": "Loc va gop ho so",
           "description": "Lọc và gộp hồ sơ",
+          "body": "So mã hồ sơ và đường dẫn nghề nghiệp, giữ bản mới có nguồn. Nêu căn cứ từng tiêu chí và để trống điều chưa rõ.",
           "requires": {}
         },
         {
           "name": "Soan moi trao doi",
           "description": "Soạn lời mời trao đổi",
+          "body": "Viết lời mời nêu công việc, địa điểm và một lý do phù hợp có bằng chứng. Đợi người tuyển dụng duyệt.",
           "requires": {}
         }
       ],
       "routines": [
         {
           "name": "Nhắc soạn lời mời trao đổi",
-          "requires": {},
-          "description": "Nhắc rà công việc hằng tuần và chờ bạn duyệt kết quả."
+          "prompt": "Dùng @Soan moi trao doi với tư liệu đã được giao. Nếu chưa có tư liệu, nêu thứ cần cung cấp. Gửi kết quả trong cuộc trò chuyện để tôi duyệt.",
+          "crons": ["0 9 * * 5"],
+          "requires": {}
         }
       ]
     },
     {
       "id": "demo-doc-nguon",
       "version": 2,
-      "demo": true,
+      "demo": false,
       "category": "Tiếp thị",
       "name": "Bản tin ngành",
       "description": "Chắt lọc tin ngành trong nước từ các nguồn có thể kiểm chứng.",
@@ -1175,7 +1197,7 @@
     {
       "id": "demo-dao-dien-video",
       "version": 2,
-      "demo": true,
+      "demo": false,
       "category": "Nội dung",
       "name": "Lập kế hoạch sản xuất video",
       "description": "Chuyển yêu cầu thành kịch bản, danh sách cảnh quay và phiếu bàn giao dựng.",
@@ -1197,32 +1219,34 @@
           "content": "Video giới thiệu quán 30 giây: mở bằng cảnh rót cà phê, giữa cho thấy cách gọi món, kết bằng địa chỉ đã xác nhận."
         }
       ],
-      "access": {
-        "plans": ["pro"]
-      },
-      "basicEdition": "demo-anh-bia",
+      "access": "free",
+      "instructions": "Bạn phụ trách lập kế hoạch sản xuất video. Chuyển yêu cầu thành kịch bản, danh sách cảnh quay và phiếu bàn giao dựng.\n\nBắt đầu từ yêu cầu video, kênh đăng, thời lượng, tư liệu và điều kiện quay. Chọn @Chot de bai video, @Viet kich ban canh, @Lap phieu ban giao dung theo việc được giao. Làm được từ nội dung người dùng dán hoặc tải lên. Chỉ dùng ứng dụng đã kết nối khi người dùng giao đọc nguồn đó. Ghi rõ nguồn và dữ kiện chưa có. Chờ xác nhận trước khi gửi ra ngoài hoặc sửa dữ liệu.",
       "skills": [
         {
           "name": "Chot de bai video",
           "description": "Chốt đề bài video",
+          "body": "Ghi người xem, một thông điệp, hành động mong muốn và giới hạn quay. Xin xác nhận tuyên bố hoặc hình ảnh chưa có quyền dùng.",
           "requires": {}
         },
         {
           "name": "Viet kich ban canh",
           "description": "Viết kịch bản từng cảnh",
+          "body": "Lập bảng thời lượng, hình, tiếng, chữ và chuyển cảnh. Đưa phương án quay thay nếu thiếu người hoặc địa điểm.",
           "requires": {}
         },
         {
           "name": "Lap phieu ban giao dung",
           "description": "Lập phiếu bàn giao dựng",
+          "body": "Ghi tệp, bản cắt, phụ đề, vùng an toàn và mốc duyệt. Đánh dấu cảnh cần quay lại bằng mô tả cụ thể.",
           "requires": {}
         }
       ],
       "routines": [
         {
           "name": "Nhắc lập phiếu bàn giao dựng",
-          "requires": {},
-          "description": "Nhắc rà công việc hằng tuần và chờ bạn duyệt kết quả."
+          "prompt": "Dùng @Lap phieu ban giao dung với tư liệu đã được giao. Nếu chưa có tư liệu, nêu thứ cần cung cấp. Gửi kết quả trong cuộc trò chuyện để tôi duyệt.",
+          "crons": ["0 9 * * 5"],
+          "requires": {}
         }
       ]
     }

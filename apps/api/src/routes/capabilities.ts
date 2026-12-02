@@ -80,11 +80,7 @@ export function capabilitiesRoutes(ctx: RouterContext) {
     previewPolicy: async (plugin, saved) => {
       const { installedSource } = describePlugin(plugin);
       const lookup = await pluginMarketplace.externalEntryStatus(installedSource);
-      if (lookup.status === "unavailable" && !localAddons)
-        throw new ClientError(
-          "FORBIDDEN",
-          "Không thể xác minh chính sách cài đặt từ AIKING Plugin Registry lúc này.",
-        );
+      // Repository manifests and the saved policy still apply during a catalog outage.
       const entry = lookup.status === "ok" ? lookup.entry : undefined;
       const runtimePolicies = [plugin.runtimes, entry?.runtimes, saved?.runtimes];
       const policy = {

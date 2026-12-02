@@ -1,6 +1,11 @@
+import { execFile } from "node:child_process";
+import { generateKeyPairSync } from "node:crypto";
 import { lstat, mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { promisify } from "node:util";
 import {
   DEV_SUPERVISOR_TOKEN_PLACEHOLDER,
   EXAMPLE_SUPERVISOR_TOKEN_PLACEHOLDER,
@@ -8,6 +13,7 @@ import {
 import { expect, it } from "vitest";
 import { desktopMcpEnv, desktopMcpStdioAllowedCommands } from "../mcp-stdio-defaults.js";
 import { CURRENT_NATIVE_DIRECTORY } from "../native-postgres-layout.js";
+import { nativeWeb } from "../native-web.js";
 import { writePrivateFile } from "../setup/setup-store.js";
 import {
   archiveLegacy039Profile,
@@ -43,6 +49,9 @@ const pin = {
   centralAuthUrl: device.centralAuthUrl,
   centralOrigin: device.centralOrigin,
 };
+
+const bundledRuntime = process.env.VNBOT_VERIFY_NATIVE_BUNDLE;
+const exec = promisify(execFile);
 
 async function tempProfile() {
   return mkdtemp(path.join(tmpdir(), "native-stack-"));
@@ -230,8 +239,13 @@ it("persists credentials and the loopback origin without following a foreign dir
     const scratch = path.join(first.root, "data.initializing");
     await mkdir(scratch);
     await writeFile(path.join(scratch, "PG_VERSION"), "18\n");
-    await expect(prepareCurrentNativeLayout(root)).rejects.toThrow("inspection");
-    expect(await readFile(path.join(scratch, "PG_VERSION"), "utf8")).toBe("18\n");
+    const recovered = await prepareCurrentNativeLayout(root);
+    expect(recovered.needsInit).toBe(true);
+    expect(recovered.secrets).toEqual(first.secrets);
+    await expect(lstat(scratch)).rejects.toMatchObject({ code: "ENOENT" });
+    const kept = (await readdir(first.root)).find((file) => file.startsWith("data.initializing-"));
+    expect(kept).toBeDefined();
+    expect(await readFile(path.join(first.root, kept ?? "", "PG_VERSION"), "utf8")).toBe("18\n");
   } finally {
     await rm(root, { recursive: true, force: true });
   }
@@ -244,15 +258,206 @@ it("keeps an existing PostgreSQL 18 data directory for the next start", async ()
     const version = path.join(first.dataDir, "PG_VERSION");
     await mkdir(first.dataDir);
     await writeFile(version, "18\n");
+    const scratch = path.join(first.root, "data.initializing");
+    await mkdir(scratch);
+    await writeFile(path.join(scratch, "keep"), "unfinished");
     const again = await prepareCurrentNativeLayout(root);
     expect(again.needsInit).toBe(false);
     expect(again.secrets).toEqual(first.secrets);
     expect(again.webPort).toBe(first.webPort);
     expect(await readFile(version, "utf8")).toBe("18\n");
+    expect(await readFile(path.join(scratch, "keep"), "utf8")).toBe("unfinished");
   } finally {
     await rm(root, { recursive: true, force: true });
   }
 });
+
+it("rebinds the saved web origin while another real loopback server owns the port", async () => {
+  const root = await tempProfile();
+  const occupied = createServer();
+  const abort = new AbortController();
+  try {
+    await new Promise<void>((resolve) => occupied.listen(0, "127.0.0.1", resolve));
+    const address = occupied.address();
+    if (!address || typeof address === "string") throw new Error("Expected a TCP port");
+    const first = await prepareCurrentNativeLayout(root);
+    const savedPort = path.join(first.root, "web-port");
+    await writePrivateFile(savedPort, String(address.port));
+    const prepared = await prepareCurrentNativeLayout(root);
+    expect(prepared.webPort).not.toBe(address.port);
+    expect(await readFile(savedPort, "utf8")).toBe(String(prepared.webPort));
+    await writeFile(path.join(root, "index.html"), "VNBot");
+    const web = nativeWeb({ port: prepared.webPort, apiPort: 1, web: root });
+    try {
+      await web.start(abort.signal);
+      expect(await (await fetch(`http://127.0.0.1:${prepared.webPort}`)).text()).toBe("VNBot");
+    } finally {
+      await web.stop();
+    }
+  } finally {
+    await new Promise<void>((resolve) => occupied.close(() => resolve()));
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+it("reopens a simulated 0.5.1 userData profile with all records and files intact", async () => {
+  const root = await tempProfile();
+  try {
+    const old = await prepareCurrentNativeLayout(root);
+    await mkdir(old.dataDir);
+    await writeFile(path.join(old.dataDir, "PG_VERSION"), "18\n");
+    const filename = path.join(old.root, "customer-data.sqlite");
+    const records = ["bots", "skills", "routines", "connections", "files", "chat_history"];
+    const before = new DatabaseSync(filename);
+    try {
+      before.exec("CREATE TABLE customer_records (name TEXT PRIMARY KEY, payload TEXT NOT NULL)");
+      const insert = before.prepare("INSERT INTO customer_records VALUES (?, ?)");
+      for (const name of records) insert.run(name, `0.5.1 ${name}`);
+    } finally {
+      before.close();
+    }
+    const files = path.join(old.root, "files");
+    await mkdir(files);
+    await writeFile(path.join(files, "report.txt"), "customer file");
+    await writeFile(
+      path.join(root, "setup.json"),
+      JSON.stringify({
+        mode: "new",
+        serverUrl: `http://127.0.0.1:${old.webPort}`,
+      }),
+    );
+    const upgraded = await prepareCurrentNativeLayout(root);
+    expect(upgraded).toEqual({ ...old, needsInit: false });
+    const after = new DatabaseSync(filename, { readOnly: true });
+    try {
+      expect(
+        after.prepare("SELECT name, payload FROM customer_records ORDER BY rowid").all(),
+      ).toEqual(records.map((name) => ({ name, payload: `0.5.1 ${name}` })));
+    } finally {
+      after.close();
+    }
+    expect(await readFile(path.join(files, "report.txt"), "utf8")).toBe("customer file");
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+it.skipIf(!bundledRuntime)(
+  "recovers interrupted init and preserves real PostgreSQL records across upgrade and restart",
+  async () => {
+    const profile = await tempProfile();
+    const bundle = path.resolve(bundledRuntime ?? "");
+    const stack = new NativeStackController({
+      profile,
+      bundle,
+      env: { PATH: process.env.PATH, SystemRoot: process.env.SystemRoot },
+      issuerPin: JSON.stringify({
+        ...pin,
+        publicKey: generateKeyPairSync("ed25519").publicKey.export({ format: "pem", type: "spki" }),
+      }),
+      onState: () => {},
+    });
+    try {
+      const old = await prepareCurrentNativeLayout(profile);
+      const scratch = path.join(old.root, "data.initializing");
+      await mkdir(scratch);
+      await writeFile(path.join(scratch, "PG_VERSION"), "18\n");
+      const boot = async () => {
+        const state = await stack.start();
+        expect(state.phase, state.message ?? "").toBe("ready");
+        expect(await stack.diagnostics()).toEqual({ api: "up", database: "up", worker: "up" });
+      };
+      await boot();
+      await expect(lstat(scratch)).rejects.toMatchObject({ code: "ENOENT" });
+
+      const databaseUrl = async (role: string, password: string) => {
+        const port = (await readFile(path.join(old.dataDir, "postmaster.pid"), "utf8")).split(
+          "\n",
+        )[3];
+        return `postgres://${role}:${password}@127.0.0.1:${port}/postgres`;
+      };
+      const sql = async (query: string) => {
+        const script = `
+        const { Client } = require("pg");
+        const client = new Client({ connectionString: process.env.WAVE1A_TEST_DATABASE });
+        (async () => {
+          await client.connect();
+          try {
+            const result = await client.query(process.argv[1]);
+            if (!Array.isArray(result)) process.stdout.write(JSON.stringify(result.rows));
+          } finally { await client.end(); }
+        })().catch((error) => { console.error(error.message); process.exitCode = 1; });
+      `;
+        const { stdout } = await exec(process.execPath, ["-e", script, query], {
+          cwd: path.join(bundle, "packages", "db"),
+          env: {
+            ...process.env,
+            WAVE1A_TEST_DATABASE: await databaseUrl("postgres", old.secrets.owner),
+          },
+          timeout: 10_000,
+        });
+        return stdout === "" ? null : JSON.parse(stdout);
+      };
+      await sql(`
+      INSERT INTO "user" (id, name, email, "updatedAt") VALUES ('test-user', 'Fixture', 'fixture@example.test', now());
+      INSERT INTO organization (id, name, slug, "createdAt") VALUES ('test-org', 'Fixture', 'fixture', now());
+      INSERT INTO spaces (id, "organizationId", name, "createdByUserId") VALUES ('test-space', 'test-org', 'Fixture', 'test-user');
+      INSERT INTO bots (id, "spaceId", "userId", name, color, "updatedAt") VALUES ('test-bot', 'test-space', 'test-user', 'Old bot', 'olive', now());
+      INSERT INTO agent_skills (id, "spaceId", "userId", name, description, content, "updatedAt") VALUES ('test-skill', 'test-space', 'test-user', 'Old skill', 'Fixture', 'Skill content', now());
+      INSERT INTO routines (id, "spaceId", "botId", "userId", name, prompt, crons, "updatedAt") VALUES ('test-routine', 'test-space', 'test-bot', 'test-user', 'Old routine', 'Fixture', ARRAY['0 8 * * *'], now());
+      INSERT INTO connections (id, "spaceId", "userId", "connectorId", provider, "displayName", status, "updatedAt") VALUES ('test-connection', 'test-space', 'test-user', 'fixture', 'fixture', 'Old connection', 'active', now());
+      INSERT INTO threads (id, "spaceId", "botId", "userId") VALUES ('test-thread', 'test-space', 'test-bot', 'test-user');
+      INSERT INTO messages (id, "threadId", seq, role, blocks, "searchTokens") VALUES ('test-message', 'test-thread', 1, 'user', '[{"type":"text","text":"Old message"}]', ARRAY[]::integer[]);
+      INSERT INTO artifacts (id, "spaceId", "botId", "userId", name, "mimeType", size, hash, "storageKey") VALUES ('test-file', 'test-space', 'test-bot', 'test-user', 'Old file', 'text/plain', 12, 'test-hash', 'report.txt');
+    `);
+      const existing = `
+      SELECT (SELECT name FROM bots WHERE id = 'test-bot') AS bot,
+      (SELECT content FROM agent_skills WHERE id = 'test-skill') AS skill,
+      (SELECT name FROM routines WHERE id = 'test-routine') AS routine,
+      (SELECT "displayName" FROM connections WHERE id = 'test-connection') AS connection,
+      (SELECT "storageKey" FROM artifacts WHERE id = 'test-file') AS file,
+      (SELECT blocks->0->>'text' FROM messages WHERE id = 'test-message') AS chat
+    `;
+      const expected = [
+        {
+          bot: "Old bot",
+          skill: "Skill content",
+          routine: "Old routine",
+          connection: "Old connection",
+          file: "report.txt",
+          chat: "Old message",
+        },
+      ];
+      const files = path.join(old.root, "files");
+      await mkdir(files, { recursive: true });
+      await writeFile(path.join(files, "report.txt"), "customer file");
+      expect(await sql(existing)).toEqual(expected);
+      const repo = path.resolve(import.meta.dirname, "../../../../..");
+      await exec(process.execPath, ["--import", "tsx", "apps/api/src/cli/migrate-database.ts"], {
+        cwd: repo,
+        env: {
+          PATH: process.env.PATH,
+          SystemRoot: process.env.SystemRoot,
+          HOME: profile,
+          USERPROFILE: profile,
+          RAKAZO_LOAD_ROOT_ENV: "false",
+          RAKAZO_DB_PACKAGE_DIR: path.join(repo, "packages", "db"),
+          DATABASE_URL: await databaseUrl("rakazo_app", old.secrets.runtime),
+          DATABASE_MIGRATION_URL: await databaseUrl("postgres", old.secrets.owner),
+        },
+        timeout: 60_000,
+      });
+      await stack.stop();
+      await boot();
+      expect(await sql(existing)).toEqual(expected);
+      expect(await readFile(path.join(files, "report.txt"), "utf8")).toBe("customer file");
+    } finally {
+      await stack.stop();
+      await rm(profile, { recursive: true, force: true });
+    }
+  },
+  120_000,
+);
 
 it("accepts a universal macOS bundle on either chip and nowhere else", () => {
   const universal = nativeBundleManifest({ platform: "darwin", arch: "universal" });

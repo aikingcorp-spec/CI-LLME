@@ -1159,3 +1159,20 @@ it("leaves plain questions to the composer and dims the question after answering
   ).toBe(true);
   expect(container.textContent).not.toContain("Paris");
 });
+
+it("explains that an expired approval did not carry out its action", async () => {
+  await render({
+    kind: "ask",
+    text: "Send the report?",
+    approvalEffectId: "effect-1",
+    status: "answered",
+    answer: "deny",
+    expired: true,
+    actions: [
+      { id: "allow", label: "Allow once" },
+      { id: "deny", label: "Deny" },
+    ],
+  });
+  expect(container.textContent).toContain("Approval expired. The action was not carried out.");
+  expect(button("Allow once")).toBeUndefined();
+});

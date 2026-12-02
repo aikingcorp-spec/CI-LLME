@@ -382,7 +382,7 @@ function PromptAskCard({
             <Check aria-hidden className="size-4" />
           )}
           {block.expired
-            ? t`Expired`
+            ? t`Approval expired. The action was not carried out.`
             : block.instructionUpdate
               ? displayedAnswer === "deny"
                 ? t`Dismissed`

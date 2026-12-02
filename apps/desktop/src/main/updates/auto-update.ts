@@ -1,5 +1,5 @@
 import type { DesktopUpdateState } from "@rakazo/contracts";
-import { t } from "../i18n.js";
+import { desktopLocale, t } from "../i18n.js";
 import { reportDesktopError } from "../system/monitoring.js";
 import { SignatureUnreachableError } from "./linux-update-signature.js";
 
@@ -12,9 +12,21 @@ export interface UpdaterEnvironment {
   packaged: boolean;
   version: string;
   disabled?: boolean;
+  manualDebianUpdate?: boolean;
 }
 
+export const DEBIAN_DOWNLOAD_URL = "https://vnbot.run/#tai-ve";
+
 export function updaterSupport(env: UpdaterEnvironment): { supported: boolean; reason: string } {
+  if (env.manualDebianUpdate) {
+    return {
+      supported: false,
+      reason:
+        desktopLocale() === "vi"
+          ? "Thoát VNBot rồi mở bộ cài .deb mới để nâng cấp. Dữ liệu trong ~/.config/VNBot vẫn được giữ."
+          : "Close VNBot, then open the new .deb installer to upgrade. Your data in ~/.config/VNBot is kept.",
+    };
+  }
   if (env.disabled === true) {
     return { supported: false, reason: t("Automatic updates are turned off for this install.") };
   }
@@ -324,6 +336,7 @@ export class DesktopUpdateController {
   private downloadPromise: Promise<DesktopUpdateState> | null = null;
   private checkWasRequested = false;
   private installStarted = false;
+  private installPending = false;
   private readonly listeners = new Set<(state: DesktopUpdateState) => void>();
 
   constructor(
@@ -332,6 +345,7 @@ export class DesktopUpdateController {
     private readonly clock: UpdateClock = systemClock,
     private readonly onInstallFailure?: () => void,
     private readonly verifyDownload?: DownloadVerifier,
+    private readonly confirmRestart?: () => Promise<boolean>,
   ) {
     this.current = initialUpdateState(environment);
   }
@@ -382,7 +396,8 @@ export class DesktopUpdateController {
       .then((updater) => {
         updater.autoDownload = false;
         // The updater would install on quit before an async verifier could finish.
-        updater.autoInstallOnAppQuit = this.verifyDownload === undefined;
+        updater.autoInstallOnAppQuit =
+          this.verifyDownload === undefined && this.confirmRestart === undefined;
         updater.allowPrerelease = false;
         updater.allowDowngrade = false;
         updater.disableWebInstaller = true;
@@ -558,17 +573,21 @@ export class DesktopUpdateController {
   }
 
   async install() {
-    if (this.installStarted || this.current.phase !== "ready") return this.current;
-    const updater = await this.updater();
-    if (updater === null || this.installStarted || this.current.phase !== "ready") {
+    if (this.installStarted || this.installPending || this.current.phase !== "ready")
       return this.current;
-    }
-    this.installStarted = true;
-    this.set({ ...this.current, message: null });
+    this.installPending = true;
     try {
+      const updater = await this.updater();
+      if (updater === null || this.current.phase !== "ready") return this.current;
+      if (this.confirmRestart && !(await this.confirmRestart())) return this.current;
+      if (this.current.phase !== "ready") return this.current;
+      this.installStarted = true;
+      this.set({ ...this.current, message: null });
       updater.quitAndInstall();
     } catch (error) {
       this.fail(error);
+    } finally {
+      this.installPending = false;
     }
     return this.current;
   }
@@ -576,7 +595,7 @@ export class DesktopUpdateController {
   /** Stands in for the updater's own install-on-quit once a verifier has passed the download. */
   installOnQuit() {
     const updater = this.loadedUpdater;
-    if (this.verifyDownload === undefined || updater === null) return;
+    if (this.confirmRestart || this.verifyDownload === undefined || updater === null) return;
     if (this.installStarted || this.current.phase !== "ready") return;
     this.installStarted = true;
     try {

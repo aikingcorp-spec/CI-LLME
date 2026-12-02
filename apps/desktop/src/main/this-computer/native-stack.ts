@@ -1,6 +1,16 @@
 import { execFile } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { access, lstat, mkdir, readdir, readFile, realpath, rename, stat } from "node:fs/promises";
+import {
+  access,
+  lstat,
+  mkdir,
+  readdir,
+  readFile,
+  realpath,
+  rename,
+  rm,
+  stat,
+} from "node:fs/promises";
 import path from "node:path";
 import { setTimeout } from "node:timers/promises";
 import { managedLoopbackHost } from "@rakazo/adapters/host-computer-server";
@@ -36,7 +46,8 @@ import { nativeWeb } from "../native-web.js";
 import { postgresReady } from "../postgres-ready.js";
 import { readPrivateFile, writePrivateFile } from "../setup/setup-store.js";
 import { ensureWindowsLinks } from "../windows-links.js";
-import { allocateLoopbackPort } from "./local-stack.js";
+import { allocateLoopbackPort, portFreeOnLoopback } from "./local-stack.js";
+import { readNativeActiveRuns, workerHeartbeatIsFresh } from "./native-health.js";
 import { startManagedSupervisor } from "./native-supervisor.js";
 
 export type { NativeSandboxEnv } from "./native-sandbox-provider.js";
@@ -55,7 +66,6 @@ const SAFE_MESSAGES = new Set([
   "Native credentials are missing.",
   "Invalid native database directory.",
   "Native database version mismatch.",
-  "Interrupted database initialization requires inspection.",
   "Invalid native origin.",
   "Native bundle must provide PostgreSQL 18.",
   "Native bundle target mismatch.",
@@ -385,8 +395,9 @@ export async function prepareCurrentNativeLayout(
     throw new Error("Unrecognized native data directory.");
   }
   const scratch = path.join(root, "data.initializing");
-  if (await exists(dataDir)) {
-    if ((await lstat(dataDir)).isSymbolicLink()) {
+  const needsInit = !(await exists(dataDir));
+  if (!needsInit) {
+    if (!(await lstat(dataDir)).isDirectory()) {
       throw new Error("Invalid native database directory.");
     }
     if (
@@ -396,16 +407,29 @@ export async function prepareCurrentNativeLayout(
       throw new Error("Native database version mismatch.");
     }
   } else if (await exists(scratch)) {
-    throw new Error("Interrupted database initialization requires inspection.");
+    const entry = await lstat(scratch);
+    if (!entry.isDirectory() && !entry.isFile()) {
+      throw new Error("Invalid native database directory.");
+    }
+    // This staging name is only used before initdb publishes a cluster. Keep the
+    // interrupted files in case they were placed there outside VNBot.
+    await rename(scratch, path.join(root, `data.initializing-${randomBytes(8).toString("hex")}`));
   }
   const portFile = path.join(root, "web-port");
   const savedPort = await readPrivateFile(portFile, 16);
-  const webPort = savedPort === null ? await allocateLoopbackPort() : Number(savedPort);
-  if (!Number.isInteger(webPort) || webPort < 1024 || webPort > 65535) {
+  const preferred = savedPort === null ? null : Number(savedPort);
+  if (
+    preferred !== null &&
+    (!Number.isInteger(preferred) || preferred < 1024 || preferred > 65535)
+  ) {
     throw new Error("Invalid native origin.");
   }
-  if (savedPort === null) await writePrivateFile(portFile, String(webPort));
-  return { root, dataDir, webPort, secrets, needsInit: !(await exists(dataDir)) };
+  const webPort =
+    preferred !== null && (await portFreeOnLoopback(preferred))
+      ? preferred
+      : await allocateLoopbackPort();
+  if (webPort !== preferred) await writePrivateFile(portFile, String(webPort));
+  return { root, dataDir, webPort, secrets, needsInit };
 }
 
 function run(
@@ -565,6 +589,8 @@ export class NativeStackController {
   };
   private token: string | null = null;
   private workerHealth: string | undefined;
+  private apiPort: number | undefined;
+  private pgPort: number | undefined;
 
   constructor(
     private readonly input: {
@@ -595,7 +621,9 @@ export class NativeStackController {
 
   hasProcesses() {
     const status = this.runtime?.status();
-    return status === "starting" || status === "ready" || status === "stopping";
+    return (
+      status === "starting" || status === "ready" || status === "degraded" || status === "stopping"
+    );
   }
 
   managedStackRunning() {
@@ -605,6 +633,42 @@ export class NativeStackController {
   private update(phase: DesktopLocalStackState["phase"], message: string | null = null) {
     this.current = { ...this.current, phase, message };
     this.input.onState(this.current);
+  }
+
+  async diagnostics() {
+    const apiPort = this.apiPort;
+    const pgPort = this.pgPort;
+    if (!this.hasProcesses() || apiPort === undefined || pgPort === undefined) return null;
+    const [api, database, heartbeat] = await Promise.all([
+      fetch(`http://127.0.0.1:${apiPort}/health`, {
+        signal: AbortSignal.timeout(2000),
+        redirect: "error",
+      }).then(
+        (response) => response.ok,
+        () => false,
+      ),
+      postgresReady(pgPort),
+      workerHeartbeatIsFresh(this.workerHealth),
+    ]);
+    const status = this.runtime?.workerStatus();
+    return {
+      api: api ? "up" : "down",
+      database: database ? "up" : "down",
+      worker: status === "restarting" ? status : status === "ready" && heartbeat ? "up" : "down",
+    } as const;
+  }
+
+  hasActiveRuns() {
+    if (!this.hasProcesses()) return Promise.resolve(false);
+    if (!this.apiPort || !this.token) return Promise.resolve(null);
+    return readNativeActiveRuns(this.apiPort, this.token);
+  }
+
+  async retryWorker() {
+    if (this.runtime?.status() === "ready" && !(await workerHeartbeatIsFresh(this.workerHealth))) {
+      this.runtime.workerExited();
+    }
+    await this.runtime?.retryWorker();
   }
 
   async matchesDesiredStack(url = this.url) {
@@ -623,16 +687,7 @@ export class NativeStackController {
         signal: AbortSignal.timeout(2000),
       });
       if (!response.ok) return false;
-      const health: unknown = JSON.parse(await readFile(this.workerHealth, "utf8"));
-      if (
-        !health ||
-        typeof health !== "object" ||
-        !("heartbeat" in health) ||
-        typeof health.heartbeat !== "number" ||
-        Date.now() - health.heartbeat > 90_000
-      ) {
-        return false;
-      }
+      if (!(await workerHeartbeatIsFresh(this.workerHealth))) return false;
       return (
         await fetch(`${url}/health`, { signal: AbortSignal.timeout(2000), redirect: "error" })
       ).ok;
@@ -643,6 +698,7 @@ export class NativeStackController {
 
   start(): Promise<DesktopLocalStackState> {
     if (this.pending) return this.pending;
+    if (this.runtime?.status() === "degraded") return this.retryWorker().then(() => this.current);
     const controller = new AbortController();
     this.cancellation = controller;
     const pending = this.boot(controller.signal)
@@ -743,6 +799,8 @@ export class NativeStackController {
     }
     const pgPort = await allocateLoopbackPort();
     const apiPort = await allocateLoopbackPort();
+    this.pgPort = pgPort;
+    this.apiPort = apiPort;
     this.url = `http://127.0.0.1:${prepared.webPort}`;
     this.token = prepared.secrets.token;
     const database = (role: string, password: string) =>
@@ -782,13 +840,18 @@ export class NativeStackController {
       ...env,
       ...nativeHostComputerEnv(this.input.hostComputer),
     };
-    const service = (entry: string, ready: (readySignal: AbortSignal) => Promise<void>) =>
+    const service = (
+      entry: string,
+      ready: (readySignal: AbortSignal) => Promise<void>,
+      onUnexpectedExit?: () => void,
+    ) =>
       createNativeProcess({
         executable: node,
         args: [path.join(bundle, entry)],
         cwd: prepared.root,
         env: serviceEnv,
         ready,
+        onUnexpectedExit,
         startupTimeoutMs: FIRST_START_TIMEOUT_MS,
       });
     const api = service("apps/api/dist/index.js", (readySignal) =>
@@ -811,9 +874,18 @@ export class NativeStackController {
       token: prepared.secrets.token,
       screenProxySecret: prepared.secrets.screen,
     });
-    let bootTime = 0;
-    this.runtime = new NativeRuntime({
+    const worker = service(
+      "apps/worker/dist/index.js",
+      (readySignal) => poll(readySignal, () => workerHeartbeatIsFresh(this.workerHealth)),
+      () => runtime.workerExited(),
+    );
+    const runtime = new NativeRuntime({
       origin: this.url,
+      onWorkerState: (state) => {
+        if (state === "ready") this.update("ready");
+        else if (state === "restarting") this.update("waiting-healthy");
+        else this.update("failed", "Tác vụ nền chưa chạy được. Hãy thử lại.");
+      },
       supervisor: {
         start: async (signal) => {
           const managedSupervisor = await startManagedSupervisor({
@@ -883,23 +955,17 @@ export class NativeStackController {
           await api.stop();
         },
       },
-      worker: service("apps/worker/dist/index.js", (readySignal) =>
-        poll(readySignal, async () => {
-          const value: unknown = JSON.parse(await readFile(health, "utf8"));
-          return (
-            !!value &&
-            typeof value === "object" &&
-            "heartbeat" in value &&
-            typeof value.heartbeat === "number" &&
-            value.heartbeat > bootTime
-          );
-        }),
-      ),
+      worker: {
+        async start(readySignal) {
+          await rm(health, { force: true });
+          await worker.start(readySignal);
+        },
+        stop: () => worker.stop(),
+      },
     });
-    bootTime = Date.now();
+    this.runtime = runtime;
     this.update("starting");
     signal.throwIfAborted();
-    const runtime = this.runtime;
     const cancel = () => {
       void runtime.stop().catch(() => undefined);
     };

@@ -53,10 +53,17 @@ type ToolCall = {
   executionId: string;
 };
 
-function fixture(runId = "run-1", mediaConnection?: string | null) {
+function fixture(
+  runId = "run-1",
+  mediaConnection?: string | null,
+  mediaCapabilities?: { images: boolean; video: boolean; offline: boolean },
+) {
   const effects: Effect[] = [];
   const results: unknown[] = [];
   const media = new FakeMediaGenerationProvider();
+  if (mediaCapabilities) {
+    Object.defineProperty(media, "capabilities", { value: mediaCapabilities });
+  }
   const artifactRows: Array<{ id: string; name: string; mimeType: string; size: number }> = [];
   const artifactPut = vi.fn();
   const messageCreate = vi.fn(async ({ data }: { data: unknown }) => ({
@@ -349,6 +356,18 @@ describe("mutating tool effect idempotency keys", () => {
       expect(request.instructions.includes(MEDIA_CONNECTION_GUIDANCE)).toBe(!hasImage);
     },
   );
+  it("still includes image connection guidance when only video generation is configured", async () => {
+    const f = fixture("run-video-only", undefined, {
+      images: false,
+      video: true,
+      offline: true,
+    });
+    await f.run();
+    const request = f.runtimeRun.mock.calls[0]![0];
+    expect(request.tools.some((tool) => tool.name === "generate_image")).toBe(false);
+    expect(request.tools.some((tool) => tool.name === "generate_video")).toBe(true);
+    expect(request.instructions.includes(MEDIA_CONNECTION_GUIDANCE)).toBe(true);
+  });
   it.each(["generate_image", "generate_video"] as const)(
     "recovers interrupted %s through the executor with a changed tool-call ID",
     async (name) => {
