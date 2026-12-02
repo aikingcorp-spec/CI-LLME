@@ -16,7 +16,7 @@ import { scheduleComputerControlExpiry } from "../../computers/screens/computer-
 import { returnBotMessageOutcome } from "../../messaging/bot-messages.js";
 import { returnHelperOutcome } from "../../tasks/background-helpers.js";
 import { messageBlocksText } from "../assembly/run-replies.prompt.js";
-import { delegatedRequestFailedText } from "../lifecycle/run-notifications.js";
+import { delegatedRequestFailedText, readUserLocale } from "../lifecycle/run-notifications.js";
 import { findRunRecoveryBlockers } from "../lifecycle/run-recovery.js";
 import { reconcileStuckWork } from "../lifecycle/stuck-work.js";
 import { isUserProgressClientNonce } from "../lifecycle/user-progress.js";
@@ -284,7 +284,6 @@ export function createJobReconciler(
             status: true,
             error: true,
             bot: { select: { name: true } },
-            user: { select: { locale: true } },
           },
         });
         await Promise.all(
@@ -294,11 +293,17 @@ export function createJobReconciler(
               run.status === "failed" || stuckCancel
                 ? { text: "", progressOnly: false }
                 : await botRunOutcomeText(deps.prisma, run.id);
-            const userLocale = (run as { user?: { locale?: string | null } }).user?.locale;
             const text = stuckCancel
               ? (run.error ?? "")
               : run.status === "failed"
-                ? delegatedRequestFailedText(userLocale, run.error ?? "unknown error")
+                ? delegatedRequestFailedText(
+                    await readUserLocale(
+                      deps.prisma,
+                      run.userId,
+                      "reconcile delegated bot failure locale",
+                    ),
+                    run.error ?? "unknown error",
+                  )
                 : transcript.text ||
                   "The delegated bot completed its turn without a written summary.";
             // Loop-guard stops complete without an error; their persisted final text

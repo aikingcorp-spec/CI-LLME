@@ -967,7 +967,6 @@ describe("createJobReconciler", () => {
       status,
       error: stuckWorkStatusMessages()[0],
       bot: { name: "Researcher" },
-      ...(locale ? { user: { locale } } : {}),
     };
     const runFindMany = vi.fn(async (args: { where?: Record<string, unknown> } = {}) => {
       dbContexts.push(currentDbContext());
@@ -976,6 +975,7 @@ describe("createJobReconciler", () => {
     });
     const prisma = {
       run: { findMany: runFindMany, updateMany: vi.fn(async () => ({ count: 1 })) },
+      user: { findUnique: vi.fn(async () => (locale ? { locale } : null)) },
       routine: { findMany: vi.fn(async () => []) },
       computer: { findMany: vi.fn(async () => []) },
       message: { findMany: vi.fn(async () => []) },
