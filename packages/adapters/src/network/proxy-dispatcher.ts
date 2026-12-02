@@ -20,6 +20,13 @@ type TunnelRequest = { protocol: string; hostname: string };
 const tunnelRequest = new AsyncLocalStorage<TunnelRequest>();
 
 /**
+ * How long a connect to a host with several addresses gives each one before moving on. Node's
+ * default of 250 ms abandons every address that is slower, so on a link whose first packets after
+ * idle are slow the whole connect fails in well under a second, long before its own timeout.
+ */
+const ADDRESS_ATTEMPT_TIMEOUT_MS = 2_000;
+
+/**
  * Honors HTTP(S)_PROXY / NO_PROXY. Direct routes connect through the checked lookup; proxied
  * requests are tunneled with CONNECT to the checked IP, so the proxy never resolves the hostname
  * itself and DNS rebinding cannot reach past it.
@@ -46,6 +53,7 @@ export function createCheckedProxyDispatcher(
   );
   const connect = {
     ...(connectTimeout === undefined ? {} : { timeout: connectTimeout }),
+    autoSelectFamilyAttemptTimeout: ADDRESS_ATTEMPT_TIMEOUT_MS,
     lookup: createAddressCheckedLookup(resolve, validate),
   };
   if (!proxies.some(Boolean)) return new Agent({ ...responseTimeouts, connect });
