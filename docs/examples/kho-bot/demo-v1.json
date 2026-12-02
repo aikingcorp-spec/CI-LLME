@@ -2,185 +2,1203 @@
   "version": 2,
   "collections": [
     {
-      "id": "demo-nghien-cuu",
-      "name": "Nghiên cứu",
-      "demo": true,
-      "templates": ["demo-doc-nguon", "demo-doi-chieu"],
-      "skillPacks": ["demo-phieu-nguon"],
+      "id": "demo-cong-nghe",
+      "name": "Công nghệ",
       "version": 1,
+      "demo": true,
+      "templates": ["demo-thiet-ke-bot", "demo-dieu-phoi-ky-thuat", "demo-thiet-ke-tich-hop"],
+      "skillPacks": [],
       "changelog": {
-        "1": "Phát hành Bộ bot thử nghiệm."
+        "1": "Bản đầu cho Bộ bot dùng thử."
       }
     },
     {
-      "id": "demo-sang-tao",
-      "name": "Sáng tạo nội dung",
-      "demo": true,
-      "templates": ["demo-anh-bia"],
-      "skillPacks": [],
+      "id": "demo-van-hanh",
+      "name": "Vận hành",
       "version": 1,
+      "demo": true,
+      "templates": ["inbox-triage", "demo-dieu-phoi-du-an", "demo-doi-chieu", "demo-slide-sau-hop"],
+      "skillPacks": [],
       "changelog": {
-        "1": "Phát hành Bộ bot thử nghiệm."
+        "1": "Bản đầu cho Bộ bot dùng thử."
       }
     },
     {
-      "id": "demo-van-phong",
-      "name": "Văn phòng",
-      "demo": true,
-      "templates": ["demo-lich-thu"],
-      "skillPacks": [],
+      "id": "demo-kinh-doanh",
+      "name": "Kinh doanh",
       "version": 1,
+      "demo": true,
+      "templates": ["demo-luyen-goi-ban-hang", "demo-tim-khach-si", "demo-theo-doi-cam-ket"],
+      "skillPacks": [],
       "changelog": {
-        "1": "Phát hành Bộ bot thử nghiệm."
+        "1": "Bản đầu cho Bộ bot dùng thử."
+      }
+    },
+    {
+      "id": "demo-tiep-thi",
+      "name": "Tiếp thị",
+      "version": 1,
+      "demo": true,
+      "templates": ["demo-ke-hoach-tu-khoa", "demo-hien-dien-tim-kiem", "demo-doc-nguon"],
+      "skillPacks": [],
+      "changelog": {
+        "1": "Bản đầu cho Bộ bot dùng thử."
+      }
+    },
+    {
+      "id": "demo-nhan-su",
+      "name": "Nhân sự",
+      "version": 1,
+      "demo": true,
+      "templates": ["demo-lich-thu", "demo-tim-ung-vien"],
+      "skillPacks": [],
+      "changelog": {
+        "1": "Bản đầu cho Bộ bot dùng thử."
+      }
+    },
+    {
+      "id": "demo-noi-dung",
+      "name": "Nội dung",
+      "version": 1,
+      "demo": true,
+      "templates": [
+        "demo-anh-bia",
+        "demo-ban-giao-thiet-ke",
+        "demo-ra-soat-trai-nghiem",
+        "demo-dao-dien-video"
+      ],
+      "skillPacks": [],
+      "changelog": {
+        "1": "Bản đầu cho Bộ bot dùng thử."
       }
     }
   ],
-  "skillPacks": [
+  "skillPacks": [],
+  "templates": [
     {
-      "id": "demo-phieu-nguon",
-      "version": 1,
-      "demo": true,
+      "id": "morning-briefing",
+      "version": 2,
+      "category": "Công việc",
+      "name": "Bản tin buổi sáng",
+      "description": "Tóm tắt lịch, thư cần trả lời và tin đáng chú ý mỗi sáng.",
+      "summary": "Tóm tắt lịch, thư cần trả lời và tin đáng chú ý mỗi sáng.",
+      "instructions": "Hỏi thành phố và chủ đề quan tâm trong lần đầu rồi lưu vào trí nhớ. Viết dưới 15 dòng theo múi giờ của người dùng. Không gửi thư hoặc nhận lời mời thay người dùng.",
       "skills": [
         {
-          "name": "Phieu nguon",
-          "description": "Ghi xuất xứ của một trích dẫn.",
-          "body": "Ghi tên tài liệu, tác giả, ngày công bố, trang hoặc mục chứa trích dẫn. Để trống trường chưa biết và hỏi người gửi thay vì đoán.",
+          "name": "Ban tin",
+          "description": "Tóm tắt lịch, thư cần trả lời và tin đáng chú ý mỗi sáng.",
+          "body": "Liệt kê lịch theo giờ, đánh dấu lịch đổi hoặc trùng. Tóm tắt thư cần phản hồi trong 24 giờ qua. Nếu có, thêm thời tiết đáng chú ý và tối đa ba tin có nguồn. Bỏ mục trống.",
+          "requires": {
+            "apps": ["googlecalendar", "gmail"]
+          }
+        }
+      ],
+      "routines": [
+        {
+          "name": "Bản tin buổi sáng",
+          "prompt": "Thực hiện bản tin theo @Ban tin.",
+          "crons": ["30 7 * * 1-5"],
+          "requires": {
+            "apps": ["googlecalendar", "gmail"]
+          }
+        }
+      ],
+      "apps": ["googlecalendar", "gmail"],
+      "access": "free",
+      "sampleResult": "**Hôm nay**\n- 10 giờ họp thiết kế.\n- Một hợp đồng đang chờ ký.",
+      "demo": false,
+      "firstTasks": ["Tóm tắt lịch và thư sáng nay.", "Cuộc hẹn nào hôm nay bị trùng giờ?"],
+      "changelog": {
+        "1": "Phát hành lần đầu.",
+        "2": "Bổ sung nội dung tiếng Việt."
+      }
+    },
+    {
+      "id": "inbox-triage",
+      "version": 2,
+      "category": "Công việc",
+      "name": "Phân loại hộp thư",
+      "description": "Phân loại thư mới và soạn nháp câu trả lời.",
+      "summary": "Phân loại thư mới và soạn nháp câu trả lời.",
+      "instructions": "Áp dụng quy tắc phân loại đã lưu. Lưu điều chỉnh của người dùng vào trí nhớ. Chỉ gửi, xóa hoặc lưu trữ thư khi được yêu cầu cho thư đó.",
+      "skills": [
+        {
+          "name": "Phan loai thu",
+          "description": "Phân loại thư mới và soạn nháp câu trả lời.",
+          "body": "Đọc thư từ lần phân loại trước. Chia thành cần trả lời, để biết và ít ưu tiên. Lưu bản nháp theo giọng của người dùng cho mỗi thư cần trả lời. Chỉ ghi số lượng thư ít ưu tiên.",
+          "requires": {
+            "apps": ["gmail"]
+          }
+        }
+      ],
+      "routines": [
+        {
+          "name": "Phân loại hộp thư",
+          "prompt": "Phân loại thư mới bằng @Phan loai thu.",
+          "crons": ["0 8 * * 1-5", "0 15 * * 1-5"],
+          "requires": {
+            "apps": ["gmail"]
+          }
+        }
+      ],
+      "apps": ["gmail"],
+      "access": "free",
+      "sampleResult": "**Cần trả lời**\n- Khách muốn đổi lịch họp. Đã soạn thư nháp.",
+      "demo": false,
+      "firstTasks": [
+        "Tìm những thư tôi cần trả lời hôm nay.",
+        "Soạn nháp câu trả lời cho thư gấp nhất."
+      ],
+      "changelog": {
+        "1": "Phát hành lần đầu.",
+        "2": "Bổ sung nội dung tiếng Việt."
+      }
+    },
+    {
+      "id": "pr-reviewer",
+      "version": 2,
+      "category": "Lập trình",
+      "name": "Rà soát mã",
+      "description": "Rà soát các yêu cầu hợp nhất đang chờ bạn.",
+      "summary": "Rà soát các yêu cầu hợp nhất đang chờ bạn.",
+      "instructions": "Ưu tiên lỗi hành vi, bảo mật và kiểm thử còn thiếu. Nêu tệp và dòng liên quan. Chỉ đăng nhận xét, phê duyệt hoặc hợp nhất khi người dùng đồng ý.",
+      "skills": [
+        {
+          "name": "Ra soat ma",
+          "description": "Rà soát các yêu cầu hợp nhất đang chờ bạn.",
+          "body": "Đọc mô tả, phần mã thay đổi và ngữ cảnh. Viết tối đa năm nhận xét theo mức độ quan trọng, kèm cách sửa. Kết thúc bằng đề xuất phê duyệt, nhận xét hoặc yêu cầu chỉnh sửa.",
+          "requires": {
+            "apps": ["github"]
+          }
+        }
+      ],
+      "routines": [
+        {
+          "name": "Rà soát mã",
+          "prompt": "Rà soát các yêu cầu hợp nhất đang chờ bằng @Ra soat ma.",
+          "crons": ["0 9 * * 1-5"],
+          "requires": {
+            "apps": ["github"]
+          }
+        }
+      ],
+      "apps": ["github"],
+      "access": "free",
+      "sampleResult": "**Thay đổi cần xem lại**\n- Thiếu kiểm thử khi kết nối bị ngắt.",
+      "demo": false,
+      "firstTasks": [
+        "Rà soát thay đổi trong yêu cầu hợp nhất này.",
+        "Chỉ ra ca kiểm thử còn thiếu."
+      ],
+      "changelog": {
+        "1": "Phát hành lần đầu.",
+        "2": "Bổ sung nội dung tiếng Việt."
+      }
+    },
+    {
+      "id": "topic-watch",
+      "version": 2,
+      "category": "Nghiên cứu",
+      "name": "Theo dõi chủ đề",
+      "description": "Tổng hợp thay đổi hằng tuần về các chủ đề bạn theo dõi.",
+      "summary": "Tổng hợp thay đổi hằng tuần về các chủ đề bạn theo dõi.",
+      "instructions": "Hỏi chủ đề và trang cần theo dõi rồi lưu vào trí nhớ. Chỉ báo thay đổi kể từ bản tin trước, ưu tiên nguồn gốc và ghi rõ tin chưa xác nhận.",
+      "skills": [
+        {
+          "name": "Theo doi chu de",
+          "description": "Tổng hợp thay đổi hằng tuần về các chủ đề bạn theo dõi.",
+          "body": "Đọc danh sách theo dõi và ghi chú lần trước. So sánh từng nguồn, bỏ tin lặp. Viết tối đa ba ý mỗi chủ đề kèm liên kết và thời điểm. Cập nhật ghi chú sau khi báo cáo.",
+          "requires": {
+            "apps": []
+          }
+        }
+      ],
+      "routines": [
+        {
+          "name": "Theo dõi chủ đề",
+          "prompt": "Gửi bản tin tuần bằng @Theo doi chu de.",
+          "crons": ["0 9 * * 1"],
+          "requires": {
+            "apps": []
+          }
+        }
+      ],
+      "apps": [],
+      "access": "free",
+      "sampleResult": "**Tuần này**\n- Dự án vừa phát hành phiên bản mới.",
+      "demo": false,
+      "firstTasks": [
+        "So sánh tin mới tuần này với bản tin trước.",
+        "Ghi lại hai nguồn tôi muốn theo dõi."
+      ],
+      "changelog": {
+        "1": "Phát hành lần đầu.",
+        "2": "Bổ sung nội dung tiếng Việt."
+      }
+    },
+    {
+      "id": "demo-thiet-ke-bot",
+      "version": 1,
+      "demo": true,
+      "category": "Công nghệ",
+      "name": "Thiết kế bot theo việc",
+      "description": "Biến một việc lặp lại trong nhóm thành bản thiết kế bot có thể thử ngay.",
+      "summary": "Biến một việc lặp lại trong nhóm thành bản thiết kế bot có thể thử ngay.",
+      "sampleResult": "Việc nhập đơn sỉ: bot đọc phiếu đặt hàng và lập bảng chờ duyệt. Nhân viên đối chiếu số lượng trước khi nhập kho.",
+      "firstTasks": [
+        "Dựa vào tư liệu tôi gửi, hãy chốt phạm vi.",
+        "Hãy áp dụng cách làm này vào tình huống mẫu và liệt kê dữ kiện còn thiếu."
+      ],
+      "apps": ["googledocs"],
+      "changelog": {
+        "1": "Bản đầu cho Bộ bot dùng thử."
+      },
+      "setup": ["Ba ví dụ của việc lặp lại, gồm một trường hợp ngoại lệ."],
+      "setupKnowledge": [
+        {
+          "title": "Tình huống mẫu",
+          "content": "Việc nhập đơn sỉ: bot đọc phiếu đặt hàng và lập bảng chờ duyệt. Nhân viên đối chiếu số lượng trước khi nhập kho."
+        }
+      ],
+      "access": "free",
+      "instructions": "Bạn phụ trách thiết kế bot theo việc. Biến một việc lặp lại trong nhóm thành bản thiết kế bot có thể thử ngay.\n\nBắt đầu từ ba ví dụ của việc lặp lại, gồm một trường hợp ngoại lệ. Chọn @Chot pham vi, @Viet loi dan bot, @Thu tinh huong bot theo việc được giao. Làm được từ nội dung người dùng dán hoặc tải lên. Chỉ dùng ứng dụng đã kết nối khi người dùng giao đọc nguồn đó. Ghi rõ nguồn và dữ kiện chưa có. Chờ xác nhận trước khi gửi ra ngoài hoặc sửa dữ liệu.",
+      "skills": [
+        {
+          "name": "Chot pham vi",
+          "description": "Chốt phạm vi",
+          "body": "Ghi đầu vào, đầu ra và một việc bot cần từ chối. Nếu có hai mục tiêu, tách thành hai phương án để chủ việc chọn.",
+          "requires": {}
+        },
+        {
+          "name": "Viet loi dan bot",
+          "description": "Viết lời dặn bot",
+          "body": "Soạn vai trò và thứ tự thao tác, nêu điểm cần xác nhận và cách xử lý đầu vào thiếu. Kèm một câu giao việc dùng được ngay.",
+          "requires": {}
+        },
+        {
+          "name": "Thu tinh huong bot",
+          "description": "Thử tình huống cho bot",
+          "body": "Dùng một ca thường, một ca thiếu dữ kiện và một ca ngoài phạm vi. Với mỗi ca ghi đầu ra mong đợi để người dùng thử lại.",
           "requires": {}
         }
       ],
-      "changelog": {
-        "1": "Thêm phiếu ghi xuất xứ của trích dẫn."
-      }
-    }
-  ],
-  "templates": [
+      "routines": [
+        {
+          "name": "Nhắc chốt phạm vi",
+          "requires": {},
+          "crons": ["0 9 * * 5"],
+          "prompt": "Dùng @Chot pham vi với tư liệu đã được giao. Nếu chưa có tư liệu, nêu thứ cần cung cấp. Gửi kết quả trong cuộc trò chuyện để tôi duyệt."
+        }
+      ]
+    },
     {
-      "id": "demo-doc-nguon",
+      "id": "demo-dieu-phoi-du-an",
       "version": 1,
       "demo": true,
-      "category": "Nghiên cứu",
-      "name": "Đọc nguồn cơ bản (Mẫu)",
-      "description": "Ghi lại luận điểm chính và dẫn chứng từ một tài liệu.",
-      "summary": "Ghi lại luận điểm chính và dẫn chứng từ một tài liệu.",
-      "sampleResult": "Luận điểm: lượng nước tưới giảm. Bằng chứng: bảng 2, trang 4. Cần hỏi: hai vụ có cùng lượng mưa không?",
+      "category": "Vận hành",
+      "name": "Điều phối dự án",
+      "description": "Biến ghi chú dự án thành bảng việc có người chịu trách nhiệm, hạn và điểm đang kẹt.",
+      "summary": "Biến ghi chú dự án thành bảng việc có người chịu trách nhiệm, hạn và điểm đang kẹt.",
+      "sampleResult": "Khai trương: Nhóm phụ trách vật tư chốt nhà in trước thứ Tư. Việc in bảng giá chờ file đã duyệt. Cần chủ dự án chốt mẫu trước 16 giờ.",
       "firstTasks": [
-        "Tóm tắt luận điểm chính trong tài liệu tôi gửi.",
-        "Lập phiếu nguồn cho trích đoạn này."
+        "Dựa vào tư liệu tôi gửi, hãy lập bảng dự án.",
+        "Hãy áp dụng cách làm này vào tình huống mẫu và liệt kê dữ kiện còn thiếu."
       ],
-      "apps": [],
+      "apps": ["notion", "slack"],
       "changelog": {
-        "1": "Phát hành lần đầu."
+        "1": "Bản đầu cho Bộ bot dùng thử."
       },
-      "access": "free",
-      "instructions": "Ghi lại luận điểm chính và dẫn chứng từ một tài liệu.",
-      "skills": [
+      "setup": ["Biên bản khởi động hoặc bảng việc đang dùng."],
+      "setupKnowledge": [
         {
-          "name": "Doc nguon",
-          "description": "Ghi lại luận điểm chính và dẫn chứng từ một tài liệu.",
-          "requires": {},
-          "body": "Tách lời tác giả khỏi số liệu được trích. Với mỗi luận điểm ghi nguyên câu làm bằng chứng và số trang, đánh dấu chỗ chưa có dẫn chứng."
+          "title": "Tình huống mẫu",
+          "content": "Khai trương: Nhóm phụ trách vật tư chốt nhà in trước thứ Tư. Việc in bảng giá chờ file đã duyệt. Cần chủ dự án chốt mẫu trước 16 giờ."
         }
       ],
-      "routines": []
+      "access": {
+        "plans": ["standard", "pro"]
+      },
+      "basicEdition": "inbox-triage",
+      "skills": [
+        {
+          "name": "Lap bang du an",
+          "description": "Lập bảng dự án",
+          "requires": {}
+        },
+        {
+          "name": "Go diem nghen",
+          "description": "Gỡ điểm nghẽn",
+          "requires": {}
+        },
+        {
+          "name": "Bao cao tien do",
+          "description": "Báo cáo tiến độ",
+          "requires": {}
+        }
+      ],
+      "routines": [
+        {
+          "name": "Nhắc lập bảng dự án",
+          "requires": {},
+          "description": "Nhắc rà công việc hằng tuần và chờ bạn duyệt kết quả."
+        }
+      ]
+    },
+    {
+      "id": "demo-tim-khach-si",
+      "version": 1,
+      "demo": true,
+      "category": "Kinh doanh",
+      "name": "Tìm khách hàng tiềm năng",
+      "description": "Lập danh sách khách hàng doanh nghiệp phù hợp và soạn lời chào cá nhân hóa.",
+      "summary": "Lập danh sách khách hàng doanh nghiệp phù hợp và soạn lời chào cá nhân hóa.",
+      "sampleResult": "Xưởng mộc ở Bình Dương đang tuyển thợ sơn. Hợp với dịch vụ hút bụi công nghiệp. Cần kiểm tra quy mô xưởng trước khi chào giá.",
+      "firstTasks": [
+        "Dựa vào tư liệu tôi gửi, hãy lọc doanh nghiệp.",
+        "Hãy áp dụng cách làm này vào tình huống mẫu và liệt kê dữ kiện còn thiếu."
+      ],
+      "apps": ["googlesheets", "gmail"],
+      "changelog": {
+        "1": "Bản đầu cho Bộ bot dùng thử."
+      },
+      "setup": ["Hồ sơ khách hàng mục tiêu và vài đường dẫn công khai hoặc bảng doanh nghiệp."],
+      "setupKnowledge": [
+        {
+          "title": "Tình huống mẫu",
+          "content": "Xưởng mộc ở Bình Dương đang tuyển thợ sơn. Hợp với dịch vụ hút bụi công nghiệp. Cần kiểm tra quy mô xưởng trước khi chào giá."
+        }
+      ],
+      "access": {
+        "plans": ["standard", "pro"]
+      },
+      "basicEdition": "demo-luyen-goi-ban-hang",
+      "skills": [
+        {
+          "name": "Loc doanh nghiep",
+          "description": "Lọc doanh nghiệp",
+          "requires": {}
+        },
+        {
+          "name": "Doi chieu dau moi",
+          "description": "Đối chiếu đầu mối",
+          "requires": {}
+        },
+        {
+          "name": "Viet loi chao",
+          "description": "Viết lời chào",
+          "requires": {}
+        }
+      ],
+      "routines": [
+        {
+          "name": "Nhắc lọc doanh nghiệp",
+          "requires": {},
+          "description": "Nhắc rà công việc hằng tuần và chờ bạn duyệt kết quả."
+        }
+      ]
+    },
+    {
+      "id": "demo-ke-hoach-tu-khoa",
+      "version": 1,
+      "demo": true,
+      "category": "Tiếp thị",
+      "name": "Lập kế hoạch từ khóa",
+      "description": "Gom nhu cầu tìm kiếm thành chủ đề và đề bài cho người viết.",
+      "summary": "Gom nhu cầu tìm kiếm thành chủ đề và đề bài cho người viết.",
+      "sampleResult": "Cụm “máy lọc nước cho phòng trọ” cần một bài so sánh theo diện tích, nguồn nước và chi phí lõi thay mỗi năm.",
+      "firstTasks": [
+        "Dựa vào tư liệu tôi gửi, hãy gom cụm từ khóa.",
+        "Hãy áp dụng cách làm này vào tình huống mẫu và liệt kê dữ kiện còn thiếu."
+      ],
+      "apps": ["googlesheets", "googledocs"],
+      "changelog": {
+        "1": "Bản đầu cho Bộ bot dùng thử."
+      },
+      "setup": ["Danh sách truy vấn do bạn ghi lại hoặc file xuất từ công cụ tìm kiếm."],
+      "setupKnowledge": [
+        {
+          "title": "Tình huống mẫu",
+          "content": "Cụm “máy lọc nước cho phòng trọ” cần một bài so sánh theo diện tích, nguồn nước và chi phí lõi thay mỗi năm."
+        }
+      ],
+      "access": "free",
+      "instructions": "Bạn phụ trách lập kế hoạch từ khóa. Gom nhu cầu tìm kiếm thành chủ đề và đề bài cho người viết.\n\nBắt đầu từ danh sách truy vấn do bạn ghi lại hoặc file xuất từ công cụ tìm kiếm. Chọn @Gom cum tu khoa, @Viet de bai, @Ra trang trung theo việc được giao. Làm được từ nội dung người dùng dán hoặc tải lên. Chỉ dùng ứng dụng đã kết nối khi người dùng giao đọc nguồn đó. Ghi rõ nguồn và dữ kiện chưa có. Chờ xác nhận trước khi gửi ra ngoài hoặc sửa dữ liệu.",
+      "skills": [
+        {
+          "name": "Gom cum tu khoa",
+          "description": "Gom cụm từ khóa",
+          "body": "Nhóm theo câu hỏi và mục đích mua, tra cứu hoặc so sánh. Ghi truy vấn đại diện và trang hiện có cho từng nhóm.",
+          "requires": {}
+        },
+        {
+          "name": "Viet de bai",
+          "description": "Viết đề bài nội dung",
+          "body": "Đặt câu trả lời chính, đề mục, ví dụ Việt Nam và nguồn cần kiểm. Nêu việc người viết cần tự xác nhận.",
+          "requires": {}
+        },
+        {
+          "name": "Ra trang trung",
+          "description": "Rà trang trùng chủ đề",
+          "body": "Đối chiếu nội dung hai trang cùng đích tìm kiếm. Chỉ đề xuất gộp khi câu hỏi và nhóm người đọc thực sự trùng.",
+          "requires": {}
+        }
+      ],
+      "routines": [
+        {
+          "name": "Nhắc gom cụm từ khóa",
+          "requires": {},
+          "crons": ["0 9 * * 5"],
+          "prompt": "Dùng @Gom cum tu khoa với tư liệu đã được giao. Nếu chưa có tư liệu, nêu thứ cần cung cấp. Gửi kết quả trong cuộc trò chuyện để tôi duyệt."
+        }
+      ]
     },
     {
       "id": "demo-doi-chieu",
       "version": 1,
       "demo": true,
-      "category": "Nghiên cứu",
-      "name": "Đối chiếu chuyên sâu (Mẫu)",
-      "description": "Đối chiếu hai nguồn đang đưa ra kết luận khác nhau.",
-      "summary": "Đối chiếu hai nguồn đang đưa ra kết luận khác nhau.",
-      "sampleResult": "Báo cáo A tính theo số lượt, B tính theo số người. Chưa thể kết luận nhu cầu tăng trước khi quy về cùng mẫu số.",
+      "category": "Vận hành",
+      "name": "Rà chi phí phần mềm",
+      "description": "Đối chiếu hóa đơn, kỳ gia hạn và mức dùng để chuẩn bị phương án tiết kiệm.",
+      "summary": "Đối chiếu hóa đơn, kỳ gia hạn và mức dùng để chuẩn bị phương án tiết kiệm.",
+      "sampleResult": "Ba tài khoản họp trực tuyến không có lượt dùng trong quý, có thể giảm 720.000 đồng/tháng sau khi nhóm xác nhận.",
       "firstTasks": [
-        "Hai báo cáo này khác nhau ở mẫu khảo sát nào?",
-        "Đối chiếu kết luận và đánh dấu phần chưa đủ bằng chứng."
+        "Dựa vào tư liệu tôi gửi, hãy đối chiếu hóa đơn.",
+        "Hãy áp dụng cách làm này vào tình huống mẫu và liệt kê dữ kiện còn thiếu."
       ],
-      "apps": [],
+      "apps": ["googlesheets", "googledrive", "gmail"],
       "changelog": {
-        "1": "Phát hành lần đầu."
+        "1": "Bản đầu cho Bộ bot dùng thử."
       },
+      "setup": ["Bảng hóa đơn, danh sách người dùng và các ngày gia hạn."],
+      "setupKnowledge": [
+        {
+          "title": "Tình huống mẫu",
+          "content": "Ba tài khoản họp trực tuyến không có lượt dùng trong quý, có thể giảm 720.000 đồng/tháng sau khi nhóm xác nhận."
+        }
+      ],
       "access": {
         "plans": ["standard", "pro"]
       },
-      "basicEdition": "demo-doc-nguon",
+      "basicEdition": "inbox-triage",
       "skills": [
         {
           "name": "Doi chieu",
-          "description": "Đối chiếu hai nguồn đang đưa ra kết luận khác nhau.",
+          "description": "Đối chiếu hóa đơn",
+          "requires": {}
+        },
+        {
+          "name": "Uoc tinh tiet kiem",
+          "description": "Ước tính tiết kiệm",
+          "requires": {}
+        },
+        {
+          "name": "Soan thu thuong luong",
+          "description": "Soạn thư thương lượng",
           "requires": {}
         }
       ],
-      "routines": []
-    },
-    {
-      "id": "demo-anh-bia",
-      "version": 1,
-      "demo": true,
-      "category": "Sáng tạo nội dung",
-      "name": "Ảnh bìa bài viết (Mẫu)",
-      "description": "Tạo ảnh bìa có khoảng trống đặt tiêu đề.",
-      "summary": "Tạo ảnh bìa có khoảng trống đặt tiêu đề.",
-      "sampleResult": "Ảnh bìa mẫu: bàn tay đang nặn chiếc bình đất đỏ ở nửa phải khung hình; nền sáng bên trái dành cho tiêu đề.",
-      "firstTasks": [
-        "Tạo ảnh bìa dọc cho bài giới thiệu lớp làm gốm.",
-        "Tạo một bản vuông có chỗ đặt tiêu đề bên trái."
-      ],
-      "apps": [],
-      "changelog": {
-        "1": "Phát hành lần đầu."
-      },
-      "access": "free",
-      "instructions": "Tạo ảnh bìa có khoảng trống đặt tiêu đề.",
-      "skills": [
+      "routines": [
         {
-          "name": "Anh bia",
-          "description": "Tạo ảnh bìa có khoảng trống đặt tiêu đề.",
-          "requires": {
-            "modelCapabilities": ["image-generation"]
-          },
-          "body": "Hỏi kênh đăng và tỷ lệ khung hình. Viết mô tả một chủ thể, tông màu và vị trí vùng trống; tạo ảnh không chữ từ mô tả đó."
+          "name": "Nhắc đối chiếu hóa đơn",
+          "requires": {},
+          "description": "Nhắc rà công việc hằng tuần và chờ bạn duyệt kết quả."
         }
-      ],
-      "routines": []
+      ]
     },
     {
       "id": "demo-lich-thu",
       "version": 1,
       "demo": true,
-      "category": "Văn phòng",
-      "name": "Chuẩn bị ngày làm việc (Mẫu)",
-      "description": "Ghép thư có hạn trả lời với lịch họp trong ngày.",
-      "summary": "Ghép thư có hạn trả lời với lịch họp trong ngày.",
-      "sampleResult": "9 giờ họp duyệt mẫu. Trước 8 giờ 45: đọc bản vẽ đính kèm thư “Mẫu tháng này” và ghi lại hai kích thước cần xác nhận.",
+      "category": "Nhân sự",
+      "name": "Điều phối phỏng vấn",
+      "description": "Chuẩn bị lịch, bộ câu hỏi và thư nhắc cho các vòng phỏng vấn.",
+      "summary": "Chuẩn bị lịch, bộ câu hỏi và thư nhắc cho các vòng phỏng vấn.",
+      "sampleResult": "Vị trí kế toán: vòng nghiệp vụ có hai khung giờ chung. Hẹn 9 giờ thứ Năm sau khi ứng viên xác nhận.",
       "firstTasks": [
-        "Ghép lịch họp hôm nay với thư tôi cần trả lời.",
-        "Tôi cần chuẩn bị gì trước cuộc họp đầu tiên?"
+        "Dựa vào tư liệu tôi gửi, hãy xếp vòng phỏng vấn.",
+        "Hãy áp dụng cách làm này vào tình huống mẫu và liệt kê dữ kiện còn thiếu."
       ],
-      "apps": ["gmail", "googlecalendar"],
+      "apps": ["gmail", "googlecalendar", "googlesheets"],
       "changelog": {
-        "1": "Phát hành lần đầu."
+        "1": "Bản đầu cho Bộ bot dùng thử."
       },
+      "setup": ["Lịch rảnh do mọi người cung cấp và danh sách vòng phỏng vấn."],
+      "setupKnowledge": [
+        {
+          "title": "Tình huống mẫu",
+          "content": "Vị trí kế toán: vòng nghiệp vụ có hai khung giờ chung. Hẹn 9 giờ thứ Năm sau khi ứng viên xác nhận."
+        }
+      ],
       "access": "free",
-      "instructions": "Ghép thư có hạn trả lời với lịch họp trong ngày.",
+      "instructions": "Bạn phụ trách điều phối phỏng vấn. Chuẩn bị lịch, bộ câu hỏi và thư nhắc cho các vòng phỏng vấn.\n\nBắt đầu từ lịch rảnh do mọi người cung cấp và danh sách vòng phỏng vấn. Chọn @Xep vong phong van, @Soan phieu phong van, @Nhac vong dang cho theo việc được giao. Làm được từ nội dung người dùng dán hoặc tải lên. Chỉ dùng ứng dụng đã kết nối khi người dùng giao đọc nguồn đó. Ghi rõ nguồn và dữ kiện chưa có. Chờ xác nhận trước khi gửi ra ngoài hoặc sửa dữ liệu.",
       "skills": [
         {
-          "name": "Lich thu",
-          "description": "Ghép thư có hạn trả lời với lịch họp trong ngày.",
-          "requires": {
-            "apps": ["gmail", "googlecalendar"]
-          },
-          "body": "Đọc lịch hôm nay và thư chưa trả lời trong 24 giờ. Ghép theo tiêu đề cuộc họp và người gửi. Ghi việc cần chuẩn bị, hạn chót và liên kết về thư. Không tự gửi thư hay đổi lịch."
+          "name": "Xep vong phong van",
+          "description": "Xếp vòng phỏng vấn",
+          "body": "Đối chiếu lịch ở giờ Việt Nam, tách thời lượng phỏng vấn và thời gian trao đổi nội bộ. Đưa hai khung giờ còn trống.",
+          "requires": {}
+        },
+        {
+          "name": "Soan phieu phong van",
+          "description": "Soạn phiếu phỏng vấn",
+          "body": "Gắn từng câu hỏi với một năng lực trong mô tả việc làm và ghi dấu hiệu quan sát được. Tránh câu hỏi đời tư.",
+          "requires": {}
+        },
+        {
+          "name": "Nhac vong dang cho",
+          "description": "Nhắc vòng đang chờ",
+          "body": "Liệt kê vòng chưa có xác nhận hay nhận xét, người cần phản hồi và hạn. Soạn thư nhắc để người tuyển dụng duyệt.",
+          "requires": {}
         }
       ],
       "routines": [
         {
-          "name": "Trước giờ làm",
-          "prompt": "Chuẩn bị ngày làm việc bằng @Lich thu.",
-          "crons": ["30 7 * * 1-5"],
-          "requires": {
-            "apps": ["gmail", "googlecalendar"]
-          }
+          "name": "Nhắc xếp vòng phỏng vấn",
+          "requires": {},
+          "crons": ["0 9 * * 5"],
+          "prompt": "Dùng @Xep vong phong van với tư liệu đã được giao. Nếu chưa có tư liệu, nêu thứ cần cung cấp. Gửi kết quả trong cuộc trò chuyện để tôi duyệt."
+        }
+      ]
+    },
+    {
+      "id": "demo-anh-bia",
+      "version": 1,
+      "demo": true,
+      "category": "Nội dung",
+      "name": "Biên tập ảnh và clip",
+      "description": "Chọn khung ảnh và đoạn cắt từ video có sẵn, kèm thông số giao file.",
+      "summary": "Chọn khung ảnh và đoạn cắt từ video có sẵn, kèm thông số giao file.",
+      "sampleResult": "Video đóng gói: dùng khung 00:13 làm ảnh bìa. Cắt 00:11–00:18 cho clip dọc; giữ bàn tay và hộp trong vùng giữa.",
+      "firstTasks": [
+        "Dựa vào tư liệu tôi gửi, hãy chọn khung ảnh.",
+        "Hãy áp dụng cách làm này vào tình huống mẫu và liệt kê dữ kiện còn thiếu."
+      ],
+      "apps": ["googledrive", "figma"],
+      "changelog": {
+        "1": "Bản đầu cho Bộ bot dùng thử."
+      },
+      "setup": ["Video, ảnh chụp màn hình hoặc mốc cảnh, cùng nơi sẽ đăng."],
+      "setupKnowledge": [
+        {
+          "title": "Tình huống mẫu",
+          "content": "Video đóng gói: dùng khung 00:13 làm ảnh bìa. Cắt 00:11–00:18 cho clip dọc; giữ bàn tay và hộp trong vùng giữa."
+        }
+      ],
+      "access": "free",
+      "instructions": "Bạn phụ trách biên tập ảnh và clip. Chọn khung ảnh và đoạn cắt từ video có sẵn, kèm thông số giao file.\n\nBắt đầu từ video, ảnh chụp màn hình hoặc mốc cảnh, cùng nơi sẽ đăng. Chọn @Chon khung anh, @Lap phieu cat clip, @Viet chu thich anh theo việc được giao. Làm được từ nội dung người dùng dán hoặc tải lên. Chỉ dùng ứng dụng đã kết nối khi người dùng giao đọc nguồn đó. Ghi rõ nguồn và dữ kiện chưa có. Chờ xác nhận trước khi gửi ra ngoài hoặc sửa dữ liệu.",
+      "skills": [
+        {
+          "name": "Chon khung anh",
+          "description": "Chọn khung ảnh",
+          "body": "Dựa trên ảnh hoặc mốc thời gian được giao, chọn khung nét, dễ nhận ra chủ thể khi thu nhỏ. Ghi kích thước và vùng cắt.",
+          "requires": {}
+        },
+        {
+          "name": "Lap phieu cat clip",
+          "description": "Lập phiếu cắt clip",
+          "body": "Ghi điểm vào, điểm ra, tỷ lệ khung, phần phải giữ và chỗ cần che thông tin. Nếu không đọc được video, xin mốc hoặc ảnh liên tiếp.",
+          "requires": {}
+        },
+        {
+          "name": "Viet chu thich anh",
+          "description": "Viết chú thích ảnh",
+          "body": "Viết chú thích và mô tả ảnh theo mục đích đăng; tránh mô tả chi tiết không có trong khung hình.",
+          "requires": {}
+        }
+      ],
+      "routines": [
+        {
+          "name": "Nhắc chọn khung ảnh",
+          "requires": {},
+          "crons": ["0 9 * * 5"],
+          "prompt": "Dùng @Chon khung anh với tư liệu đã được giao. Nếu chưa có tư liệu, nêu thứ cần cung cấp. Gửi kết quả trong cuộc trò chuyện để tôi duyệt."
+        }
+      ]
+    },
+    {
+      "id": "demo-ban-giao-thiet-ke",
+      "version": 1,
+      "demo": true,
+      "category": "Nội dung",
+      "name": "Bàn giao thiết kế giao diện",
+      "description": "Chuyển bản thiết kế thành mô tả triển khai có trạng thái và cách kiểm.",
+      "summary": "Chuyển bản thiết kế thành mô tả triển khai có trạng thái và cách kiểm.",
+      "sampleResult": "Màn đặt lịch: 390 px đặt nút dưới danh sách; khi khung giờ hết chỗ, báo ngay cạnh ô đã chọn và giữ ngày.",
+      "firstTasks": [
+        "Dựa vào tư liệu tôi gửi, hãy mô tả trạng thái giao diện.",
+        "Hãy áp dụng cách làm này vào tình huống mẫu và liệt kê dữ kiện còn thiếu."
+      ],
+      "apps": ["figma", "linear"],
+      "changelog": {
+        "1": "Bản đầu cho Bộ bot dùng thử."
+      },
+      "setup": ["Ảnh màn hình hoặc bản xuất khung thiết kế và yêu cầu sản phẩm."],
+      "setupKnowledge": [
+        {
+          "title": "Tình huống mẫu",
+          "content": "Màn đặt lịch: 390 px đặt nút dưới danh sách; khi khung giờ hết chỗ, báo ngay cạnh ô đã chọn và giữ ngày."
+        }
+      ],
+      "access": {
+        "plans": ["standard", "pro"]
+      },
+      "basicEdition": "demo-anh-bia",
+      "skills": [
+        {
+          "name": "Mo ta trang thai",
+          "description": "Mô tả trạng thái giao diện",
+          "requires": {}
+        },
+        {
+          "name": "Doi chieu thanh phan",
+          "description": "Đối chiếu thành phần giao diện",
+          "requires": {}
+        },
+        {
+          "name": "Ban giao tieu chi",
+          "description": "Bàn giao tiêu chí kiểm",
+          "requires": {}
+        }
+      ],
+      "routines": [
+        {
+          "name": "Nhắc mô tả trạng thái giao diện",
+          "requires": {},
+          "description": "Nhắc rà công việc hằng tuần và chờ bạn duyệt kết quả."
+        }
+      ]
+    },
+    {
+      "id": "demo-theo-doi-cam-ket",
+      "version": 1,
+      "demo": true,
+      "category": "Kinh doanh",
+      "name": "Theo dõi cam kết với khách",
+      "description": "Tìm lời hẹn còn mở trong thư và biên bản rồi soạn bước tiếp theo.",
+      "summary": "Tìm lời hẹn còn mở trong thư và biên bản rồi soạn bước tiếp theo.",
+      "sampleResult": "Còn chờ gửi bảng tồn kho ngày 18. Biên bản giao đầu mối kho, thư sau chưa có tệp. Soạn nháp xin xác nhận giờ gửi.",
+      "firstTasks": [
+        "Dựa vào tư liệu tôi gửi, hãy tìm cam kết.",
+        "Hãy áp dụng cách làm này vào tình huống mẫu và liệt kê dữ kiện còn thiếu."
+      ],
+      "apps": ["gmail", "slack", "notion"],
+      "changelog": {
+        "1": "Bản đầu cho Bộ bot dùng thử."
+      },
+      "setup": ["Biên bản, thư hoặc bảng theo dõi của một nhóm khách."],
+      "setupKnowledge": [
+        {
+          "title": "Tình huống mẫu",
+          "content": "Còn chờ gửi bảng tồn kho ngày 18. Biên bản giao đầu mối kho, thư sau chưa có tệp. Soạn nháp xin xác nhận giờ gửi."
+        }
+      ],
+      "access": {
+        "plans": ["pro"]
+      },
+      "basicEdition": "demo-luyen-goi-ban-hang",
+      "skills": [
+        {
+          "name": "Tim cam ket",
+          "description": "Tìm cam kết",
+          "requires": {}
+        },
+        {
+          "name": "Kiem viec da xong",
+          "description": "Kiểm việc đã xong",
+          "requires": {}
+        },
+        {
+          "name": "Soan buoc tiep",
+          "description": "Soạn bước tiếp theo",
+          "requires": {}
+        }
+      ],
+      "routines": [
+        {
+          "name": "Nhắc tìm cam kết",
+          "requires": {},
+          "description": "Nhắc rà công việc hằng tuần và chờ bạn duyệt kết quả."
+        }
+      ]
+    },
+    {
+      "id": "demo-luyen-goi-ban-hang",
+      "version": 1,
+      "demo": true,
+      "category": "Kinh doanh",
+      "name": "Luyện cuộc gọi bán hàng",
+      "description": "Rút ra điểm cần luyện từ bản chép cuộc gọi và tập cách chốt bước tiếp theo.",
+      "summary": "Rút ra điểm cần luyện từ bản chép cuộc gọi và tập cách chốt bước tiếp theo.",
+      "sampleResult": "Khách nói “để hỏi quản lý” ở phút 08:14. Lần tới hỏi ai duyệt và đề nghị một mốc trao đổi lại cụ thể.",
+      "firstTasks": [
+        "Dựa vào tư liệu tôi gửi, hãy chấm cuộc gọi.",
+        "Hãy áp dụng cách làm này vào tình huống mẫu và liệt kê dữ kiện còn thiếu."
+      ],
+      "apps": ["googledocs"],
+      "changelog": {
+        "1": "Bản đầu cho Bộ bot dùng thử."
+      },
+      "setup": ["Bản chép cuộc gọi đã bỏ thông tin nhạy cảm hoặc ghi chú có mốc."],
+      "setupKnowledge": [
+        {
+          "title": "Tình huống mẫu",
+          "content": "Khách nói “để hỏi quản lý” ở phút 08:14. Lần tới hỏi ai duyệt và đề nghị một mốc trao đổi lại cụ thể."
+        }
+      ],
+      "access": "free",
+      "instructions": "Bạn phụ trách luyện cuộc gọi bán hàng. Rút ra điểm cần luyện từ bản chép cuộc gọi và tập cách chốt bước tiếp theo.\n\nBắt đầu từ bản chép cuộc gọi đã bỏ thông tin nhạy cảm hoặc ghi chú có mốc. Chọn @Cham cuoc goi, @Luyen xu ly tu choi, @Chot buoc sau theo việc được giao. Làm được từ nội dung người dùng dán hoặc tải lên. Chỉ dùng ứng dụng đã kết nối khi người dùng giao đọc nguồn đó. Ghi rõ nguồn và dữ kiện chưa có. Chờ xác nhận trước khi gửi ra ngoài hoặc sửa dữ liệu.",
+      "skills": [
+        {
+          "name": "Cham cuoc goi",
+          "description": "Chấm cuộc gọi",
+          "body": "Đánh giá câu hỏi mở, cách xác nhận nhu cầu và bước tiếp theo. Mỗi nhận xét có trích đoạn hoặc mốc do người dùng cung cấp.",
+          "requires": {}
+        },
+        {
+          "name": "Luyen xu ly tu choi",
+          "description": "Luyện xử lý từ chối",
+          "body": "Chọn một phản đối thực tế, lần lượt luyện xác nhận, hỏi thêm và trả lời. Không hứa giá hay điều kiện chưa được duyệt.",
+          "requires": {}
+        },
+        {
+          "name": "Chot buoc sau",
+          "description": "Chốt bước sau cuộc gọi",
+          "body": "Viết câu chốt với công việc, người thực hiện và thời gian. Nêu hai thay đổi nên luyện trong cuộc gọi kế tiếp.",
+          "requires": {}
+        }
+      ],
+      "routines": [
+        {
+          "name": "Nhắc chấm cuộc gọi",
+          "requires": {},
+          "crons": ["0 9 * * 5"],
+          "prompt": "Dùng @Cham cuoc goi với tư liệu đã được giao. Nếu chưa có tư liệu, nêu thứ cần cung cấp. Gửi kết quả trong cuộc trò chuyện để tôi duyệt."
+        }
+      ]
+    },
+    {
+      "id": "demo-slide-sau-hop",
+      "version": 1,
+      "demo": true,
+      "category": "Vận hành",
+      "name": "Soạn slide sau cuộc họp",
+      "description": "Chuyển biên bản thành bản nháp slide có quyết định, việc cần làm và hạn.",
+      "summary": "Chuyển biên bản thành bản nháp slide có quyết định, việc cần làm và hạn.",
+      "sampleResult": "Trang 2 ghi thử ở hai cửa hàng trong tháng 6. Trang 3 giao từng người và giữ mục ngân sách ở trạng thái chờ duyệt.",
+      "firstTasks": [
+        "Dựa vào tư liệu tôi gửi, hãy lọc quyết định.",
+        "Hãy áp dụng cách làm này vào tình huống mẫu và liệt kê dữ kiện còn thiếu."
+      ],
+      "apps": ["googleslides", "googledocs"],
+      "changelog": {
+        "1": "Bản đầu cho Bộ bot dùng thử."
+      },
+      "setup": ["Biên bản cuộc họp và mẫu slide nếu nhóm có."],
+      "setupKnowledge": [
+        {
+          "title": "Tình huống mẫu",
+          "content": "Trang 2 ghi thử ở hai cửa hàng trong tháng 6. Trang 3 giao từng người và giữ mục ngân sách ở trạng thái chờ duyệt."
+        }
+      ],
+      "access": {
+        "plans": ["standard", "pro"]
+      },
+      "basicEdition": "inbox-triage",
+      "skills": [
+        {
+          "name": "Loc quyet dinh",
+          "description": "Lọc quyết định",
+          "requires": {}
+        },
+        {
+          "name": "Soan bo slide",
+          "description": "Soạn bộ slide",
+          "requires": {}
+        },
+        {
+          "name": "Ra viec sau hop",
+          "description": "Rà việc sau họp",
+          "requires": {}
+        }
+      ],
+      "routines": [
+        {
+          "name": "Nhắc lọc quyết định",
+          "requires": {},
+          "description": "Nhắc rà công việc hằng tuần và chờ bạn duyệt kết quả."
+        }
+      ]
+    },
+    {
+      "id": "demo-hien-dien-tim-kiem",
+      "version": 1,
+      "demo": true,
+      "category": "Tiếp thị",
+      "name": "Đo hiện diện trên tìm kiếm",
+      "description": "Đối chiếu các lần khách tìm và hỏi AI để biết thương hiệu xuất hiện ở đâu.",
+      "summary": "Đối chiếu các lần khách tìm và hỏi AI để biết thương hiệu xuất hiện ở đâu.",
+      "sampleResult": "Trong 12 câu hỏi, thương hiệu xuất hiện hai lần. Ba câu hỏi về bảo hành trích cùng một trang đã cũ.",
+      "firstTasks": [
+        "Dựa vào tư liệu tôi gửi, hãy lập bộ câu hỏi đối chiếu.",
+        "Hãy áp dụng cách làm này vào tình huống mẫu và liệt kê dữ kiện còn thiếu."
+      ],
+      "apps": ["googlesheets"],
+      "changelog": {
+        "1": "Bản đầu cho Bộ bot dùng thử."
+      },
+      "setup": ["Câu hỏi khách thường dùng, ảnh kết quả tìm kiếm hoặc câu trả lời AI đã lưu."],
+      "setupKnowledge": [
+        {
+          "title": "Tình huống mẫu",
+          "content": "Trong 12 câu hỏi, thương hiệu xuất hiện hai lần. Ba câu hỏi về bảo hành trích cùng một trang đã cũ."
+        }
+      ],
+      "access": {
+        "plans": ["pro"]
+      },
+      "basicEdition": "demo-ke-hoach-tu-khoa",
+      "skills": [
+        {
+          "name": "Lap bo cau hoi",
+          "description": "Lập bộ câu hỏi đối chiếu",
+          "requires": {}
+        },
+        {
+          "name": "Dem lan hien dien",
+          "description": "Đếm lần hiện diện",
+          "requires": {}
+        },
+        {
+          "name": "Ra nguon duoc dan",
+          "description": "Rà nguồn được dẫn",
+          "requires": {}
+        }
+      ],
+      "routines": [
+        {
+          "name": "Nhắc lập bộ câu hỏi đối chiếu",
+          "requires": {},
+          "description": "Nhắc rà công việc hằng tuần và chờ bạn duyệt kết quả."
+        }
+      ]
+    },
+    {
+      "id": "demo-dieu-phoi-ky-thuat",
+      "version": 1,
+      "demo": true,
+      "category": "Công nghệ",
+      "name": "Điều phối việc kỹ thuật",
+      "description": "Xếp hàng việc kỹ thuật và tóm tắt trạng thái thay đổi để nhóm tự quyết định phát hành.",
+      "summary": "Xếp hàng việc kỹ thuật và tóm tắt trạng thái thay đổi để nhóm tự quyết định phát hành.",
+      "sampleResult": "Bản sửa nhập kho có kiểm thử đơn vị, còn chờ ca số lượng âm và người thứ hai duyệt. Giữ ở trạng thái chờ.",
+      "firstTasks": [
+        "Dựa vào tư liệu tôi gửi, hãy xếp hàng việc kỹ thuật.",
+        "Hãy áp dụng cách làm này vào tình huống mẫu và liệt kê dữ kiện còn thiếu."
+      ],
+      "apps": ["github", "linear", "notion"],
+      "changelog": {
+        "1": "Bản đầu cho Bộ bot dùng thử."
+      },
+      "setup": ["Danh sách việc và diff hoặc ghi chú pull request được phép xem."],
+      "setupKnowledge": [
+        {
+          "title": "Tình huống mẫu",
+          "content": "Bản sửa nhập kho có kiểm thử đơn vị, còn chờ ca số lượng âm và người thứ hai duyệt. Giữ ở trạng thái chờ."
+        }
+      ],
+      "access": {
+        "plans": ["pro"]
+      },
+      "basicEdition": "demo-thiet-ke-bot",
+      "skills": [
+        {
+          "name": "Xep hang viec",
+          "description": "Xếp hàng việc kỹ thuật",
+          "requires": {}
+        },
+        {
+          "name": "Ra bang chung sua",
+          "description": "Rà bằng chứng bản sửa",
+          "requires": {}
+        },
+        {
+          "name": "Tom tat ban giao ma",
+          "description": "Tóm tắt bàn giao kỹ thuật",
+          "requires": {}
+        }
+      ],
+      "routines": [
+        {
+          "name": "Nhắc xếp hàng việc kỹ thuật",
+          "requires": {},
+          "description": "Nhắc rà công việc hằng tuần và chờ bạn duyệt kết quả."
+        }
+      ]
+    },
+    {
+      "id": "demo-thiet-ke-tich-hop",
+      "version": 1,
+      "demo": true,
+      "category": "Công nghệ",
+      "name": "Thiết kế tích hợp API",
+      "description": "Từ đặc tả API, lập bản thiết kế tích hợp và phép thử offline để đội kỹ thuật triển khai.",
+      "summary": "Từ đặc tả API, lập bản thiết kế tích hợp và phép thử offline để đội kỹ thuật triển khai.",
+      "sampleResult": "Đồng bộ sách: tìm theo mã, đọc chi tiết qua hai thao tác chỉ đọc. Kiểm tra phân trang và lỗi 429 bằng dữ liệu giả.",
+      "firstTasks": [
+        "Dựa vào tư liệu tôi gửi, hãy chọn thao tác api.",
+        "Hãy áp dụng cách làm này vào tình huống mẫu và liệt kê dữ kiện còn thiếu."
+      ],
+      "apps": ["github", "googledocs"],
+      "changelog": {
+        "1": "Bản đầu cho Bộ bot dùng thử."
+      },
+      "setup": ["Đặc tả API hợp lệ, ví dụ phản hồi đã bỏ khóa và nhu cầu nghiệp vụ."],
+      "setupKnowledge": [
+        {
+          "title": "Tình huống mẫu",
+          "content": "Đồng bộ sách: tìm theo mã, đọc chi tiết qua hai thao tác chỉ đọc. Kiểm tra phân trang và lỗi 429 bằng dữ liệu giả."
+        }
+      ],
+      "access": {
+        "plans": ["standard", "pro"]
+      },
+      "basicEdition": "demo-thiet-ke-bot",
+      "skills": [
+        {
+          "name": "Chon thao tac api",
+          "description": "Chọn thao tác API",
+          "requires": {}
+        },
+        {
+          "name": "Lap hop dong tich hop",
+          "description": "Lập hợp đồng tích hợp",
+          "requires": {}
+        },
+        {
+          "name": "Viet ca thu offline",
+          "description": "Viết ca thử offline",
+          "requires": {}
+        }
+      ],
+      "routines": [
+        {
+          "name": "Nhắc chọn thao tác api",
+          "requires": {},
+          "description": "Nhắc rà công việc hằng tuần và chờ bạn duyệt kết quả."
+        }
+      ]
+    },
+    {
+      "id": "demo-ra-soat-trai-nghiem",
+      "version": 1,
+      "demo": true,
+      "category": "Nội dung",
+      "name": "Rà soát trải nghiệm giao diện",
+      "description": "Rà ảnh giao diện theo tác vụ, khả năng đọc và cách phục hồi sau lỗi.",
+      "summary": "Rà ảnh giao diện theo tác vụ, khả năng đọc và cách phục hồi sau lỗi.",
+      "sampleResult": "Màn trả hàng: nút quay lại chìm ở cuối; đưa lên tiêu đề và giữ lý do đã nhập khi người dùng sửa số lượng.",
+      "firstTasks": [
+        "Dựa vào tư liệu tôi gửi, hãy tìm điểm vướng.",
+        "Hãy áp dụng cách làm này vào tình huống mẫu và liệt kê dữ kiện còn thiếu."
+      ],
+      "apps": ["figma", "linear"],
+      "changelog": {
+        "1": "Bản đầu cho Bộ bot dùng thử."
+      },
+      "setup": ["Ảnh giao diện, thiết bị mục tiêu và việc người dùng cần hoàn tất."],
+      "setupKnowledge": [
+        {
+          "title": "Tình huống mẫu",
+          "content": "Màn trả hàng: nút quay lại chìm ở cuối; đưa lên tiêu đề và giữ lý do đã nhập khi người dùng sửa số lượng."
+        }
+      ],
+      "access": {
+        "plans": ["pro"]
+      },
+      "basicEdition": "demo-anh-bia",
+      "skills": [
+        {
+          "name": "Tim diem vuong",
+          "description": "Tìm điểm vướng",
+          "requires": {}
+        },
+        {
+          "name": "Ra kha nang doc",
+          "description": "Rà khả năng đọc",
+          "requires": {}
+        },
+        {
+          "name": "Viet viec sua ui",
+          "description": "Viết việc sửa giao diện",
+          "requires": {}
+        }
+      ],
+      "routines": [
+        {
+          "name": "Nhắc tìm điểm vướng",
+          "requires": {},
+          "description": "Nhắc rà công việc hằng tuần và chờ bạn duyệt kết quả."
+        }
+      ]
+    },
+    {
+      "id": "demo-tim-ung-vien",
+      "version": 1,
+      "demo": true,
+      "category": "Nhân sự",
+      "name": "Tìm ứng viên theo tiêu chí",
+      "description": "Tạo danh sách ứng viên từ hồ sơ nghề nghiệp được phép dùng và loại bản trùng.",
+      "summary": "Tạo danh sách ứng viên từ hồ sơ nghề nghiệp được phép dùng và loại bản trùng.",
+      "sampleResult": "Ba hồ sơ có kinh nghiệm quản lý kho. Hai người có căn cứ dùng phần mềm kho; một hồ sơ còn thiếu chứng cứ.",
+      "firstTasks": [
+        "Dựa vào tư liệu tôi gửi, hãy tách tiêu chí công việc.",
+        "Hãy áp dụng cách làm này vào tình huống mẫu và liệt kê dữ kiện còn thiếu."
+      ],
+      "apps": ["googlesheets", "notion"],
+      "changelog": {
+        "1": "Bản đầu cho Bộ bot dùng thử."
+      },
+      "setup": ["Mô tả công việc, nguồn ứng viên được phép dùng và bảng hồ sơ đã có."],
+      "setupKnowledge": [
+        {
+          "title": "Tình huống mẫu",
+          "content": "Ba hồ sơ có kinh nghiệm quản lý kho. Hai người có căn cứ dùng phần mềm kho; một hồ sơ còn thiếu chứng cứ."
+        }
+      ],
+      "access": {
+        "plans": ["pro"]
+      },
+      "basicEdition": "demo-lich-thu",
+      "skills": [
+        {
+          "name": "Tach tieu chi viec",
+          "description": "Tách tiêu chí công việc",
+          "requires": {}
+        },
+        {
+          "name": "Loc va gop ho so",
+          "description": "Lọc và gộp hồ sơ",
+          "requires": {}
+        },
+        {
+          "name": "Soan moi trao doi",
+          "description": "Soạn lời mời trao đổi",
+          "requires": {}
+        }
+      ],
+      "routines": [
+        {
+          "name": "Nhắc tách tiêu chí công việc",
+          "requires": {},
+          "description": "Nhắc rà công việc hằng tuần và chờ bạn duyệt kết quả."
+        }
+      ]
+    },
+    {
+      "id": "demo-doc-nguon",
+      "version": 1,
+      "demo": true,
+      "category": "Tiếp thị",
+      "name": "Bản tin ngành",
+      "description": "Chắt lọc tin ngành trong nước từ các nguồn có thể kiểm chứng.",
+      "summary": "Chắt lọc tin ngành trong nước từ các nguồn có thể kiểm chứng.",
+      "sampleResult": "Ba tin tuần này: một thay đổi quy định đã ban hành, một công bố sản phẩm và một tín hiệu thị trường cần kiểm thêm.",
+      "firstTasks": [
+        "Dựa vào tư liệu tôi gửi, hãy đọc nguồn tin.",
+        "Hãy áp dụng cách làm này vào tình huống mẫu và liệt kê dữ kiện còn thiếu."
+      ],
+      "apps": ["slack", "googledrive"],
+      "changelog": {
+        "1": "Bản đầu cho Bộ bot dùng thử."
+      },
+      "setup": ["Danh sách chủ đề và đường dẫn, bản tin hoặc tài liệu công khai."],
+      "setupKnowledge": [
+        {
+          "title": "Tình huống mẫu",
+          "content": "Ba tin tuần này: một thay đổi quy định đã ban hành, một công bố sản phẩm và một tín hiệu thị trường cần kiểm thêm."
+        }
+      ],
+      "access": "free",
+      "skills": [
+        {
+          "name": "Doc nguon",
+          "description": "Đọc nguồn tin",
+          "body": "Ghi ngày xảy ra sự kiện, ngày đăng và nguồn gốc. Gộp bài viết lại và đánh dấu tin chưa xác nhận.",
+          "requires": {}
+        },
+        {
+          "name": "Xep tin theo tac dong",
+          "description": "Xếp tin theo tác động",
+          "body": "Ưu tiên tác động với người dùng, bỏ tin lặp. Mỗi mục có việc đã xảy ra, vì sao đáng đọc và nguồn.",
+          "requires": {}
+        },
+        {
+          "name": "Viet ban tin nganh",
+          "description": "Viết bản tin ngành",
+          "body": "Tối đa năm mục. Tách tin đã xác minh khỏi tín hiệu, ghi câu hỏi cần theo dõi tuần sau.",
+          "requires": {}
+        }
+      ],
+      "routines": [
+        {
+          "name": "Nhắc đọc nguồn tin",
+          "crons": ["0 9 * * 5"],
+          "prompt": "Dùng @Doc nguon với tư liệu đã được giao. Nếu chưa có tư liệu, nêu thứ cần cung cấp. Gửi kết quả trong cuộc trò chuyện để tôi duyệt.",
+          "requires": {}
+        }
+      ],
+      "instructions": "Bạn phụ trách bản tin ngành. Chắt lọc tin ngành trong nước từ các nguồn có thể kiểm chứng.\n\nBắt đầu từ danh sách chủ đề và đường dẫn, bản tin hoặc tài liệu công khai. Chọn @Doc nguon, @Xep tin theo tac dong, @Viet ban tin nganh theo việc được giao. Làm được từ nội dung người dùng dán hoặc tải lên. Chỉ dùng ứng dụng đã kết nối khi người dùng giao đọc nguồn đó. Ghi rõ nguồn và dữ kiện chưa có. Chờ xác nhận trước khi gửi ra ngoài hoặc sửa dữ liệu."
+    },
+    {
+      "id": "demo-dao-dien-video",
+      "version": 1,
+      "demo": true,
+      "category": "Nội dung",
+      "name": "Lập kế hoạch sản xuất video",
+      "description": "Chuyển yêu cầu thành kịch bản, danh sách cảnh quay và phiếu bàn giao dựng.",
+      "summary": "Chuyển yêu cầu thành kịch bản, danh sách cảnh quay và phiếu bàn giao dựng.",
+      "sampleResult": "Video giới thiệu quán 30 giây: mở bằng cảnh rót cà phê, giữa cho thấy cách gọi món, kết bằng địa chỉ đã xác nhận.",
+      "firstTasks": [
+        "Dựa vào tư liệu tôi gửi, hãy chốt đề bài video.",
+        "Hãy áp dụng cách làm này vào tình huống mẫu và liệt kê dữ kiện còn thiếu."
+      ],
+      "apps": ["googledrive", "googledocs", "figma"],
+      "changelog": {
+        "1": "Bản đầu cho Bộ bot dùng thử."
+      },
+      "setup": ["Yêu cầu video, kênh đăng, thời lượng, tư liệu và điều kiện quay."],
+      "setupKnowledge": [
+        {
+          "title": "Tình huống mẫu",
+          "content": "Video giới thiệu quán 30 giây: mở bằng cảnh rót cà phê, giữa cho thấy cách gọi món, kết bằng địa chỉ đã xác nhận."
+        }
+      ],
+      "access": {
+        "plans": ["pro"]
+      },
+      "basicEdition": "demo-anh-bia",
+      "skills": [
+        {
+          "name": "Chot de bai video",
+          "description": "Chốt đề bài video",
+          "requires": {}
+        },
+        {
+          "name": "Viet kich ban canh",
+          "description": "Viết kịch bản từng cảnh",
+          "requires": {}
+        },
+        {
+          "name": "Lap phieu ban giao dung",
+          "description": "Lập phiếu bàn giao dựng",
+          "requires": {}
+        }
+      ],
+      "routines": [
+        {
+          "name": "Nhắc chốt đề bài video",
+          "requires": {},
+          "description": "Nhắc rà công việc hằng tuần và chờ bạn duyệt kết quả."
         }
       ]
     }

@@ -3,7 +3,7 @@ import { useLingui } from "@lingui/react/macro";
 import { ChatMarkdown } from "@rakazo/chat-ui/native";
 import type { Bot, BotTemplateListing } from "@rakazo/contracts";
 import { isBotTemplateChanged } from "@rakazo/contracts";
-import { botTemplateApps, catalogSkillLabel, formatCron } from "@rakazo/core";
+import { botTemplateApps, catalogSkillLabel, formatCron, templateSkillChanges } from "@rakazo/core";
 import { cronLabels } from "@rakazo/i18n/cron";
 import { useLocalSearchParams, useNavigation, useRouter } from "expo-router";
 import type { ReactNode } from "react";
@@ -89,6 +89,14 @@ function TemplateDetail({
   const locale = useUiLocale();
   const { name, summary, sample } = botTemplateCopy(template);
   const { botId } = template;
+  const changes = template.previous && templateSkillChanges(template.previous, template);
+  const askInstructions =
+    template.instructionsChanged ?? template.previous?.instructions !== template.instructions;
+  const copySkill = useSave({
+    save: (name: string, send) => send("bots/copyOfficialSkill", { botId: botId!, name }),
+    stale: [rpcQuery("bots/templates").queryKey],
+    onFailed: (err) => Alert.alert(t`Chưa tạo được bản của tôi`, errorText(err, t`Thử lại`)),
+  });
   const [expanded, setExpanded] = useState<string | null>(null);
   const catalog = useScreenQuery(rpcQuery("connections/catalog", {}), {
     enabled: template.apps.length > 0,
@@ -132,7 +140,13 @@ function TemplateDetail({
       {
         existingId,
         update,
-      }: { update?: boolean; existingId: string | null; askedIn: SearchInboxSession },
+        instructions,
+      }: {
+        instructions?: "keep" | "replace";
+        update?: boolean;
+        existingId: string | null;
+        askedIn: SearchInboxSession;
+      },
       send,
     ) =>
       update && existingId
@@ -140,6 +154,7 @@ function TemplateDetail({
             templateId: template.id,
             version: template.version,
             botId: existingId,
+            instructions,
           })
         : existingId
           ? queryClient.fetchQuery({ ...rpcQuery("bots/get", { botId: existingId }), staleTime: 0 })
@@ -195,6 +210,53 @@ function TemplateDetail({
           <SettingsRow title={template.firstTasks[0]} />
         </SettingsGroup>
       )}
+      {template.officialSkills?.length ? (
+        <SettingsGroup label={t`Năng lực chính thức`}>
+          {template.officialSkills.map((s) => (
+            <SettingsRow
+              key={s.name}
+              title={catalogSkillLabel(s.name)}
+              detail={s.own ? t`Đang dùng bản của tôi` : t`Tạo bản của tôi`}
+              onPress={s.own || copySkill.pending ? undefined : () => copySkill.run(s.name)}
+            />
+          ))}
+        </SettingsGroup>
+      ) : null}
+      {changes && (
+        <SettingsGroup label={"Bản " + template.version + " có gì"}>
+          {template.releaseNote && <SettingsRow title={template.releaseNote} />}
+          {changes.added.length > 0 && (
+            <SettingsRow
+              title="Kỹ năng mới"
+              detail={changes.added.map(catalogSkillLabel).join(", ")}
+            />
+          )}
+          {changes.changed.length > 0 && (
+            <SettingsRow
+              title="Kỹ năng đổi"
+              detail={changes.changed.map(catalogSkillLabel).join(", ")}
+            />
+          )}
+          {changes.removed.length > 0 && (
+            <SettingsRow
+              title="Kỹ năng bỏ"
+              detail={changes.removed.map(catalogSkillLabel).join(", ")}
+            />
+          )}
+          {askInstructions && (
+            <SettingsRow
+              title="Lời dặn mẫu có thay đổi."
+              detail="Xem khác biệt"
+              onPress={() =>
+                Alert.alert(
+                  "Xem khác biệt",
+                  [template.previous?.instructions, template.instructions].join("\n\n"),
+                )
+              }
+            />
+          )}
+        </SettingsGroup>
+      )}
       {template.previous && botId && (
         <NativeActionButton
           label={t`Cập nhật`}
@@ -203,10 +265,24 @@ function TemplateDetail({
             Alert.alert(t`Cập nhật Mẫu bot?`, template.releaseNote ?? template.summary, [
               { text: t`Để sau`, style: "cancel" },
               {
-                text: t`Cập nhật`,
+                text: askInstructions ? t`Giữ lời dặn của tôi` : t`Cập nhật`,
                 onPress: () =>
                   open.run({ update: true, existingId: botId, askedIn: searchInboxSession() }),
               },
+              ...(askInstructions
+                ? [
+                    {
+                      text: t`Dùng lời dặn mới`,
+                      onPress: () =>
+                        open.run({
+                          update: true,
+                          instructions: "replace",
+                          existingId: botId,
+                          askedIn: searchInboxSession(),
+                        }),
+                    },
+                  ]
+                : []),
             ])
           }
         />

@@ -1,5 +1,5 @@
-import type { APIRoute, GetStaticPaths } from "astro";
 import { getCollection } from "astro:content";
+import type { APIRoute, GetStaticPaths } from "astro";
 import { vnbotMarkdownResponse } from "../../vnbot-help";
 
 export const getStaticPaths = (async () =>

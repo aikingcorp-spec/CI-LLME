@@ -4,12 +4,22 @@ import { createHash } from "node:crypto";
 import { copyFileSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
-import { demoCatalog, catalogShelf, catalog, catalogV2, packages, avatarAssets, market, botPages } from "./catalog.mjs";
+import {
+  demoCatalog,
+  catalogShelf,
+  catalog,
+  catalogV2,
+  packages,
+  avatarAssets,
+  market,
+  botPages,
+  SHOW_COMMERCE_OFFER,
+} from "./catalog.mjs";
 import { discovery, discoveryFooter } from "./discovery.mjs";
-import { campaign, guidePages, guidesRoot } from "./guides.mjs";
-import {productShowcase} from "./product-showcase.mjs";
-import { downloadOptions } from "./distribution.mjs";
-import {lucide,DEMO_ICON_MAP} from "./icons.mjs";
+import { campaign, codeBlock, guidePages, guidesRoot, linuxDockerCommands } from "./guides.mjs";
+import { productShowcase } from "./product-showcase.mjs";
+import { downloadOptions, serverRelease } from "./distribution.mjs";
+import { lucide, DEMO_ICON_MAP } from "./icons.mjs";
 import { esc } from "./html.mjs";
 import { en, vi } from "./content.mjs";
 import { enPages, viPages } from "./pages.mjs";
@@ -177,12 +187,20 @@ function downloads(t) {
   const symbols = { windows: "monitor", mac: "laptop", linux: "terminal", docker: "container", hostinger: "server" };
   const links = options.map(({ id, label, href }) => {
     const content = `${lucide(symbols[id], 19)}<span>${esc(label)}</span>`;
-    return href
-      ? `<a href="${esc(href)}"${id === "hostinger" ? ' rel="sponsored noopener"' : ""}>${content}${lucide("arrow-up-right", 15)}</a>`
-      : `<span class="unavailable">${content}<small>${vi ? "Chờ phát hành" : "Awaiting release"}</small></span>`;
+    if (href) {
+      return `<a href="${esc(href)}"${id === "hostinger" ? ' rel="sponsored noopener"' : ""}>${content}${lucide("arrow-up-right", 15)}</a>`;
+    }
+    if (id === "docker") {
+      return `<a href="${t.path}tu-van-hanh/#linux-docker">${content}<small>${vi ? "Lệnh & hướng dẫn" : "CLI & guide"}</small>${lucide("arrow-right", 15)}</a>`;
+    }
+    if (id === "hostinger") {
+      return `<a href="${t.path}hostinger/install/">${content}<small>${vi ? "Docker Manager" : "Docker Manager"}</small>${lucide("arrow-right", 15)}</a>`;
+    }
+    return `<span class="unavailable">${content}<small>${vi ? "Chờ phát hành" : "Awaiting release"}</small></span>`;
   });
   return `<details name="navigation" data-flyout class="download-menu"><summary>${vi ? "Tải VNBot" : "Download VNBot"}${lucide("chevron-down", 15)}</summary><div class="flyout download-options">${links.join("")}
-    <a class="download-guide" href="${t.path}hostinger/install/">${lucide("book-open", 19)}<span>${vi ? "Hướng dẫn cài trên VPS" : "VPS installation guide"}</span>${lucide("arrow-right", 15)}</a></div></details>`;
+    <a class="download-guide" href="${t.path}tu-van-hanh/#linux-docker">${lucide("terminal", 19)}<span>${vi ? "Lệnh Docker Compose (VPS Linux)" : "Docker Compose (Linux VPS)"}</span>${lucide("arrow-right", 15)}</a>
+    <a class="download-guide" href="${t.path}hostinger/install/">${lucide("book-open", 19)}<span>${vi ? "Hướng dẫn Hostinger Docker Manager" : "Hostinger Docker Manager guide"}</span>${lucide("arrow-right", 15)}</a></div></details>`;
 }
 function navLinks(t, slug) {
   const vi = t.lang === "vi", pages = pageBySlug(t);
@@ -284,7 +302,7 @@ ${body}
     ${discoveryFooter(t)}
     <div><h4>${t.lang === "vi" ? "Tài nguyên" : "Resources"}</h4><a href="${t.links.help}">${esc(t.nav.help)}</a><a href="${href(t,guidesRoot)}">${t.lang === "vi" ? "Hướng dẫn VPS" : "VPS guides"}</a></div>
     <div><h4>${t.lang==="vi"?"Hệ sinh thái":"Ecosystem"}</h4><a href="${t.links.store}" rel="noopener">${esc(t.footer.store)}</a><a href="${t.links.zaloGroup}" rel="noopener">${esc(t.footer.zalo)}</a><a href="${t.links.fanpage}" rel="noopener">${esc(t.footer.fanpage)}</a></div>
-    <div><h4>${t.lang==="vi"?"Pháp lý":"Legal"}</h4><a href="https://www.hostinger.com/vn/legal/referral-program-agreement">${t.lang==="vi"?"Điều khoản ưu đãi Hostinger":"Hostinger referral terms"}</a></div>
+    ${SHOW_COMMERCE_OFFER ? `<div><h4>${t.lang==="vi"?"Pháp lý":"Legal"}</h4><a href="https://www.hostinger.com/vn/legal/referral-program-agreement">${t.lang==="vi"?"Điều khoản ưu đãi đối tác Hostinger":"Hostinger partner referral terms"}</a></div>` : ""}
   </div>
   <div class="ft-bottom"><span>${esc(t.footer.rights)}</span><span><a href="/${slug}">Tiếng Việt</a> · <a href="/en/${slug}">English</a></span></div>
 </div></footer>
@@ -447,7 +465,7 @@ function home(t) {
 </div></section>
 
 ${ecosystem(t)}
-<div class="w">${campaign(t)}</div>
+${SHOW_COMMERCE_OFFER ? `<div class="w">${campaign(t, true)}</div>` : ""}
 
 <section id="faq" class="alt"><div class="w editorial">
   <div class="sec-head rv"><span class="kicker">${esc(t.faq.eyebrow)}</span><h2>${esc(t.faq.title)}</h2></div>
@@ -515,12 +533,26 @@ ${closingBand(t, t.pages.ctaBand.title, t.pages.ctaBand.sub)}`;
 
 function selfHostPage(t) {
   const s = t.pages.selfHost;
+  const d = s.docker;
+  const cmds = linuxDockerCommands();
+  const cmdList = [cmds.download, cmds.env, cmds.up, cmds.health];
+  const vi = t.lang === "vi";
+  const releaseActions = serverRelease.isLive
+    ? `<div class="guide-actions"><a class="btn btn-primary" href="${esc(serverRelease.composeUrl)}">docker-compose.yml ${lucide("download", 16)}</a><a class="btn btn-ghost" href="${esc(serverRelease.firewallUrl)}">computer-network.sh ${lucide("download", 16)}</a>${serverRelease.deployUrl ? `<a class="btn btn-ghost" rel="sponsored noopener" href="${esc(serverRelease.deployUrl)}">Deploy on Hostinger ${lucide("arrow-up-right", 16)}</a>` : ""}</div>`
+    : "";
   const body = `${pageHero(s)}
 <section class="tight"><div class="w">
   <div class="sec-head rv"><h2>${esc(s.ways.title)}</h2></div>
   <dl class="ways">${s.ways.rows.map((r) => `<div class="way rv"><dt>${esc(r.name)}</dt><dd>${esc(r.text)}</dd></div>`).join("")}</dl>
 </div></section>
-<section class="alt"><div class="w"><a class="btn btn-ghost" href="${href(t,guidesRoot)}">${t.lang === "vi" ? "Đọc hướng dẫn VPS Hostinger" : "Read the Hostinger VPS guides"} ${lucide("arrow-right",18)}</a>${campaign(t)}</div></section>
+<section id="linux-docker" class="alt"><div class="w docker-guide">
+  <div class="sec-head rv"><span class="kicker">${esc(d.eyebrow)}</span><h2>${esc(d.title)}</h2><p>${esc(d.sub)}</p></div>
+  <p class="release-notice docker-notice">${esc(cmds.isLive ? d.liveNote : d.fallbackNote)}</p>
+  ${releaseActions}
+  <ol class="docker-steps">${d.steps.map((st, idx) => `<li class="docker-step rv"><h3>${esc(st.title)}</h3><p>${esc(st.text)}</p>${codeBlock(t, cmdList[idx])}</li>`).join("")}</ol>
+  <div class="guide-actions docker-foot-actions"><a class="btn btn-ghost" href="${href(t, guidesRoot)}">${vi ? "Đọc hướng dẫn VPS Hostinger (Docker Manager)" : "Read Hostinger VPS guides (Docker Manager)"} ${lucide("arrow-right", 18)}</a></div>
+  ${campaign(t, SHOW_COMMERCE_OFFER)}
+</div></section>
 <section><div class="w"><p class="center"><a href="${t.links.aiking}" rel="noopener">${esc(s.help)} ${lucide("arrow-up-right",18)}</a></p></div></section>
 ${closingBand(t, t.pages.ctaBand.title, t.pages.ctaBand.sub)}`;
   return shell(t, { slug: "tu-van-hanh/", title: s.title, description: s.description, body });
@@ -541,7 +573,7 @@ function sitePages(t) {
   for (const [slug, key, render] of routes) {
     if (pageOn(t.pages[key])) pages.push([slug, render(t)]);
   }
-  return [...pages,...botPages(t,PREVIEW,shell),...discovery(t,shell,pageOn(t.pages.pricing) ? "bang-gia/" : "#plans"),...guidePages(t,shell)];
+  return [...pages,...botPages(t,PREVIEW,shell),...discovery(t,shell,pageOn(t.pages.pricing) ? "bang-gia/" : "#plans"),...guidePages(t,shell,SHOW_COMMERCE_OFFER)];
 }
 
 rmSync(dist, { recursive: true, force: true });
@@ -574,6 +606,8 @@ writeDemo(en, "demo/en");
 write("styles.css",stylesheet);
 copy(join(here, "app.js"), "app.js");
 copy(join(demoDir, "demo.js"), demoPlayerPath);
+copy(join(demoDir, "demo-dom.js"), "demo/demo-dom.js");
+copy(join(demoDir, "demo-nodes.js"), "demo/demo-nodes.js");
 for (const f of APP_CSS_FILES) copy(join(demoDir, "app-css", f), `demo/app-css/${f}`);
 for (const f of readdirSync(join(pub, "fonts")).filter((f) => f.endsWith(".woff2"))) copy(join(pub, "fonts", f), `fonts/${f}`);
 const mascots = new Set([...Object.values(MASCOT_CARD), ..."ran sen longden non chung tre suong aodai".split(" ").map((m) => `${m}/jump-128.webp`)]);

@@ -32,6 +32,7 @@ export * from "./bots/bot-shares.js";
 export * from "./bots/bot-update.js";
 export * from "./bots/content-access.js";
 export * from "./bots/memory-config.js";
+export * from "./bots/official-package.js";
 export * from "./bots/roster-changes.js";
 export * from "./bots/teaching-recordings.js";
 export * from "./computers/computer-runs.js";

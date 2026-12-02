@@ -1,0 +1,9 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "zalo-zca-experimental",
+  "version": "0.1.0",
+  "description": "Kết nối thử nghiệm tới một cầu nối MCP do bạn vận hành.",
+  "experimental": true,
+  "localOnly": true,
+  "runtimes": ["desktop", "self-host"]
+}

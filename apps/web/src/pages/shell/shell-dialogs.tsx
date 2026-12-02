@@ -1,9 +1,9 @@
 import { Trans } from "@lingui/react/macro";
-import type { Bot, BotAvatarSet, BotSection, Group } from "@rakazo/contracts";
+import type { Bot, BotSection, Group } from "@rakazo/contracts";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import type { ComponentProps, RefObject } from "react";
 import { useDeferredValue, useState } from "react";
-import { BotShareDialog } from "../../components/bot-shares/bot-share-dialog";
+import { lazyOverlay } from "../../components/ErrorBoundary";
 import { PAGE_PARAM } from "../../lib/pages/pages";
 import { useSpaceQueries } from "../../lib/query/query";
 import type { createSpaceRpc, RpcClient } from "../../lib/query/rpc";
@@ -21,6 +21,10 @@ import {
   RenameBotSectionDialog,
 } from "./create-delete-dialogs";
 import type { Panel } from "./right-panel-state";
+
+const BotShareDialog = lazyOverlay(() =>
+  import("../../components/bot-shares/bot-share-dialog").then((module) => module.BotShareDialog),
+);
 
 type ChatTarget = { kind: "bot"; chat: Bot } | { kind: "group"; chat: Group };
 type SectionTarget = { section: BotSection; spaceId: string };

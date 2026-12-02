@@ -311,6 +311,19 @@ export const MessageBlock = z.discriminatedUnion("kind", [
     latestRunId: z.string().optional(),
   }),
   z.object({
+    kind: z.literal("catalog_requirement"),
+    target: z.enum(["app", "plugin", "model", "computer"]),
+    name: z.string(),
+  }),
+  z.object({
+    kind: z.literal("skill_saved"),
+    botId: Id,
+    skillId: Id,
+    botName: z.string(),
+    name: z.string(),
+    destination: z.enum(["personal", "bot"]),
+  }),
+  z.object({
     kind: z.literal("skill_draft"),
     skillId: Id,
     name: z.string(),

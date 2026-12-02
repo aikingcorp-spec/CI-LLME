@@ -17,10 +17,10 @@ export async function commerceBenefits(status: BillingStatus | null): Promise<Co
   return {
     plan,
     ...(status?.prepaid &&
-      offer && {
+      offer?.demo && {
         demoCoupon: offer.coupon,
         demoMonthlyVnd: offer.monthlyVnd,
-        ...(active && {
+        ...(active?.demo && {
           demoEndsAt: active.endsAt,
           demoPercent: active.firstPaymentDiscountPercent,
         }),

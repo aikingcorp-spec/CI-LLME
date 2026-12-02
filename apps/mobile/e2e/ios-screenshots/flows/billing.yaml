@@ -5,6 +5,13 @@ name: Billing
     file: ../subflows/sign-in.yaml
     env:
       RAKAZO_ACTIVE_EMAIL: ${RAKAZO_SCREENSHOT_EMAIL}
+- openLink: "rakazo:///benefits"
+- extendedWaitUntil:
+    visible: "(?s).*Cộng đồng AIKING.*"
+    timeout: 15000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 00-benefits
 - openLink: "rakazo:///billing"
 - extendedWaitUntil:
     visible: ".*Renews.*|.*Plan.*"

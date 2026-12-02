@@ -645,6 +645,7 @@ it("groups visible sections and omits empty groups", async () => {
       "Máy bot",
       "Điều khiển từ xa",
       "Billing",
+      "Quyền lợi",
       "Usage",
       "Wallet",
       "Updates",

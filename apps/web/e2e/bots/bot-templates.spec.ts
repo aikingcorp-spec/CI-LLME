@@ -1,5 +1,7 @@
 import { expect, test } from "@playwright/test";
-import type { Routine } from "@rakazo/contracts";
+import type { BotTemplateListing, Routine } from "@rakazo/contracts";
+import { OfficialPackageSchema } from "@rakazo/contracts";
+import { createDb } from "@rakazo/db";
 import { captureScreenshot, rpc, signup, usePasswordSignIn } from "../helpers/helpers";
 
 test("a bot template previews what it adds, then creates a bot with a paused routine", async ({
@@ -58,4 +60,50 @@ test("a bot template previews what it adds, then creates a bot with a paused rou
   await page.goto(`/app/${botId}?templates`);
   await dialog.getByRole("button", { name: "Bản tin buổi sáng", exact: true }).click();
   await expect(detail.getByRole("button", { name: "Mở", exact: true })).toBeVisible();
+});
+
+test("a selected catalog skill shows its missing app and plugin before the model starts", async ({
+  page,
+}, testInfo) => {
+  await signup(page, "catalog-needs-" + Date.now() + "@example.test", "password12", "Catalog Test");
+  const templates = await rpc<BotTemplateListing[]>(page, "bots/templates", {});
+  const template = templates.find((t) => t.id === "inbox-triage")!;
+  const { bot } = await rpc<{ bot: { id: string } }>(page, "bots/createFromTemplate", {
+    templateId: template.id,
+    version: template.version,
+  });
+  // The published demo catalog has no required plugin. Give this isolated installed
+  // package a plugin dependency without introducing a product fixture or external install.
+  const { prisma, pool } = createDb(process.env.DATABASE_URL!);
+  let skill: string;
+  try {
+    const installed = await prisma.capabilityInstall.findUniqueOrThrow({
+      where: { botId: bot.id },
+    });
+    const pack = OfficialPackageSchema.parse(installed.config);
+    skill = pack.template.skills[0]!.name;
+    await prisma.capabilityInstall.update({
+      where: { id: installed.id },
+      data: {
+        config: {
+          ...pack,
+          skillRequirements: {
+            ...pack.skillRequirements,
+            [skill]: { apps: ["gmail"], plugins: ["demo-plugin"] },
+          },
+        },
+      },
+    });
+  } finally {
+    await prisma.$disconnect();
+    await pool.end();
+  }
+  await page.goto("/app/" + bot.id);
+  await rpc(page, "threads/send", { botId: bot.id, text: "Use skill: " + skill });
+  const setup = page.getByRole("link", { name: "Cài plugin demo-plugin" });
+  await expect(setup).toBeVisible();
+  await expect(page.getByRole("group", { name: /Gmail/ }).last()).toBeVisible();
+  await captureScreenshot(page, testInfo, "catalog-missing-app-plugin");
+  await setup.click();
+  await expect(page).toHaveURL(/integrations/);
 });

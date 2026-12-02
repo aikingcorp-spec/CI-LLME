@@ -31,6 +31,35 @@ services:
 `install-images.sh` layers a `docker-compose.override.yml` next to it automatically. In your own
 commands, add `-f docker-compose.override.yml` after the base file.
 
+## External commerce and catalog files
+
+To supply your own JSON files, set the paths **inside the containers** in the deployment's `.env`:
+
+```dotenv
+COMMERCE_CONFIG_PATH=/etc/vnbot/commerce.json
+VNBOT_PRIVATE_CATALOG_FILE=/etc/vnbot/private-catalog.json
+```
+
+Place the files on the host with read access for the service user. Add these read-only mounts to
+`docker-compose.override.yml`, replacing the example host paths with the locations of your files:
+
+```yaml
+services:
+  api:
+    volumes:
+      - /srv/vnbot/config/commerce.json:/etc/vnbot/commerce.json:ro
+      - /srv/vnbot/config/private-catalog.json:/etc/vnbot/private-catalog.json:ro
+  worker:
+    volumes:
+      - /srv/vnbot/config/commerce.json:/etc/vnbot/commerce.json:ro
+```
+
+Checkout and the referral worker read the same commerce rules. Only the API reads private catalog
+content. Omit the corresponding setting and mount to use the bundled commerce rules or to run
+without private catalog content. Recreate the affected services with the override after changing
+mounts or environment settings. `COMMERCE_DEMO=1` enables sample commerce data in development or
+test. Packaged production services keep sample checkout disabled.
+
 ## Core settings
 
 All of these are optional:

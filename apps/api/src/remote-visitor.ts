@@ -20,8 +20,7 @@ export async function admitRemoteVisitor(
 ): Promise<string | null> {
   const notifyMember = async (userId: string) => {
     if (!input.subject || !input.onAdmit) return;
-    const ownerId =
-      "user" in db && db.user ? await machineOwnerUserId(db).catch(() => null) : null;
+    const ownerId = "user" in db && db.user ? await machineOwnerUserId(db).catch(() => null) : null;
     if (ownerId && ownerId === userId) return;
     await input.onAdmit(input.subject).catch(() => undefined);
   };
@@ -32,7 +31,12 @@ export async function admitRemoteVisitor(
       select: { id: true, userId: true, scope: true },
     });
     if (!account) return null;
-    if (input.subject && !account.scope && account.id && typeof db.account.updateMany === "function") {
+    if (
+      input.subject &&
+      !account.scope &&
+      account.id &&
+      typeof db.account.updateMany === "function"
+    ) {
       await db.account
         .updateMany({ where: { id: account.id, scope: null }, data: { scope: input.subject } })
         .catch(() => undefined);

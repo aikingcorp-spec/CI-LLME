@@ -1,10 +1,11 @@
-import type { BotTemplateListing, CatalogTemplate } from "@rakazo/contracts";
+import type { BotTemplateListing, CatalogTemplate, OfficialPackage } from "@rakazo/contracts";
 import {
   LegacyTemplateCatalogSchema,
   parseTemplateCatalog,
   sharedCatalogSkills,
   templateCatalogListing,
 } from "@rakazo/contracts";
+import { commerceDemoEnabled } from "@rakazo/contracts/commerce-config.server";
 import {
   cancelResponseBody,
   deadlineSignal,
@@ -25,11 +26,23 @@ function listings(data: unknown, includeDemo: boolean) {
   const catalog = parseTemplateCatalog(data, includeDemo);
   return catalog.templates.map((entry) => ({
     ...templateCatalogListing(catalog, entry),
+    packageRequirements: {
+      skillRequirements: Object.fromEntries(
+        [...sharedCatalogSkills(catalog, entry.id), ...entry.skills].map((s) => [
+          s.name,
+          s.requires,
+        ]),
+      ),
+      routineRequirements: Object.fromEntries(entry.routines.map((r) => [r.name, r.requires])),
+    },
     accessLabel: entry.accessLabel,
-    releaseNote: entry.access !== "free" ? entry.changelog[entry.version] : undefined,
+    releaseNote: entry.changelog[entry.version],
     firstTasks: entry.firstTasks,
     setup: entry.setup,
     setupKnowledge: entry.setupKnowledge,
+    collectionIds: catalog.collections
+      .filter((c) => c.templates.includes(entry.id))
+      .map((c) => c.id),
     collectionNames: catalog.collections
       .filter((c) => c.templates.includes(entry.id))
       .map((c) => c.name),
@@ -49,9 +62,11 @@ function listings(data: unknown, includeDemo: boolean) {
 }
 export type ServerCatalogTemplate = CatalogTemplate &
   Pick<BotTemplateListing, "setup" | "setupKnowledge"> & {
+    packageRequirements?: Pick<OfficialPackage, "skillRequirements" | "routineRequirements">;
     accessLabel?: string;
     releaseNote?: string;
     firstTasks?: string[];
+    collectionIds?: string[];
     collectionNames?: string[];
     requirements?: string[];
     premiumPlans?: ("standard" | "pro")[];
@@ -59,11 +74,12 @@ export type ServerCatalogTemplate = CatalogTemplate &
 
 export function createTemplateCatalog(
   fetcher: typeof fetch = (...args) => fetch(...args),
-  includeDemo = process.env.COMMERCE_DEMO === "1",
+  includeDemo?: boolean,
 ) {
-  const fallback = listings(bundled, includeDemo);
-  let cache: { url: string; expires: number; items: Promise<ServerCatalogTemplate[]> } | undefined;
-  async function load(url: string) {
+  let cache:
+    | { url: string; demo: boolean; expires: number; items: Promise<ServerCatalogTemplate[]> }
+    | undefined;
+  async function load(url: string, demo: boolean, fallback: ServerCatalogTemplate[]) {
     const signal = deadlineSignal(3000);
     const response = await fetcher(url, { signal, redirect: "error" });
     if (!response.ok) {
@@ -71,7 +87,7 @@ export function createTemplateCatalog(
       return fallback;
     }
     const data = await readBoundedJsonResponse(response, 512 * 1024, signal);
-    const items = listings(data, includeDemo);
+    const items = listings(data, demo);
     for (const item of items) {
       if (new Set(item.skills.map((skill) => skill.name.toLowerCase())).size !== item.skills.length)
         return fallback;
@@ -84,14 +100,18 @@ export function createTemplateCatalog(
   }
   return () => {
     const url = templateCatalogUrl();
-    if (!cache || cache.url !== url || Date.now() >= cache.expires)
+    const demo = includeDemo ?? commerceDemoEnabled();
+    if (!cache || cache.url !== url || cache.demo !== demo || Date.now() >= cache.expires) {
+      const fallback = listings(bundled, demo);
       cache = {
         url,
+        demo,
         expires: Date.now() + 60_000,
-        items: bestEffort("load bot template catalog", load(url)).then(
+        items: bestEffort("load bot template catalog", load(url, demo, fallback)).then(
           (items) => items ?? fallback,
         ),
       };
+    }
     return cache.items;
   };
 }

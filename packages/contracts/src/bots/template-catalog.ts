@@ -9,12 +9,13 @@ import {
 const fields = BotTemplateSchema.shape;
 const slug = fields.id;
 const text = z.string().trim().min(1).max(2000);
-const requires = z.strictObject({
+export const CatalogRequirementsSchema = z.strictObject({
   apps: z.array(slug).optional(),
   plugins: z.array(slug).optional(),
   modelCapabilities: z.array(slug).optional(),
   computerKind: slug.optional(),
 });
+const requires = CatalogRequirementsSchema;
 const skill = fields.skills.element.extend({ requires });
 const routine = fields.routines.element.extend({ requires });
 const previewSkill = skill.omit({ body: true });
@@ -299,3 +300,21 @@ export function publicCatalogPackages(
   };
 }
 export type PublicCatalogPackages = ReturnType<typeof publicCatalogPackages>;
+
+export const OfficialPackageRefSchema = z.strictObject({
+  kind: z.literal("official"),
+  ref: slug,
+  version: fields.version,
+  access: z.union([
+    z.literal("free"),
+    z.strictObject({ plans: z.array(z.enum(["standard", "pro"])).min(1) }),
+  ]),
+});
+export const OfficialPackageSchema = z.strictObject({
+  reference: OfficialPackageRefSchema,
+  template: BotTemplateSchema,
+  skillRequirements: z.record(z.string(), CatalogRequirementsSchema),
+  routineRequirements: z.record(z.string(), CatalogRequirementsSchema),
+});
+export type OfficialPackage = z.infer<typeof OfficialPackageSchema>;
+export type OfficialPackageRef = z.infer<typeof OfficialPackageRefSchema>;

@@ -299,7 +299,7 @@ export function AgentImportForm({
     if (!origin)
       return (
         <div data-testid="agent-import-choose" className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <Button variant="outline" onClick={() => setOrigin("bot-file")}>
+          <Button variant="outline" className="sm:col-span-2" onClick={() => setOrigin("bot-file")}>
             <Trans>Nhập file bot</Trans>
           </Button>
           {AGENT_IMPORT_ASSISTANTS.map((item, index) => (

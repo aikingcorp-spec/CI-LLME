@@ -93,3 +93,43 @@ it("rejects real checkout without a provider price even when demo prices exist",
   );
   expect(createPrepaidPayment).not.toHaveBeenCalled();
 });
+
+it("serves approved non-demo launchOffers in production while hiding demo offers", async () => {
+  const { mkdtempSync, rmSync, writeFileSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const base = await readCommerceConfig();
+  const dir = mkdtempSync(join(tmpdir(), "vnbot-commerce-cfg-"));
+  const file = join(dir, "commerce.json");
+  try {
+    writeFileSync(
+      file,
+      JSON.stringify({
+        ...base,
+        launchOffers: [
+          ...base.launchOffers,
+          {
+            ...base.launchOffers[0]!,
+            id: "approved-launch",
+            coupon: "LAUNCH20",
+            demo: false,
+            enabled: true,
+          },
+        ],
+      }),
+    );
+    vi.stubEnv("COMMERCE_CONFIG_PATH", file);
+    vi.stubEnv("COMMERCE_DEMO", "0");
+    vi.stubEnv("NODE_ENV", "production");
+    const prod = await readCommerceConfig();
+    expect(prod.launchOffers.map((o) => o.id)).toEqual(["approved-launch"]);
+    // Demo simulation endpoints must still reject real production offers.
+    vi.stubEnv("COMMERCE_DEMO", "1");
+    vi.stubEnv("NODE_ENV", "test");
+    await expect(
+      billing.demoQuote(actor, { plan: "starter", interval: "month", coupon: "LAUNCH20" }),
+    ).rejects.toThrow();
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

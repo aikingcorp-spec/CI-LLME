@@ -5,6 +5,7 @@ import type {
   Bot,
   BotShareErrorCode,
   BotSharePreview,
+  BotSharePreviewItem,
   BotShareSnapshot,
   BotShareStatus,
   BotShareSummary,
@@ -16,25 +17,16 @@ import type {
 } from "@rakazo/contracts";
 import {
   BOT_SHARE_IMPORT_KEY_PREFIX,
-  BOT_SHARE_MAX_ROUTINES,
-  BOT_SHARE_MAX_SKILLS,
-  BotAvatarValueSchema,
   BotShareSnapshotSchema,
   CreateRoutineInput,
-  resolveBotAvatarSet,
 } from "@rakazo/contracts";
-import {
-  ClientError,
-  displayName,
-  extractRoutineSkillMentions,
-  renameRoutineSkillMentions,
-  renameSkillMd,
-} from "@rakazo/core";
+import { ClientError, displayName, renameSkillMd } from "@rakazo/core";
 import type { Prisma, PrismaClient } from "@rakazo/db";
 import {
   availableInSpace,
   botSharesChangesScope,
   isUniqueViolation,
+  Prisma as PrismaValue,
   readJsonColumn,
   runAsSystem,
   runAsSystemInTransaction,
@@ -43,8 +35,10 @@ import {
 import { bestEffort } from "@rakazo/logging";
 import type { AgentImportServices, Built } from "./agent-import.js";
 import { requestDigest, savedTimeZone, writeImportedBot } from "./agent-import.js";
+import { resolveSharePackages } from "./bot-share-packages.js";
+import { portableBotSnapshot } from "./portable-bot-snapshot.js";
 
-const DEFAULT_SNAPSHOT_COLOR = "#2A92FE";
+export { buildBotShareSnapshot, portableBotSnapshot } from "./portable-bot-snapshot.js";
 
 export class BotShareError extends ClientError {
   constructor(
@@ -232,47 +226,6 @@ function signalBotSharesChanged(events: BotShareEvents, ownerUserId: string): Pr
   ).then(() => undefined);
 }
 
-/**
- * Builds a strict, allowlisted bot snapshot containing only portable instructions, appearance,
- * owned user skills, and scheduled routines. Secrets, Vault items, connections, credentials,
- * API keys, memory, chat history, files, MCP servers, and computer state are never read.
- */
-export function buildBotShareSnapshot(input: {
-  bot: {
-    name: string;
-    description: string;
-    instructions: string;
-    color: string;
-    avatarSet: string | null;
-  };
-  skills: { name: string; description: string; content: string }[];
-  routines: { name: string; prompt: string; crons: string[]; timezone: string }[];
-}): BotShareSnapshot {
-  const parsedColor = BotAvatarValueSchema.safeParse(input.bot.color);
-  return BotShareSnapshotSchema.parse({
-    version: 1,
-    name: input.bot.name,
-    description: input.bot.description,
-    instructions: input.bot.instructions,
-    color: parsedColor.success ? parsedColor.data : DEFAULT_SNAPSHOT_COLOR,
-    avatarSet: resolveBotAvatarSet(input.bot.avatarSet),
-    skills: input.skills.slice(0, BOT_SHARE_MAX_SKILLS).map((skill) => ({
-      name: skill.name,
-      description: skill.description,
-      content: skill.content,
-    })),
-    routines: input.routines
-      .filter((routine) => routine.crons.length > 0)
-      .slice(0, BOT_SHARE_MAX_ROUTINES)
-      .map((routine) => ({
-        name: routine.name,
-        prompt: routine.prompt,
-        crons: routine.crons,
-        timezone: routine.timezone || "UTC",
-      })),
-  });
-}
-
 /** Builds an agent-import plan from a bot share snapshot: instructions, skills, paused routines. */
 export function botSharePlan(snapshot: BotShareSnapshot, recipientTimezone: string): Built {
   const routineInputs = new Map<string, CreateRoutineInputType>();
@@ -370,75 +323,6 @@ export async function listBotShares(
   return rows.map((row) => toSummary(row, now));
 }
 
-export async function portableBotSnapshot(
-  prisma: PrismaClient,
-  actor: Actor,
-  input: Pick<CreateBotShareInput, "botId" | "skillIds">,
-) {
-  const bot = await prisma.bot.findFirst({
-    where: { id: input.botId, spaceId: actor.spaceId, archivedAt: null },
-    select: {
-      id: true,
-      userId: true,
-      name: true,
-      description: true,
-      instructions: true,
-      color: true,
-      avatarSet: true,
-    },
-  });
-  if (!bot) throw new ClientError("NOT_FOUND", "Bot not found.");
-  if (bot.userId !== actor.userId) {
-    throw new ClientError("FORBIDDEN", "Only the bot owner can share this bot.");
-  }
-
-  const routines = await prisma.routine.findMany({
-    where: {
-      botId: bot.id,
-      spaceId: actor.spaceId,
-      userId: actor.userId,
-    },
-    select: { name: true, prompt: true, crons: true, timezone: true },
-    orderBy: { createdAt: "asc" },
-    take: BOT_SHARE_MAX_ROUTINES,
-  });
-
-  // Skills belong to the owner, not the bot, so without an explicit pick only the skills this
-  // bot's instructions or shared routines name with `@` travel: the owner's other skills stay home.
-  const candidates =
-    input.skillIds !== undefined && input.skillIds.length === 0
-      ? []
-      : await prisma.agentSkill.findMany({
-          where: {
-            AND: [
-              availableInSpace(actor),
-              { source: "user", userId: actor.userId },
-              ...(input.skillIds !== undefined ? [{ id: { in: input.skillIds } }] : []),
-            ],
-          },
-          select: { name: true, description: true, content: true },
-          orderBy: { createdAt: "asc" },
-        });
-  const mentioned =
-    input.skillIds !== undefined || candidates.length === 0
-      ? null
-      : new Set(
-          [bot.instructions, ...routines.filter((r) => r.crons.length > 0).map((r) => r.prompt)]
-            .flatMap((text) =>
-              extractRoutineSkillMentions(
-                text,
-                candidates.map((skill) => skill.name),
-              ),
-            )
-            .map((name) => name.toLowerCase()),
-        );
-  const skills = (
-    mentioned ? candidates.filter((skill) => mentioned.has(skill.name.toLowerCase())) : candidates
-  ).slice(0, BOT_SHARE_MAX_SKILLS);
-
-  return buildBotShareSnapshot({ bot, skills, routines });
-}
-
 export async function createBotShare(
   deps: BotShareDeps,
   actor: Actor,
@@ -517,6 +401,7 @@ export async function previewBotShare(
   prisma: PrismaClient,
   actor: Actor,
   token: string,
+  billingEnabled = false,
 ): Promise<BotSharePreview> {
   const tokenHash = hashBotShareToken(token);
   const loaded = await runAsSystem("bot share preview", async () => {
@@ -574,20 +459,9 @@ export async function previewBotShare(
     maxRecipients: link.maxRecipients,
     claimedCount: link.importedCount,
     expiresAt: link.expiresAt ? link.expiresAt.toISOString() : null,
-    items: snapshots.map((snapshot) => ({
-      name: snapshot.name,
-      description: snapshot.description,
-      instructions: snapshot.instructions,
-      color: snapshot.color,
-      avatarSet: snapshot.avatarSet,
-      skills: snapshot.skills,
-      routines: snapshot.routines.map((routine) => ({
-        name: routine.name,
-        prompt: routine.prompt,
-        crons: routine.crons,
-        timezone: routine.timezone,
-      })),
-    })),
+    items: await Promise.all(
+      snapshots.map((snapshot) => previewSharedBotFile(prisma, actor, snapshot, billingEnabled)),
+    ),
     alreadyImportedBotId,
     alreadyImportedSpaceId,
   };
@@ -620,6 +494,7 @@ export async function importBotShare<PreparedKey>(
   actor: Actor,
   token: string,
   signal?: AbortSignal,
+  billingEnabled = false,
 ): Promise<ImportBotShareOutput> {
   const tokenHash = hashBotShareToken(token);
   const loaded = await runAsSystem("bot share import lookup", async () => {
@@ -658,8 +533,17 @@ export async function importBotShare<PreparedKey>(
   const key = botShareImportKey(loaded.id);
   const digest = requestDigest({ shareLinkId: loaded.id });
 
-  const request = snapshotImportRequest(services, actor, snapshot, key, digest);
+  const request = await snapshotImportRequest(
+    services,
+    actor,
+    snapshot,
+    key,
+    digest,
+    billingEnabled,
+  );
+  const install = request.beforeWrite;
   request.beforeWrite = async (tx, botId) => {
+    await install?.(tx, botId);
     await runAsSystemInTransaction(tx, "bot share claim", async () => {
       const existing = await tx.botShareClaim.findUnique({
         where: {
@@ -763,15 +647,62 @@ function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-function snapshotImportRequest<PreparedKey>(
+export async function previewSharedBotFile(
+  prisma: PrismaClient,
+  actor: Actor,
+  raw: BotShareSnapshot,
+  billingEnabled: boolean,
+): Promise<BotSharePreviewItem> {
+  const { snapshot, needs } = await resolveSharePackages(prisma, actor, raw, billingEnabled);
+  return {
+    name: snapshot.name,
+    description: snapshot.description,
+    instructions: snapshot.instructions,
+    color: snapshot.color,
+    avatarSet: snapshot.avatarSet,
+    skills: snapshot.skills.map(({ name, content, description }) => ({
+      name,
+      content,
+      description,
+    })),
+    routines: snapshot.routines,
+    ...(needs.length && { needs }),
+  };
+}
+
+async function snapshotImportRequest<PreparedKey>(
   services: AgentImportServices<PreparedKey>,
   actor: Actor,
-  snapshot: BotShareSnapshot,
+  raw: BotShareSnapshot,
   key: string,
   digest: string,
+  billingEnabled: boolean,
 ) {
+  const resolved = await resolveSharePackages(services.prisma, actor, raw, billingEnabled);
+  const { snapshot } = resolved;
+  const existingSkillIds = new Set<string>();
   const request: Parameters<typeof writeImportedBot>[2] = {
     importKey: key,
+    cards: resolved.needs.length
+      ? [{ kind: "text", text: ["Bot này cần thêm", ...resolved.needs].join("\n") }]
+      : [],
+    beforeWrite: async (tx, botId) => {
+      await resolved.install(tx, botId);
+      if (existingSkillIds.size) {
+        const allowed = await tx.agentSkill.findMany({
+          where: { ...availableInSpace(actor), id: { in: [...existingSkillIds] }, source: "user" },
+          select: { id: true },
+        });
+        if (allowed.length !== existingSkillIds.size)
+          throw new ClientError("CONFLICT", "Kỹ năng vừa thay đổi. Vui lòng thử lại.");
+        await runAsSystemInTransaction(tx, "link the recipient’s existing share skills", () =>
+          tx.botSkill.createMany({
+            data: allowed.map((s) => ({ botId, skillId: s.id })),
+            skipDuplicates: true,
+          }),
+        );
+      }
+    },
     digest,
     name: snapshot.name,
     description: snapshot.description,
@@ -789,11 +720,23 @@ function snapshotImportRequest<PreparedKey>(
     },
     build: async () => {
       const built = botSharePlan(snapshot, await savedTimeZone(services.prisma, actor));
+      built.officialRoutineNames = resolved.officialRoutines;
+      if (snapshot.version === 2)
+        built.officialSkillSources = new Map(
+          snapshot.skills.flatMap((skill, index) =>
+            skill.basedOn ? [[`skill-${index}`, skill.basedOn]] : [],
+          ),
+        );
       if (snapshot.skills.length > 0) {
         const kept = await services.prisma.agentSkill.findMany({
           where: {
             AND: [
               availableInSpace(actor),
+              {
+                source: "user",
+                basedOn: { equals: PrismaValue.DbNull },
+                botLinks: { none: { onlyForBot: true } },
+              },
               {
                 OR: snapshot.skills.map((skill) => ({
                   name: { startsWith: skill.name, mode: "insensitive" as const },
@@ -806,6 +749,7 @@ function snapshotImportRequest<PreparedKey>(
         });
         const reused = new Map<string, string>();
         for (const [index, skill] of snapshot.skills.entries()) {
+          if (built.officialSkillSources?.has(`skill-${index}`)) continue;
           const copy = new RegExp(`^${escapeRegExp(skill.name)}(?:-\\d+)?$`, "i");
           const row = kept.find(
             (item) =>
@@ -814,18 +758,14 @@ function snapshotImportRequest<PreparedKey>(
                 item.content === renameSkillMd(skill.content, item.name)),
           );
           if (row) {
+            existingSkillIds.add(row.id);
             reused.set(`skill-${index}`, row.name);
             reused.set(skill.name, row.name);
           }
         }
         built.plan.skills = built.plan.skills.filter((skill) => !reused.has(skill.id));
         request.selection.skills = built.plan.skills.map((skill) => skill.id);
-        for (const [id, routine] of built.routineInputs) {
-          built.routineInputs.set(id, {
-            ...routine,
-            prompt: renameRoutineSkillMentions(routine.prompt, reused),
-          });
-        }
+        built.reusedSkillNames = reused;
       }
       return built;
     },
@@ -839,13 +779,15 @@ export async function importBotFile<PreparedKey>(
   snapshot: BotShareSnapshot,
   importKey: string,
   signal?: AbortSignal,
+  billingEnabled = false,
 ) {
-  const request = snapshotImportRequest(
+  const request = await snapshotImportRequest(
     services,
     actor,
     snapshot,
-    botShareImportKey("file:" + importKey),
+    botShareImportKey(`file:${importKey}`),
     requestDigest(snapshot),
+    billingEnabled,
   );
   return (await writeImportedBot(services, actor, request, signal)).bot;
 }

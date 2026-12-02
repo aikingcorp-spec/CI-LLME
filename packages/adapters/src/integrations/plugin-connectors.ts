@@ -1,7 +1,14 @@
 /** Portable plugin parsing plus a bounded, public-GitHub acquisition adapter.
  * No repository code is executed and no files are written to the host. */
 import { createHash } from "node:crypto";
-import { McpServerConfigInput, trimEndChars, trimStartChars } from "@rakazo/contracts";
+import type { PluginRuntimePolicy } from "@rakazo/contracts";
+import {
+  isLocalhostOrLoopbackIp,
+  McpServerConfigInput,
+  PluginRuntimePolicySchema,
+  trimEndChars,
+  trimStartChars,
+} from "@rakazo/contracts";
 import {
   buildSkillMd,
   deadlineSignal,
@@ -52,7 +59,7 @@ export type PluginSkippedEntry = {
   name: string;
   reason: string;
 };
-export type ParsedPlugin = {
+export type ParsedPlugin = PluginRuntimePolicy & {
   format: "agent-plugins" | "agent-skills" | "cursor" | "grok";
   name: string;
   version: string | null;
@@ -111,7 +118,7 @@ const UNREADABLE_COMPONENT =
 export const MAX_SKILL_FILES_BYTES = 400_000;
 // Underscore files beside commands are shared notes, not commands of their own.
 const COMMAND_FILE = /^commands\/([^/_][^/]*)\.md$/;
-const manifestSchema = z.object({
+const manifestSchema = PluginRuntimePolicySchema.extend({
   name: z
     .string()
     .min(1)
@@ -682,7 +689,11 @@ function collectMcpServers(
       !("endpoint" in config.data) ||
       /\$\{/.test(JSON.stringify(entry)) ||
       typeof entry.url !== "string" ||
-      !entry.url.startsWith("https://")
+      !(
+        entry.url.startsWith("https://") ||
+        (entry.url.startsWith("http://") &&
+          isLocalhostOrLoopbackIp(new URL(config.data.endpoint).hostname))
+      )
     ) {
       skipped.push({
         kind: "mcp_invalid",
@@ -820,6 +831,9 @@ export function parsePluginDirectory(input: {
   const canonical = [...files.entries()].sort(([a], [b]) => a.localeCompare(b));
   return {
     format,
+    experimental: manifest.experimental,
+    localOnly: manifest.localOnly,
+    runtimes: manifest.runtimes,
     name: manifest.name,
     version: manifest.version ?? null,
     description: manifest.description ?? "",

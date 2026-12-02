@@ -4,7 +4,8 @@ import { AdminCommandError } from "./admin-command.js";
 
 export const catalogGiftCommand: AdminCommand = {
   path: ["catalog", "gift"],
-  usage: "<organization-id> <template-id> <owns|no-ownership> <none|while-plan|forever|YYYY-MM-DD>",
+  usage:
+    "<organization-id> <template-id|collection:collection-id> <owns|no-ownership> <none|while-plan|forever|YYYY-MM-DD>",
   flags: [],
   parse: ([organizationId, packageRef, ownership, policy, ...extra]) => {
     if (
@@ -23,14 +24,22 @@ export const catalogGiftCommand: AdminCommand = {
     )
       return null;
     return async ({ prisma }) => {
-      if (!(await readTemplateCatalog()).some((t) => t.id === packageRef))
-        throw new AdminCommandError("Không tìm thấy Mẫu bot.");
+      const catalog = await readTemplateCatalog();
+      const collectionId = packageRef.startsWith("collection:")
+        ? packageRef.slice("collection:".length)
+        : packageRef;
+      const isTemplate = catalog.some((t) => t.id === packageRef);
+      const isCollection =
+        Boolean(collectionId) && catalog.some((t) => t.collectionIds?.includes(collectionId));
+      if (!isTemplate && !isCollection)
+        throw new AdminCommandError("Không tìm thấy Mẫu bot hoặc Bộ bot.");
+      const ref = isTemplate ? packageRef : `collection:${collectionId}`;
       await prisma.$executeRaw`INSERT INTO catalog_content_gifts ("organizationId","packageRef",owns,updates,"updatesUntil")
-        VALUES (${organizationId}, ${packageRef}, ${ownership === "owns"}, ${until ? "until" : policy}, ${until})
+        VALUES (${organizationId}, ${ref}, ${ownership === "owns"}, ${until ? "until" : policy}, ${until})
         ON CONFLICT ("organizationId","packageRef") DO UPDATE SET owns=EXCLUDED.owns, updates=EXCLUDED.updates,"updatesUntil"=EXCLUDED."updatesUntil"`;
       return {
         text: "Đã lưu Quà.",
-        json: { packageRef, owns: ownership === "owns", updates: policy },
+        json: { packageRef: ref, owns: ownership === "owns", updates: policy },
       };
     };
   },

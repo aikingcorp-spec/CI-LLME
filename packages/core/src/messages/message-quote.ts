@@ -195,8 +195,10 @@ function replyBlockText(block: MessageBlock): string {
     case "subagent":
       return block.name || block.task;
     case "child_bot":
+    case "skill_saved":
     case "skill_draft":
     case "connect":
+    case "catalog_requirement":
     case "app_connect":
     case "mcp_approval":
     case "chart":

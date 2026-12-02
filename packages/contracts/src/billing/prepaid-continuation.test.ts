@@ -9,13 +9,16 @@ import {
 
 describe("prepaid checkout and continuation", () => {
   it("describes every portable content field and excludes private work", () => {
+    const [baseSnapshot, ...otherSnapshots] = BotShareSnapshotSchema.options;
     expect(Object.keys(PREPAID_EXPORT_FIELDS).sort()).toEqual(
-      Object.keys(BotShareSnapshotSchema.shape)
+      Object.keys(baseSnapshot.shape)
         .filter((k) => k !== "version")
         .sort(),
     );
-    for (const k of ["files", "memory", "messages", "connections", "credentials"])
-      expect(k in BotShareSnapshotSchema.shape).toBe(false);
+    for (const option of [baseSnapshot, ...otherSnapshots]) {
+      for (const k of ["files", "memory", "messages", "connections", "credentials"])
+        expect(k in option.shape).toBe(false);
+    }
   });
   it("opens continuation only for an expired prepaid plan or spent allowance", () => {
     const status = { prepaid: true, state: "active", computerUsagePercent: 99 } as BillingStatus;

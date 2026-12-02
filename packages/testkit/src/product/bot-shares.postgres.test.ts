@@ -1,18 +1,27 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { ComposioConnector, FakeComposioClient, SepayBillingProvider } from "@rakazo/adapters";
+import { fileURLToPath } from "node:url";
+import {
+  ComposioConnector,
+  FakeComposioClient,
+  SepayBillingProvider,
+  skillReadFromTool,
+} from "@rakazo/adapters";
 import type {
   Bot,
+  BotFile,
   BotSharePreview,
+  BotSharePreviewItem,
   BotShareSnapshot,
   BotShareSummary,
   CreateBotShareOutput,
   ImportBotShareOutput,
 } from "@rakazo/contracts";
 import { buildSkillMd } from "@rakazo/core";
+import bundled from "@rakazo/core/bot-template-catalog.json" with { type: "json" };
 import type { PrismaClient } from "@rakazo/db";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { sessionCookieHeader } from "../index.js";
 import { asSystem } from "../system-db.js";
 
@@ -34,6 +43,7 @@ describeIntegration("bot share links (postgres)", () => {
   const dataDir = mkdtempSync(path.join(tmpdir(), "vnbot-bot-shares-"));
 
   beforeAll(async () => {
+    vi.stubEnv("COMMERCE_DEMO", "1");
     const { createApp } = await import("@rakazo/api/app");
     const handles = await createApp({
       databaseUrl: process.env.DATABASE_URL!,
@@ -56,6 +66,7 @@ describeIntegration("bot share links (postgres)", () => {
 
   afterAll(async () => {
     await stop?.();
+    vi.unstubAllEnvs();
     rmSync(dataDir, { recursive: true, force: true });
   });
 
@@ -332,6 +343,149 @@ describeIntegration("bot share links (postgres)", () => {
     expect(await db.bot.count({ where: blocked })).toBe(0);
   });
 
+  it("shares linked craft and references across three organizations by file and link", async () => {
+    const sender = await fundedSignup("package-owner-" + stamp + "@example.test");
+    const permitted = await fundedSignup("package-paid-" + stamp + "@example.test");
+    const limited = await fundedSignup("package-trial-" + stamp + "@example.test");
+    const [a, b, c] = await Promise.all([ownerOf(sender), ownerOf(permitted), ownerOf(limited)]);
+    const orgs = await db.space.findMany({
+      where: { id: { in: [a.spaceId, b.spaceId, c.spaceId] } },
+      select: { organizationId: true },
+    });
+    expect(new Set(orgs.map((o) => o.organizationId)).size).toBe(3);
+    async function trial(spaceId: string) {
+      const { organizationId } = await db.space.findUniqueOrThrow({ where: { id: spaceId } });
+      await db.billingAccount.update({
+        where: { organizationId },
+        data: { status: "trialing", trialEndsAt: new Date(Date.now() + 86400000) },
+      });
+    }
+    await trial(c.spaceId);
+    vi.stubEnv("COMMERCE_DEMO", "1");
+    vi.stubEnv("VNBOT_BOT_CATALOG_URL", "https://catalog.invalid/share-roles");
+    vi.stubEnv(
+      "VNBOT_PRIVATE_CATALOG_FILE",
+      fileURLToPath(
+        new URL("../../../../docs/examples/kho-bot/demo-content.json", import.meta.url),
+      ),
+    );
+    const originalFetch = fetch;
+    vi.stubGlobal("fetch", (url: RequestInfo | URL, init?: RequestInit) =>
+      String(url).startsWith("https://catalog.invalid/")
+        ? Promise.resolve(Response.json(bundled))
+        : originalFetch(url, init),
+    );
+    try {
+      const { bot } = await rpc<{ bot: Bot }>(app, sender, "bots/createFromTemplate", {
+        templateId: "demo-doi-chieu",
+        version: 3,
+      });
+      const name = "Doi chieu";
+      const copy = await rpc<{ skillId: string }>(app, sender, "bots/copyOfficialSkill", {
+        botId: bot.id,
+        name,
+      });
+      const edited = "Owner edited this comparison method";
+      await rpc(app, sender, "agentSkills/update", { skillId: copy.skillId, body: edited });
+      const ownName = "Owner notes";
+      const ownContent = buildSkillMd({
+        name: ownName,
+        description: "Original craft",
+        body: "Share my original notes",
+      });
+      const own = await rpc<{ id: string }>(app, sender, "agentSkills/create", {
+        content: ownContent,
+      });
+      await rpc(app, sender, "agentSkills/setDestination", {
+        botId: bot.id,
+        skillId: own.id,
+        destination: "bot",
+      });
+      async function plugin(actor: typeof a, body: string) {
+        const install = await db.capabilityInstall.create({
+          data: {
+            ...actor,
+            kind: "plugin",
+            name: "Example",
+            source: "https://private.invalid/example",
+            version: "1",
+            config: {},
+          },
+        });
+        return db.agentSkill.create({
+          data: {
+            ...actor,
+            installId: install.id,
+            source: "plugin",
+            name: "Plugin note",
+            description: "Plugin",
+            content: body,
+          },
+        });
+      }
+      const fromPlugin = await plugin(a, "private plugin body");
+      await db.botSkill.create({ data: { botId: bot.id, skillId: fromPlugin.id } });
+      await plugin(b, "recipient plugin body");
+      const share = await rpc<CreateBotShareOutput>(app, sender, "botShares/create", {
+        botId: bot.id,
+        maxRecipients: 2,
+      });
+      const token = tokenFromShareUrl(share.url);
+      await trial(a.spaceId);
+      const file = await rpc<BotFile>(app, sender, "botShares/exportFile", { botId: bot.id });
+      expect(file.snapshot.version).toBe(2);
+      expect(JSON.stringify(file)).toContain(edited);
+      expect(JSON.stringify(file)).not.toContain(bot.instructions);
+      expect(JSON.stringify(file)).not.toContain("private plugin body");
+      expect(JSON.stringify(file)).not.toContain("private.invalid");
+      expect((await skillReadFromTool(db, { ...a, botId: bot.id }, { name })).content).toContain(
+        edited,
+      );
+      for (const [cookie, actor, hasAccess] of [
+        [limited, c, false],
+        [permitted, b, true],
+      ] as const) {
+        const link = await rpc<BotSharePreview>(app, cookie, "botShares/preview", { token });
+        const view = await rpc<BotSharePreviewItem>(app, cookie, "botShares/previewFile", { file });
+        expect(view).toEqual(link.items[0]);
+        expect(view.skills.some((s) => s.content.includes(edited))).toBe(hasAccess);
+        expect(view.skills.some((s) => s.content === ownContent)).toBe(true);
+        if (!hasAccess) expect(view.needs?.join(" ")).toContain("Có trong gói Starter");
+        const byLink = await rpc<ImportBotShareOutput>(app, cookie, "botShares/import", { token });
+        const byFile = await rpc<Bot>(app, cookie, "botShares/importFile", {
+          file,
+          importKey: "package-file-import",
+        });
+        for (const current of [byLink.bot, byFile]) {
+          const read = (skill: string) =>
+            skillReadFromTool(db, { ...actor, botId: current.id }, { name: skill });
+          expect((await read(ownName)).content).toBe(ownContent);
+          expect((await read(name)).content ?? "").toEqual(
+            hasAccess ? expect.stringContaining(edited) : "",
+          );
+          expect((await read("Plugin note")).content ?? "").toBe(
+            hasAccess ? "recipient plugin body" : "",
+          );
+          expect(await db.capabilityInstall.count({ where: { botId: current.id } })).toBe(
+            hasAccess ? 1 : 0,
+          );
+          expect(await db.routine.count({ where: { botId: current.id, active: true } })).toBe(0);
+        }
+      }
+      if (file.snapshot.version !== 2 || !file.snapshot.official) throw Error("Missing package");
+      const forged = structuredClone(file);
+      if (forged.snapshot.version === 2) {
+        forged.snapshot.official!.access = "free";
+        for (const s of forged.snapshot.skills) if (s.basedOn) s.basedOn.access = "free";
+      }
+      expect(
+        JSON.stringify(await rpc(app, limited, "botShares/previewFile", { file: forged })),
+      ).not.toContain(edited);
+    } finally {
+      vi.unstubAllGlobals();
+      vi.unstubAllEnvs();
+    }
+  });
   async function fundedSignup(email: string) {
     const cookie = await signup(app, email);
     const { userId } = await ownerOf(cookie);

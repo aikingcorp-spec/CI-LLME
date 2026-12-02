@@ -181,7 +181,7 @@ export async function setAvailability(
         ? await tx.agentSkill.findFirst({ where: { ...visible, source: "user" } })
         : input.kind === "mcpServer"
           ? await tx.mcpServer.findFirst({ where: { ...visible, installId: null } })
-          : await tx.capabilityInstall.findFirst({ where: visible });
+          : await tx.capabilityInstall.findFirst({ where: { ...visible, botId: null } });
     if (!item) throw new ORPCError("NOT_FOUND");
     return place(tx, actor, input.kind, item, input);
   });
@@ -281,7 +281,7 @@ export async function rehomeItemsLeaving(prisma: PrismaClient, spaceId: string):
     const include = { availableIn: AVAILABILITY_SELECT };
     const where = { spaceId, OR: [{ allSpaces: true }, { availableIn: { some: {} } }] };
     const [installs, servers, skills] = await Promise.all([
-      prisma.capabilityInstall.findMany({ where, include }),
+      prisma.capabilityInstall.findMany({ where: { ...where, botId: null }, include }),
       prisma.mcpServer.findMany({ where: { ...where, installId: null }, include }),
       prisma.agentSkill.findMany({ where: { ...where, installId: null }, include }),
     ]);

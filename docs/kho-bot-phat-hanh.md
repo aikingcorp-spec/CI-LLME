@@ -22,14 +22,14 @@ Bản đầu của `demo-lich-thu` ghép thư Gmail với cuộc hẹn trên L�
 
 **Nguồn cho card và modal** là `GET /kho-bot/packages.json`. Contract TypeScript nằm ở `packages/contracts/src/bots/template-catalog.ts`, kiểu `PublicCatalogPackages`, hàm `publicCatalogPackages`. Handler tại `apps/www/src/pages/kho-bot/packages.json.ts`. Feed trả `{ version: 1, collections, templates }`. Bật `COMMERCE_DEMO=1` lúc dựng feed để thêm 32 Mẫu bot demo bên cạnh bốn mẫu hiện hành.
 
-| Chỗ Landing dùng | Trường của từng Mẫu bot |
-| --- | --- |
-| Thẻ, lọc theo nghề | `id, name, summary, category, demo, avatar`. Dùng `avatar.imagePath` trên origin website. App dùng cùng hình dạng và màu qua `avatarSet, color`. |
-| Bộ bot | Nối `collectionIds` với `collections[].id`. Mỗi bộ có tên, phiên bản và danh sách mã mẫu. |
-| Tổng quan | `publisher, description, version, firstTasks, sampleResult`. |
-| Thiết lập | `setup[]` là việc người dùng chuẩn bị. `setupKnowledge[]` gồm tiêu đề và nội dung kiến thức nghề nghiệp do AIKING soạn, cũng là tài liệu nhập vào riêng bot. |
-| Kỹ năng, lịch | `skills[]` có tên, mô tả và `requires`; đã gồm kỹ năng chung của Bộ bot. `routines[]` có tên, mô tả, `paused`, `requires` và biểu thức lịch khi công khai. Lấy số đếm từ độ dài mỗi mảng. |
-| Kết nối | `integrations[]` là mã ứng dụng. `requires` trên từng năng lực cho biết ứng dụng, khả năng model, plugin hoặc loại Máy bot liên quan. Trạng thái kết nối thật thuộc Space trong app. |
+| Chỗ Landing dùng           | Trường của từng Mẫu bot                                                                                                                                                                               |
+| -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Thẻ, lọc theo nghề         | `id, name, summary, category, demo, avatar`. Dùng `avatar.imagePath` trên origin website. App dùng cùng hình dạng và màu qua `avatarSet, color`.                                                      |
+| Bộ bot                     | Nối `collectionIds` với `collections[].id`. Mỗi bộ có tên, phiên bản và danh sách mã mẫu.                                                                                                             |
+| Tổng quan                  | `publisher, description, version, firstTasks, sampleResult`.                                                                                                                                          |
+| Thiết lập                  | `setup[]` là việc người dùng chuẩn bị. `setupKnowledge[]` gồm tiêu đề và nội dung kiến thức nghề nghiệp do AIKING soạn, cũng là tài liệu nhập vào riêng bot.                                          |
+| Kỹ năng, lịch              | `skills[]` có tên, mô tả và `requires`; đã gồm kỹ năng chung của Bộ bot. `routines[]` có tên, mô tả, `paused`, `requires` và biểu thức lịch khi công khai. Lấy số đếm từ độ dài mỗi mảng.             |
+| Kết nối                    | `integrations[]` là mã ứng dụng. `requires` trên từng năng lực cho biết ứng dụng, khả năng model, plugin hoặc loại Máy bot liên quan. Trạng thái kết nối thật thuộc Space trong app.                  |
 | Quyền, chia sẻ và Thêm bot | `access, accessLabel, basicEdition?` mô tả quyền của mẫu. Landing xử lý `detailPath` trên origin website. Mở `addPath` trên origin app tương ứng môi trường; đường dẫn có dạng `/app?templates=<id>`. |
 
 Mục rỗng có thể ẩn. Các feed tĩnh lấy từ cùng catalog đã kiểm schema. Feed modal chỉ chiếu trường hiển thị được duyệt. `GET /kho-bot/catalog.json` giữ dạng v2 cũ để client dùng schema strict tiếp tục nhập được. App mới lấy bản phát hành có thiết lập từ `GET /kho-bot/catalog-v2.json`; server vẫn đọc được v1 và v2 cũ. Đặt `VNBOT_BOT_CATALOG_URL` đúng feed phát hành ở staging.
@@ -46,3 +46,17 @@ Quà thuộc một Organization và một mã Mẫu bot. Lệnh quản trị `ca
 - LobeChat Agent Market được đối chiếu về cách tổ chức vai trò. Repo công bố giấy phép MIT. [Kho tác giả](https://github.com/lobehub/lobe-chat-agents) · [Giấy phép](https://github.com/lobehub/lobe-chat-agents/blob/main/LICENSE)
 - ClawHub được đối chiếu về cách mô tả và đóng phiên bản kỹ năng. Tài liệu định dạng quy định MIT-0 cho kỹ năng công bố trên kho. [Định dạng kỹ năng](https://github.com/openclaw/clawhub/blob/main/docs/skill-format.md)
 - Dify Marketplace được đối chiếu về mô tả gói và phụ thuộc. Giấy phép dự án Dify dựa trên Apache 2.0 với điều kiện bổ sung; giấy phép đó không xác nhận quyền tái sử dụng của từng gói trên chợ. [Marketplace](https://marketplace.dify.ai/) · [Giấy phép dự án](https://github.com/langgenius/dify/blob/main/LICENSE)
+
+## Bàn giao backend gói kỹ năng · 080-01 đến 06
+
+| Hành động               | Giao diện tích hợp                                                                                                                                                                                                                                                                    |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Mở một Mẫu bot          | Dùng `/app?templates=<id>`. `bots/templates` trả phiên bản, bot đã cài và các kỹ năng có bản riêng. Feed công khai tiếp tục dùng contract ở trên. Dùng tên hiển thị của catalog cho người đọc. Khóa import, tên trong lời gọi kỹ năng và tham chiếu trong lịch vẫn dùng tên kỹ thuật. |
+| Tạo bản riêng           | `bots/copyOfficialSkill({botId, name})` trả `skillId`. Lượt chạy bình thường ưu tiên bản riêng gắn bot, sau đó tới bản chính thức. Người đang trò chuyện có thể chọn kỹ năng cá nhân bằng dấu gạch chéo.                                                                              |
+| Cập nhật bot            | `bots/updateFromTemplate({botId, templateId, version, instructions})`. Giá trị `keep` giữ lời dặn hiện tại, `replace` lưu lịch sử rồi thay lời dặn. Khi bỏ trống, API dùng `keep`. Bản cập nhật và phiên bản đã cài ghi trong cùng giao dịch.                                         |
+| Kiểm tra trước khi chạy | Gói đã cài lưu điều kiện cho từng kỹ năng và từng lịch. Lượt gọi đích danh kỹ năng kiểm điều kiện trước khi mở model. Lịch thiếu điều kiện giữ thời điểm chạy kế tiếp và báo một lần trong chat bot cho cùng tập điều kiện thiếu.                                                     |
+| Chia sẻ qua file        | `botShares/exportFile` xuất `vnbot.bot` với snapshot v2. `botShares/previewFile({file})` xem trước theo quyền của Organization nhận. `botShares/importFile({file, importKey})` xác minh lại trước khi tạo bot. File v1 vẫn đọc được.                                                  |
+| Chia sẻ qua link        | `botShares/preview({token})` và `botShares/import({token})` dùng cùng bộ xác minh với file. Các mục còn thiếu ở `items[].needs`. Bản sửa dựa trên gói đặc quyền chỉ được chép vào bot của người nhận đủ quyền.                                                                        |
+| Đối chiếu plugin        | Tham chiếu mang tên, phiên bản và mã băm nguồn. Khi người nhận đã cài đúng plugin trong phạm vi Space, bot liên kết với kỹ năng của bản cài đó. Khi thiếu, màn xem trước hiện tên plugin cần cài.                                                                                     |
+
+Contract file và link ở `packages/contracts/src/bots/bot-share.ts`. Dữ liệu gói đã cài và khai báo điều kiện ở `packages/contracts/src/bots/template-catalog.ts`. Kiểm chứng bằng ba Organization, qua RPC thật và PostgreSQL trong `packages/testkit/src/product/bot-shares.postgres.test.ts`. Hai hành trình trình duyệt ở `apps/web/e2e/bots/bot-templates.spec.ts`.

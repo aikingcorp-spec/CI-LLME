@@ -38,7 +38,7 @@ import type {
   ManagedAppLink,
   PluginSelection,
 } from "../../components/integrations/plugin-marketplace";
-import { PluginDetail, pluginSelection } from "../../components/integrations/plugin-marketplace";
+import { pluginSelection } from "../../components/integrations/plugin-marketplace";
 import { reachesOtherSpaces, useOwnSpaces } from "../../components/integrations/space-availability";
 import { connectMcpOauth } from "../../lib/integrations/mcp-connect";
 import { rpc } from "../../lib/query/rpc";
@@ -51,12 +51,13 @@ import { ManageView } from "./manage-view";
 import type { TileContext } from "./parts";
 import { ViewTitle } from "./parts";
 import { PluginBrowse } from "./plugin-browse";
+import { PluginLibrary, SettingsPluginDetail } from "./plugin-library";
 import type { SourceKind } from "./source-form";
 import { SourceFormView, useSourceForm } from "./source-form";
 import { PLUGIN_PAGE_SIZE, useCatalogBrowse } from "./use-catalog-browse";
 import { usePluginConnections } from "./use-plugin-connections";
 
-type OverlayView = "browse" | "manage" | "github" | "source" | "browseMcp" | "domain";
+type OverlayView = "browse" | "plugins" | "manage" | "github" | "source" | "browseMcp" | "domain";
 
 const CHIP_COUNT = 6;
 
@@ -416,6 +417,11 @@ export function PluginsOverlay({
           </DialogClose>
           {browsing || view === "manage" ? (
             <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+              {browsing ? (
+                <Button variant="ghost" size="lg" onClick={() => setView("plugins")}>
+                  <Trans>Plugins</Trans>
+                </Button>
+              ) : null}
               {browsing && appCount > 0 ? (
                 <Button
                   variant="ghost"
@@ -579,9 +585,12 @@ export function PluginsOverlay({
           ) : null}
 
           {plugin ? (
-            <PluginDetail
+            <SettingsPluginDetail
               key={plugin.installedSource}
               selection={plugin}
+              entry={catalogEntries.find(
+                (entry) => entry.installedSource === plugin.installedSource,
+              )}
               installs={pluginInstalls}
               servers={mcpServers}
               assigned={assigned}
@@ -589,6 +598,17 @@ export function PluginsOverlay({
               managed={managedLink(plugin)}
               onBack={() => setPlugin(null)}
               onChanged={refresh}
+            />
+          ) : view === "plugins" ? (
+            <PluginLibrary
+              entries={catalogEntries}
+              installs={pluginInstalls}
+              loading={state.pluginCatalog.isPending}
+              unavailable={Boolean(
+                state.pluginCatalog.error || state.pluginCatalog.data?.unavailableRegistries.length,
+              )}
+              onBack={() => setView("browse")}
+              onOpen={openPlugin}
             />
           ) : detailItem ? (
             <ConnectorDetail

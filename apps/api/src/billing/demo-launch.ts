@@ -98,7 +98,9 @@ async function draft(db: Store, org: string, input: DemoQuoteInput) {
   const { launchOffers, benefits } = await readCommerceConfig(true);
   const candidates = launchOffers.filter(
     (offer) =>
-      offer.plans.includes(input.plan) && offer.coupon.toUpperCase() === input.coupon.toUpperCase(),
+      offer.demo &&
+      offer.plans.includes(input.plan) &&
+      offer.coupon.toUpperCase() === input.coupon.toUpperCase(),
   );
   if (!candidates.length) return unavailable();
   const now = new Date();
@@ -217,7 +219,10 @@ export async function createDemoOrder(
           .digest("hex")
           .slice(0, 24);
       await tx.$executeRaw`INSERT INTO demo_launch_orders(code,"organizationId",campaign,plan,interval,previous,"originalVnd","discountVnd","creditVnd","totalVnd","renewalVnd",gifts,"expiresAt","protectedUntil")
- VALUES(${code},${org},${offer.id},${input.plan},${input.interval},${previous},${quote.originalVnd},${quote.discountVnd},${quote.creditVnd},${quote.totalVnd},${quote.renewalVnd},${quote.gifts}::text[],${expiry},${protectedUntil}) ON CONFLICT(code) DO NOTHING`;
+ VALUES(${code},${org},${offer.id},${input.plan},${input.interval},${previous},${quote.originalVnd},${quote.discountVnd},${quote.creditVnd},${quote.totalVnd},${quote.renewalVnd},${quote.gifts}::text[],${expiry},${protectedUntil})
+ ON CONFLICT(code) DO UPDATE
+ SET "expiresAt" = EXCLUDED."expiresAt", "protectedUntil" = EXCLUDED."protectedUntil"
+ WHERE demo_launch_orders."paidAt" IS NULL AND demo_launch_orders."expiresAt" <= ${now}`;
       return { code, totalVnd: quote.totalVnd };
     }),
   );

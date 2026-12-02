@@ -1310,6 +1310,8 @@ model SpaceVoicePreference {
 }
 
 model Bot {
+  officialPackage CapabilityInstall?
+  skillLinks BotSkill[]
   templateSnapshot Json?
   meetingSessions MeetingSession[]
   screenGeneration Int @default(0)
@@ -1892,6 +1894,7 @@ model ExternalEffect {
 }
 
 model Routine {
+  officialRoutineName String?
   id             String    @id @default(cuid())
   spaceId        String
   space          Space     @relation(fields: [spaceId], references: [id], onDelete: Cascade)
@@ -2069,9 +2072,11 @@ model AgentImport {
   @@map("agent_imports")
 }
 
-/// Skills: reusable how-to recipes shared across bots (not per-bot).
+/// Reusable recipes in a personal library, optionally linked to bots.
 /// Distinct from TaughtSkill (demo/record playbooks).
 model AgentSkill {
+  basedOn Json?
+  botLinks BotSkill[]
   id          String   @id @default(cuid())
   spaceId     String
   space       Space    @relation(fields: [spaceId], references: [id], onDelete: Cascade)
@@ -2117,6 +2122,8 @@ model Connection {
 }
 
 model CapabilityInstall {
+  botId String? @unique(map: "capability_installs_bot_key")
+  bot Bot? @relation(fields:[botId],references:[id],onDelete:Cascade)
   id        String   @id @default(cuid())
   spaceId   String
   space     Space    @relation(fields: [spaceId], references: [id], onDelete: Cascade)
@@ -3583,4 +3590,16 @@ model CatalogContentGift {
   updatesUntil DateTime? @db.Timestamptz(6)
   @@id([organizationId, packageRef])
   @@map("catalog_content_gifts")
+}
+
+model BotSkill {
+  onlyForBot Boolean @default(false)
+  botId String
+  skillId String
+  bot Bot @relation(fields: [botId], references: [id], onDelete: Cascade)
+  skill AgentSkill @relation(fields: [skillId], references: [id], onDelete: Cascade)
+
+  @@id([botId, skillId])
+  @@index([skillId])
+  @@map("bot_skills")
 }

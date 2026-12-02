@@ -298,12 +298,24 @@ describe("OpenClaw backup tar.gz", () => {
 });
 
 describe("unsafe archives", () => {
+  it("normalizes relative Windows names in zip and tar backups", async () => {
+    const files = [{ name: "workspace\\SOUL.md", content: "Portable." }];
+    for (const data of [zip(files), tarGz(files)]) {
+      const archive = openAgentImportArchive(data);
+      expect(archive.paths).toEqual(["workspace/SOUL.md"]);
+      expect(archive.read("workspace/SOUL.md")).toBe("Portable.");
+    }
+  });
+
   it.each([
     "../SOUL.md",
     "workspace/../../SOUL.md",
     "/etc/SOUL.md",
     "C:/SOUL.md",
-    "workspace\\SOUL.md",
+    "workspace\\..\\SOUL.md",
+    "C:\\SOUL.md",
+    "\\\\host\\share\\SOUL.md",
+    "./C:\\SOUL.md",
   ])("refuses the entry path %j", async (name) => {
     await fails(() => read(zip([{ name, content: "x" }])), "unreadable");
     await fails(() => read(tarGz([{ name, content: "x" }])), "unreadable");

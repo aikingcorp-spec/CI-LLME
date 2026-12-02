@@ -96,12 +96,13 @@ export function openAgentImportArchive(
  * An archive path made relative and safe, or null for a directory. Absolute paths, drive
  * letters, backslashes, NUL and `..` make the whole archive unreadable.
  */
-export function safeArchivePath(raw: string): string | null {
-  if (raw.includes("\0") || raw.includes("\\") || raw.startsWith("/") || /^[A-Za-z]:/.test(raw)) {
+export function safeArchivePath(name: string): string | null {
+  const raw = name.replaceAll("\\", "/");
+  if (raw.includes("\0") || raw.startsWith("/") || /^[A-Za-z]:/.test(raw)) {
     throw unreadable();
   }
   const segments = raw.split("/").filter((segment) => segment !== "" && segment !== ".");
-  if (segments.some((segment) => segment === "..")) throw unreadable();
+  if (/^[A-Za-z]:/.test(segments[0] ?? "") || segments.includes("..")) throw unreadable();
   if (raw.endsWith("/") || segments.length === 0) return null;
   return segments.join("/");
 }
@@ -523,7 +524,7 @@ function openClawRoots(
     // The manifest describes this archive only if it names the folder it sits in.
     if (parsed.archiveRoot !== undefined && parsed.archiveRoot !== folder) throw unreadable();
     const inArchive = (archivePath: string) => {
-      const relative = safeArchivePath(archivePath.replace(/\/+$/, ""));
+      const relative = safeArchivePath(archivePath.replace(/[\\/]+$/, ""));
       if (!relative) return null;
       return relative.startsWith(`${folder}/`) ? relative : `${folder}/${relative}`;
     };

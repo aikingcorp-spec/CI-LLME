@@ -1,3 +1,4 @@
+import { installedOfficialPackage } from "@rakazo/db";
 import { bestEffort } from "@rakazo/logging";
 import { resolveRunMediaSources } from "../../media/media-sources.js";
 import { hostedMediaWithinAllowance } from "../../media/media-usage.js";
@@ -5,8 +6,13 @@ import { isMeetingChat, recentChatMeetings } from "../../meetings/meeting-chat.j
 import { recentMeetingContext } from "../../meetings/meeting-chat.prompt.js";
 import { READ_MEETING_TRANSCRIPT } from "../../meetings/meeting-chat.tool-definition.js";
 import type { RunExecutorServices, RunHold } from "../lifecycle/run-attempt.js";
-import { mayOpenModelStream, requeueComputerRun } from "../lifecycle/run-lifecycle.js";
+import {
+  enqueueSteeringContinuation,
+  mayOpenModelStream,
+  requeueComputerRun,
+} from "../lifecycle/run-lifecycle.js";
 import { takeoverCheckpointOf } from "../turn/takeover-resume.js";
+import { missingCatalogRequirements, selectedRequirements } from "./catalog-requirements.js";
 import {
   loadComputerInstructions,
   prepareRunComputer,
@@ -24,6 +30,50 @@ import { loadModelFallbacks } from "./run-model-fallbacks.js";
 export async function assembleRunTurn(services: RunExecutorServices, hold: RunHold) {
   const saved = await loadSavedTurn(services, hold);
   const records = await loadRunRecords(services, hold, { saved });
+  const { run, deps } = hold;
+  if (records.bot.templateSnapshot != null) {
+    const routine = run.routineId
+      ? await deps.prisma.routine.findFirst({
+          where: { id: run.routineId, botId: run.botId },
+          select: { officialRoutineName: true, prompt: true },
+        })
+      : null;
+    const pack = routine?.officialRoutineName
+      ? await installedOfficialPackage(deps.prisma, run.spaceId, run.botId)
+      : null;
+    const requirements = selectedRequirements(
+      routine?.prompt ?? records.task.prompt,
+      records.agentSkills,
+      routine?.officialRoutineName
+        ? pack?.routineRequirements[routine.officialRoutineName]
+        : undefined,
+    );
+    const blocks = await missingCatalogRequirements(
+      deps,
+      { ...run, operationId: run.id, computerKind: records.bot.computer?.kind },
+      requirements,
+    );
+    if (blocks.length) {
+      const completed = await deps.events.finalizeRun({
+        spaceId: run.spaceId,
+        threadId: run.threadId,
+        botId: run.botId,
+        runId: run.id,
+        taskId: run.taskId,
+        attemptId: hold.attempt.id,
+        leaseOwner: hold.workerId,
+        leaseFence: hold.fence,
+        outcome: "completed",
+        blocks,
+        markUnread: true,
+      });
+      if (completed) {
+        hold.stopHeartbeatAfterCompletion();
+        await enqueueSteeringContinuation(deps, completed.continuationRunId);
+      }
+      return;
+    }
+  }
   const connected = await connectRun(services, hold, { records });
   const thread = await readThreadHistory(hold, { records });
   const turnContext = await loadTurnContext(hold, { records, connected, thread });

@@ -1,5 +1,5 @@
-import {lucide} from "./icons.mjs";
-import { downloadOptions } from "./distribution.mjs";
+import { lucide } from "./icons.mjs";
+import { downloadOptions, serverRelease } from "./distribution.mjs";
 import { esc } from "./html.mjs";
 
 export const guidesRoot = "hostinger/";
@@ -14,39 +14,40 @@ const dns = support + "1583227-how-to-point-a-domain-to-your-vps-at-hostinger/";
 const backups = support + "1583232-how-to-back-up-or-restore-a-vps-at-hostinger/";
 const troubleshooting = support + "12040867-troubleshooting-common-docker-manager-issues/";
 const referral = "https://www.hostinger.com/vn/referral-program";
+
 const texts = {
   vi: {
     vps: [
       "Chọn VPS có Docker",
-      "Chọn máy theo khối lượng công việc và thời gian bạn muốn bot trực.",
+      "Trên Hostinger hay mọi VPS Linux, VNBot triển khai bằng Docker Manager (Docker Compose) — khác với bản Desktop (Windows, macOS, Linux) cài trên máy cá nhân.",
       [
         [
           "Ước lượng một ca làm việc",
-          "Ghi lại số bot mở trình duyệt cùng lúc, dung lượng tệp cần giữ và thời điểm nhiều việc nhất. Nếu đã chạy thử trên máy của bạn, dùng mức tiêu thụ thực tế để so các gói VPS.",
+          "Ghi lại số bot mở trình duyệt cùng lúc, dung lượng tệp cần giữ và thời điểm nhiều việc nhất. Nếu đã chạy thử app Desktop trên máy cá nhân, dùng mức tiêu thụ thực tế để so các gói VPS.",
         ],
         [
-          "Chọn môi trường Docker",
-          "Ở Hostinger, chọn VPS có Docker. Sau khi máy sẵn sàng, mở hPanel, vào VPS, chọn Quản lý (Manage) cạnh máy vừa thuê rồi tìm Docker Manager ở cột trái.",
+          "Chọn môi trường Docker (Docker Compose)",
+          "Ở Hostinger, chọn VPS có Docker. Sau khi máy sẵn sàng, mở hPanel, vào VPS, chọn Quản lý (Manage) cạnh máy vừa thuê rồi tìm Docker Manager ở cột trái. Bạn cũng có thể dùng dòng lệnh Docker Compose trên bất kỳ VPS Linux nào.",
           "projects",
         ],
         [
           "Kiểm tra tổng tiền",
-          "Khách mới đủ điều kiện được giảm 20% cho giao dịch đầu khi thuê VPS từ 12 tháng qua liên kết giới thiệu. Xem giá kỳ đầu, giá gia hạn và chi phí sao lưu ở trang thanh toán trước khi xác nhận.",
+          "Xem giá kỳ đầu, giá gia hạn và chi phí sao lưu ở trang thanh toán trước khi xác nhận.",
         ],
       ],
     ],
     install: [
       "Cài VNBot bằng Docker Manager",
-      "Bạn sẽ tạo một dự án trên VPS rồi mở VNBot bằng trình duyệt.",
+      "Bạn sẽ tạo một dự án Docker Compose trên VPS (không cần mã nguồn) rồi mở VNBot bằng trình duyệt.",
       [
         [
           "Chuẩn bị máy",
-          "Với VPS mới, đường dẫn Deploy on Hostinger mang theo cấu hình VNBot. Sau khi thanh toán, Hostinger chuẩn bị Docker và mở Docker Manager. Nếu đã có VPS với Docker, vào VPS → Manage → Docker Manager → Projects.",
+          "Với VPS mới, đường dẫn Deploy on Hostinger mang theo cấu hình Docker Compose của VNBot. Sau khi thanh toán, Hostinger chuẩn bị Docker và mở Docker Manager. Nếu đã có VPS với Docker, vào VPS → Manage → Docker Manager → Projects (hoặc chạy trực tiếp lệnh Docker trên Linux VPS).",
           "projects",
         ],
         [
           "Mở cấu hình VNBot",
-          "Trên VPS đã có, chọn Compose → Compose from URL. Dùng đường dẫn tệp Compose từ mục Tải VNBot → Docker. Nếu đi từ nút Deploy on Hostinger, cấu hình đã được điền sẵn.",
+          "Trên VPS đã có, chọn Compose → Compose from URL. Dùng đường dẫn docker-compose.yml từ mục Tải VNBot → Docker (Linux VPS). Nếu đi từ nút Deploy on Hostinger, cấu hình đã được điền sẵn.",
           "compose",
         ],
         [
@@ -63,7 +64,7 @@ const texts = {
     ],
     domain: [
       "Dùng tên miền của bạn",
-      "Mở VNBot tại một địa chỉ dễ nhớ như bot.example.com, kể cả khi dùng Free.",
+      "Mở VNBot tại một địa chỉ dễ nhớ như bot.example.com, kể cả khi dùng tài khoản chưa có gói Cloud.",
       [
         [
           "Trỏ tên miền phụ",
@@ -88,7 +89,7 @@ const texts = {
       [
         [
           "VNBot trên VPS của bạn",
-          "Mở tên miền HTTPS đã trỏ tới VPS và đăng nhập vào đúng bản VNBot đó. Với Free, bạn tự quản lý DNS, chứng chỉ và thời gian hoạt động của VPS.",
+          "Mở tên miền HTTPS đã trỏ tới VPS và đăng nhập vào đúng bản VNBot đó. Với tài khoản chưa có gói Cloud, bạn tự quản lý DNS, chứng chỉ và thời gian hoạt động của VPS.",
         ],
         [
           "VNBot trên Máy của bạn",
@@ -173,7 +174,7 @@ const texts = {
         ],
         [
           "Bạn vận hành cho cả đội",
-          "Chọn quyền và số thành viên theo Organization. Nếu cần AIKING triển khai trên hạ tầng doanh nghiệp, xem dịch vụ Business. Nếu tự vận hành cho riêng mình, bạn vẫn có thể dùng Free.",
+          "Chọn quyền và số thành viên theo Organization. Nếu cần AIKING triển khai trên hạ tầng doanh nghiệp, xem dịch vụ Business. Nếu tự vận hành cho riêng mình, bạn vẫn có thể dùng tài khoản chưa có gói Cloud.",
         ],
       ],
     ],
@@ -181,35 +182,35 @@ const texts = {
   en: {
     vps: [
       "Choose a Docker VPS",
-      "Size the server for your bots’ busiest shift.",
+      "On Hostinger or any Linux VPS, VNBot deploys via Docker Manager (Docker Compose) — unlike the Desktop app (Windows, macOS, Linux) for personal computers.",
       [
         [
           "Estimate your workload",
-          "Count concurrent browsers, files you need to retain and peak activity. If you already run VNBot locally, use those measurements to compare VPS plans.",
+          "Count concurrent browsers, files you need to retain and peak activity. If you already run the Desktop app on your computer, use those measurements to compare VPS plans.",
         ],
         [
-          "Select a Docker environment",
-          "Choose a VPS with Docker. Once it is ready, open VPS in hPanel, choose Manage beside the server and find Docker Manager in the sidebar.",
+          "Select a Docker environment (Docker Compose)",
+          "Choose a VPS with Docker. Once it is ready, open VPS in hPanel, choose Manage beside the server and find Docker Manager in the sidebar. You can also run Docker Compose directly on any Linux VPS.",
           "projects",
         ],
         [
           "Check the renewal price",
-          "Eligible new customers get 20% off their first qualifying VPS purchase for a term of at least 12 months through the referral link. Review the initial total, renewal price and backup costs at checkout.",
+          "Review the initial total, renewal price and backup costs at checkout before confirming.",
         ],
       ],
     ],
     install: [
       "Install with Docker Manager",
-      "Create a project on your VPS and open VNBot in a browser.",
+      "Create a Docker Compose project on your VPS (no source code required) and open VNBot in a browser.",
       [
         [
           "Prepare your server",
-          "For a new VPS, Deploy on Hostinger carries the VNBot configuration through checkout. Hostinger prepares Docker and opens Docker Manager. For an existing Docker VPS, go to VPS → Manage → Docker Manager → Projects.",
+          "For a new VPS, Deploy on Hostinger carries the VNBot Docker Compose configuration through checkout. Hostinger prepares Docker and opens Docker Manager. For an existing Docker VPS, go to VPS → Manage → Docker Manager → Projects (or run Docker Compose directly via SSH on Linux).",
           "projects",
         ],
         [
           "Load VNBot’s configuration",
-          "On an existing VPS, select Compose → Compose from URL. Paste the release Compose URL from Download VNBot → Docker. Deploy on Hostinger fills the configuration for you.",
+          "On an existing VPS, select Compose → Compose from URL. Paste the release docker-compose.yml URL from Download VNBot → Docker (Linux VPS). Deploy on Hostinger fills the configuration for you.",
           "compose",
         ],
         [
@@ -226,7 +227,7 @@ const texts = {
     ],
     domain: [
       "Use your own domain",
-      "Open your instance at an address such as bot.example.com, including on Free.",
+      "Open your instance at an address such as bot.example.com, including with an account without a Cloud plan.",
       [
         [
           "Point a subdomain",
@@ -251,7 +252,7 @@ const texts = {
       [
         [
           "Your VPS",
-          "Open the HTTPS domain pointing to your server. With Free, you manage DNS, certificates and availability yourself.",
+          "Open the HTTPS domain pointing to your server. With an account without a Cloud plan, you manage DNS, certificates and availability yourself.",
         ],
         [
           "Your computer",
@@ -336,22 +337,13 @@ const texts = {
         ],
         [
           "Work with your team",
-          "Choose the plan and membership for the Organization. Business is available for assisted deployment on company infrastructure. Free is available for personal self-hosting.",
+          "Choose the plan and membership for the Organization. Business is available for assisted deployment on company infrastructure. An account without a Cloud plan can still self-host for personal use.",
         ],
       ],
     ],
   },
 };
-const sources = {
-  vps: [manager, referral],
-  install: [deploy, manager],
-  domain: [dns],
-  remote: ["https://app.vnbot.run"],
-  updates: [projects],
-  backup: [backups],
-  troubleshooting: [troubleshooting, projects],
-  cloud: [],
-};
+
 const related = {
   vps: ["install", "cloud"],
   install: ["domain", "troubleshooting"],
@@ -362,6 +354,7 @@ const related = {
   troubleshooting: ["install", "domain"],
   cloud: ["vps", "remote"],
 };
+
 const screenshots = {
   "dns-record": [
     "Bản ghi A trong hPanel: chọn loại, nhập tên và IPv4 của VPS",
@@ -391,12 +384,15 @@ const screenshots = {
     manager,
   ],
 };
+
 const langCopy = (t, vi, en) => (t.lang === "vi" ? vi : en);
+
 function figure(t, id) {
   const [vi, en, url] = screenshots[id],
     caption = langCopy(t, vi, en);
   return `<figure class="hpanel-shot"><a href="/img/hostinger/${id}.webp"><img src="/img/hostinger/${id}.webp" loading="lazy" alt="${esc(caption)}"></a><figcaption>${esc(caption)}${url ? ` · <a href="${url}">Hostinger</a>` : ""}</figcaption></figure>`;
 }
+
 function guideSidebar(t, current) {
   const tx = texts[t.lang],
     word = langCopy(t, "Tìm bài hướng dẫn", "Search guides");
@@ -412,64 +408,127 @@ function guideSidebar(t, current) {
         "",
       )}<p hidden role="status">${langCopy(t, "Không tìm thấy bài.", "No matching guide.")}</p></nav></details>`;
 }
-function code(t, cmd) {
+
+export function codeBlock(t, cmd) {
   return `<div class="guide-command"><pre><code>${esc(cmd)}</code></pre><button type="button" data-copy>${langCopy(t, "Sao chép", "Copy")}</button><span aria-live="polite"></span></div>`;
 }
-export function guidePages(t, shell) {
+
+export function linuxDockerCommands() {
+  const composeUrl =
+    serverRelease.composeUrl ?? "https://dl.vnbot.run/server/vX.Y.Z/docker-compose.yml";
+  const firewallUrl =
+    serverRelease.firewallUrl ?? "https://dl.vnbot.run/server/vX.Y.Z/computer-network.sh";
+  return {
+    isLive: serverRelease.isLive,
+    composeUrl,
+    firewallUrl,
+    download: `mkdir -p vnbot && cd vnbot\ncurl -fsSL -O ${composeUrl}\ncurl -fsSL -O ${firewallUrl}`,
+    env: `cat <<'EOF' > .env\nVNBOT_DOMAIN=bot.example.com\nVNBOT_OWNER_EMAIL=you@example.com\nSMTP_URL=smtps://user:pass@smtp.example.com:465\nEMAIL_FROM=VNBot <bot@example.com>\nEOF`,
+    up: `sudo bash computer-network.sh\ndocker compose up -d`,
+    health: `docker compose ps\ndocker compose exec -T api node -e "fetch('http://127.0.0.1:3100/health').then(r=>{console.log(r.status);if(!r.ok)process.exit(1)})"`,
+  };
+}
+
+export function guidePages(t, shell, showOffer = false) {
   const tx = texts[t.lang],
     base = t.path + guidesRoot,
     label = langCopy(t, "Hướng dẫn VPS Hostinger", "Hostinger VPS guides"),
     intro = langCopy(
       t,
-      "Chọn máy, cài VNBot và mở đội bot từ tên miền riêng của bạn.",
-      "Choose a server, install VNBot and access your bots on your own domain.",
+      "Chọn máy, triển khai bằng Docker Compose (Docker Manager) và mở đội bot từ tên miền riêng của bạn.",
+      "Choose a server, deploy with Docker Compose (Docker Manager) and access your bots on your own domain.",
     );
   const ids = Object.keys(tx);
   const link = (id) => `<a href="${base}${id}/">${esc(tx[id][0])}</a>`;
   const options = downloadOptions(t.lang);
   const host = options.find((o) => o.id === "hostinger"),
     docker = options.find((o) => o.id === "docker");
-  const firewall = docker?.href ? new URL("computer-network.sh", docker.href).href : null;
+  const firewall = serverRelease.firewallUrl;
+  const cmds = linuxDockerCommands();
+
   const installActions =
     host?.href && new URL(host.href, "https://vnbot.run").searchParams.has("compose_url")
-      ? `<div class="guide-actions"><a class="btn btn-primary" rel="sponsored noopener" href="${esc(host.href)}">Deploy on Hostinger ${lucide("arrow-up-right",15)}</a>${docker?.href ? `<a href="${esc(docker.href)}">Docker Compose ${lucide("download",15)}</a>` : ""}</div>`
-      : `<p class="release-notice">${langCopy(t, "Bản Docker dành cho VPS đang được chuẩn bị. Hãy chờ liên kết phát hành ở mục Tải VNBot trước khi thuê máy để cài.", "The Docker release for VPS is being prepared. Check Download VNBot for the release link before renting a server to install it.")}</p>`;
+      ? `<div class="guide-actions"><a class="btn btn-primary" rel="sponsored noopener" href="${esc(host.href)}">Deploy on Hostinger ${lucide("arrow-up-right", 15)}</a>${docker?.href ? `<a href="${esc(docker.href)}">Docker Compose ${lucide("download", 15)}</a>` : ""}<a href="${t.path}tu-van-hanh/#linux-docker">${langCopy(t, "Lệnh cài Linux Docker", "Linux Docker commands")} ${lucide("terminal", 15)}</a></div>`
+      : `<div class="guide-actions"><a class="btn btn-primary" href="${t.path}tu-van-hanh/#linux-docker">${langCopy(t, "Xem lệnh cài Docker trên VPS Linux", "See Linux VPS Docker commands")} ${lucide("terminal", 15)}</a></div><p class="release-notice">${langCopy(t, "Liên kết Deploy on Hostinger tự điền sẽ hoạt động khi biến phát hành LANDING_SERVER_COMPOSE_URL được gắn lúc build. Bạn vẫn có thể sao chép bộ lệnh Docker Compose đầy đủ ở trang Tự vận hành.", "The prefilled Deploy on Hostinger link activates when LANDING_SERVER_COMPOSE_URL is set at build time. Meanwhile, you can use the full Linux Docker Compose guide on the Self-hosting page.")}</p>`;
+
   const crumbs = (title) =>
     `<nav class="crumbs" aria-label="Breadcrumb"><a href="${t.path}">VNBot</a> / <a href="${base}">${label}</a>${title ? ` / <span>${esc(title)}</span>` : ""}</nav>`;
   const cards = ids.map((id) => `<li>${link(id)}<p>${esc(tx[id][1])}</p></li>`).join("");
+
   const hub = shell(t, {
     slug: guidesRoot,
     title: label,
     description: intro,
-    body: `<div class="w docs">${guideSidebar(t, "")}<article class="guide guide-hub">${crumbs("")}<h1>${label}</h1><p class="guide-lead">${intro}</p>${installActions}<ol class="guide-index">${cards}</ol>${campaign(t)}</article></div>`,
+    body: `<div class="w docs">${guideSidebar(t, "")}<article class="guide guide-hub">${crumbs("")}<h1>${label}</h1><p class="guide-lead">${intro}</p>${installActions}<ol class="guide-index">${cards}</ol>${campaign(t, showOffer)}</article></div>`,
   });
+
+  const sourcesByGuide = (id) => {
+    if (id === "vps") return showOffer ? [manager, referral] : [manager];
+    if (id === "install") return [deploy, manager];
+    if (id === "domain") return [dns];
+    if (id === "remote") return ["https://app.vnbot.run"];
+    if (id === "updates") return [projects];
+    if (id === "backup") return [backups];
+    if (id === "troubleshooting") return [troubleshooting, projects];
+    return [];
+  };
+
   return [
     [guidesRoot, hub],
     ...ids.map((id, i) => {
       const [title, description, sections] = tx[id],
         slug = guidesRoot + id + "/";
-      const steps = sections
+      const effectiveSections =
+        id === "vps" && showOffer
+          ? sections.map((sec, idx) =>
+              idx === 2
+                ? [
+                    sec[0],
+                    langCopy(
+                      t,
+                      "Khách mới đủ điều kiện có thể xem hướng ưu đãi 20% (Mẫu) cho giao dịch đầu khi thuê VPS từ 12 tháng qua liên kết giới thiệu đối tác. Luôn kiểm tra giá kỳ đầu, giá gia hạn và chi phí sao lưu trước khi xác nhận.",
+                      "Eligible new customers can preview a 20% partner offer direction (Sample) on their first VPS term of 12 months or more. Always check the initial total, renewal price and backup costs before confirming.",
+                    ),
+                  ]
+                : sec,
+            )
+          : sections;
+
+      const steps = effectiveSections
         .map(
           ([head, body, img, cmd], j) =>
-            `<section id="step-${j + 1}"><h2>${esc(head)}</h2><p>${esc(body)}</p>${cmd ? code(t, cmd) : ""}${firewall && id === "install" && img === "vnbot-sign-in" ? `<a href="${esc(firewall)}">${langCopy(t, "Tải script cấu hình mạng cho Máy bot", "Download the bot computer network setup script")}</a>` : ""}${img ? figure(t, img) : ""}</section>`,
+            `<section id="step-${j + 1}"><h2>${esc(head)}</h2><p>${esc(body)}</p>${cmd ? codeBlock(t, cmd) : ""}${id === "install" && img === "compose" ? `<p class="guide-subnote">${langCopy(t, "Hoặc chạy trực tiếp bằng dòng lệnh trên VPS Linux (tải tệp phát hành, cấu hình .env, chạy computer-network.sh rồi docker compose up -d):", "Or run directly on any Linux VPS via CLI (download release files, set .env, run computer-network.sh and docker compose up -d):")}</p>${codeBlock(t, `${cmds.download}\n${cmds.up}`)}` : ""}${firewall && id === "install" && img === "vnbot-sign-in" ? `<a href="${esc(firewall)}">${langCopy(t, "Tải script cấu hình mạng cho Máy bot", "Download the bot computer network setup script")}</a>` : ""}${img ? figure(t, img) : ""}</section>`,
         )
         .join("");
-      const toc = `<nav class="guide-toc" aria-label="${langCopy(t, "Trong bài", "On this page")}"><strong>${langCopy(t, "Trong bài", "On this page")}</strong>${sections.map(([head], j) => `<a href="#step-${j + 1}">${esc(head)}</a>`).join("")}</nav>`;
+      const toc = `<nav class="guide-toc" aria-label="${langCopy(t, "Trong bài", "On this page")}"><strong>${langCopy(t, "Trong bài", "On this page")}</strong>${effectiveSections.map(([head], j) => `<a href="#step-${j + 1}">${esc(head)}</a>`).join("")}</nav>`;
+      const partnerFooter =
+        id === "vps"
+          ? campaign(t, showOffer)
+          : showOffer
+            ? `<a class="guide-partner" href="${affiliate}" rel="sponsored noopener">${langCopy(t, "Xem ưu đãi đối tác Hostinger (liên kết giới thiệu)", "View Hostinger partner offer (referral link)")} ${lucide("arrow-up-right", 15)}</a>`
+            : `<a class="guide-partner" href="${t.path}tu-van-hanh/#linux-docker">${langCopy(t, "Xem lệnh cài Docker Compose cho VPS Linux", "See Linux VPS Docker Compose commands")} ${lucide("arrow-right", 15)}</a>`;
+
       const body = `<div class="w docs">${guideSidebar(t, id)}<article class="guide">${crumbs(title)}<h1>${esc(title)}</h1><p class="guide-lead">${esc(description)}</p>${id === "install" ? installActions : ""}<details class="mobile-toc"><summary>${langCopy(t, "Trong bài", "On this page")}</summary>${toc}</details>${steps}
-    <aside class="guide-related"><h2>${langCopy(t, "Đọc tiếp", "Related guides")}</h2>${related[id].map(link).join("")}${sources[id].map((url) => `<a href="${url}">${url === referral ? langCopy(t, "Chương trình giới thiệu Hostinger", "Hostinger referral program") : id === "remote" ? langCopy(t, "Mở Cổng điều khiển từ xa", "Open the remote access portal") : url === deploy ? "Deploy on Hostinger" : url === manager ? "Hostinger Docker Manager" : langCopy(t, "Tài liệu Hostinger", "Hostinger documentation")} ${lucide("arrow-up-right",15)}</a>`).join("")}</aside>
-    <nav class="guide-pager">${i ? `<a rel="prev" href="${base}${ids[i - 1]}/">${lucide("arrow-left",15)} ${esc(tx[ids[i - 1]][0])}</a>` : ""}${i < ids.length - 1 ? `<a rel="next" href="${base}${ids[i + 1]}/">${esc(tx[ids[i + 1]][0])} ${lucide("arrow-right",15)}</a>` : ""}</nav>${id === "vps" ? campaign(t) : `<a class="guide-partner" href="${affiliate}" rel="sponsored noopener">${langCopy(t, "Xem ưu đãi VPS tại Hostinger", "View VPS offers at Hostinger")} ${lucide("arrow-up-right",15)}</a>`}</article>${toc}</div>`;
+    <aside class="guide-related"><h2>${langCopy(t, "Đọc tiếp", "Related guides")}</h2>${related[id].map(link).join("")}${sourcesByGuide(id).map((url) => `<a href="${url}">${url === referral ? langCopy(t, "Chương trình giới thiệu Hostinger", "Hostinger referral program") : id === "remote" ? langCopy(t, "Mở Cổng điều khiển từ xa", "Open the remote access portal") : url === deploy ? "Deploy on Hostinger" : url === manager ? "Hostinger Docker Manager" : langCopy(t, "Tài liệu Hostinger", "Hostinger documentation")} ${lucide("arrow-up-right", 15)}</a>`).join("")}</aside>
+    <nav class="guide-pager">${i ? `<a rel="prev" href="${base}${ids[i - 1]}/">${lucide("arrow-left", 15)} ${esc(tx[ids[i - 1]][0])}</a>` : ""}${i < ids.length - 1 ? `<a rel="next" href="${base}${ids[i + 1]}/">${esc(tx[ids[i + 1]][0])} ${lucide("arrow-right", 15)}</a>` : ""}</nav>${partnerFooter}</article>${toc}</div>`;
       return [slug, shell(t, { slug, title, description, body })];
     }),
   ];
 }
 
-export function campaign(t) {
+export function campaign(t, showOffer = false) {
+  if (!showOffer) return "";
   const vi = t.lang === "vi";
+  const disclosure = vi
+    ? "Liên kết giới thiệu đối tác Hostinger (AIKING có thể nhận hoa hồng khi bạn đăng ký qua liên kết này)"
+    : "Hostinger partner referral link (AIKING may earn a commission if you sign up through this link)";
+  const badge = t.preview?.badge ? ` <span class="tag-sample">${esc(t.preview.badge)}</span>` : "";
   return `<aside class="partner-campaign" id="aiking-hostinger"><div class="campaign-copy">
     <div class="campaign-brands"><img src="/brand/aiking-group.webp" alt="AIKING" width="52" height="50"><span aria-hidden="true">×</span><img src="/brand/hostinger-logo.svg" alt="Hostinger" width="123" height="25"></div>
-    <h2>${vi ? "Giảm " : ""}<strong>20<span>%</span></strong> ${vi ? "khi thuê VPS lần đầu" : "off your first VPS purchase"}</h2>
-    <p>${vi ? "Dành cho khách mới chọn VPS từ 12 tháng qua liên kết giới thiệu. Kiểm tra mức giảm và giá gia hạn trên đơn của bạn trước khi thanh toán." : "For eligible new customers on VPS terms of 12 months or more. The discount applies to the first purchase. Check your total and renewal price at Hostinger."}</p>
-    <div class="campaign-actions"><a class="btn btn-primary" rel="sponsored noopener" href="${affiliate}">${vi ? "Xem ưu đãi tại Hostinger" : "See my VPS offer"} ${lucide("arrow-up-right",15)}</a><a href="${t.path}${guidesRoot}install/">${vi ? "Xem cách cài VNBot" : "See how to install VNBot"} ${lucide("arrow-right",15)}</a></div>
-    <small>${vi ? "Liên kết giới thiệu" : "Referral link"} · <a href="${terms}">${vi ? "Điều kiện áp dụng" : "Offer terms"}</a></small></div>
+    <h2>${vi ? "Giảm " : ""}<strong>20<span>%</span></strong> ${vi ? "khi thuê VPS lần đầu" : "off your first VPS purchase"}${badge}</h2>
+    <p>${vi ? "Dành cho khách mới chọn VPS từ 12 tháng qua liên kết giới thiệu đối tác. Kiểm tra mức giảm và giá gia hạn trên đơn của bạn trước khi thanh toán." : "For eligible new customers on VPS terms of 12 months or more through the partner referral link. Check your total and renewal price at Hostinger."}</p>
+    <div class="campaign-actions"><a class="btn btn-primary" rel="sponsored noopener" href="${affiliate}">${vi ? "Xem ưu đãi tại Hostinger" : "See my VPS offer"} ${lucide("arrow-up-right", 15)}</a><a href="${t.path}${guidesRoot}install/">${vi ? "Xem cách cài VNBot" : "See how to install VNBot"} ${lucide("arrow-right", 15)}</a></div>
+    <small>${esc(disclosure)} · <a href="${terms}">${vi ? "Điều kiện áp dụng" : "Offer terms"}</a></small></div>
     <img class="server-illustration" src="/img/hostinger/server-studio.webp" width="1050" height="788" decoding="async" alt=""></aside>`;
 }
+

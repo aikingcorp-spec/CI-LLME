@@ -132,12 +132,16 @@ function createFakeBotShareStore() {
 
   const ownerSkills = [
     {
+      source: "user",
+      botLinks: [],
       id: "skill-1",
       name: "Lead Intake",
       description: "Qualify inbound leads",
       content: "---\nname: Lead Intake\ndescription: Qualify inbound leads\n---\nAsk budget.",
     },
     {
+      source: "user",
+      botLinks: [],
       id: "skill-2",
       name: "Family Budget",
       description: "Owner's own finances, unrelated to this bot",
@@ -247,6 +251,7 @@ function createFakeBotShareStore() {
       create: vi.fn(async () => ({ id: "mem-1", revision: 1 })),
     },
     memoryRevision: { create: vi.fn(async () => ({})) },
+    botSkill: { create: vi.fn(async () => ({})), createMany: vi.fn(async () => ({ count: 0 })) },
     agentSkill: {
       findMany: vi.fn(async () => []),
       create: vi.fn(async ({ data }: { data: { spaceId: string; name: string } }) => {
@@ -328,8 +333,9 @@ function createFakeBotShareStore() {
     },
     agentSkill: {
       findMany: vi.fn(async ({ where }: { where: { AND?: Array<{ id?: { in?: string[] } }> } }) => {
-        const idFilter = where.AND?.find((clause) => clause.id?.in)?.id?.in;
-        if (idFilter) return ownerSkills.filter((skill) => idFilter.includes(skill.id));
+        if (where.AND) return [];
+        // The owner rows only serve the source snapshot.
+
         return ownerSkills;
       }),
     },

@@ -25,6 +25,7 @@ import type {
   CreateRoutineInput as CreateRoutineInputType,
   McpServerConfigInput,
   MessageBlock,
+  OfficialPackageRef,
 } from "@rakazo/contracts";
 import {
   BOT_INSTRUCTIONS_MAX_LENGTH,
@@ -36,6 +37,7 @@ import type { RoutineTriggersAvailable, SkillFiles } from "@rakazo/core";
 import {
   agentImportLeftoverMessages,
   combineImportedInstructions,
+  displayName,
   looksLikeCredential,
   messagingProviderName,
   parseAgentImport,
@@ -51,8 +53,10 @@ import {
   createThreadMessageInTransaction,
   isUniqueViolation,
   JsonColumnMismatchError,
+  Prisma as PrismaValue,
   readJsonColumn,
   reportJsonColumnOnce,
+  runAsSystemInTransaction,
 } from "@rakazo/db";
 import { getLogger } from "@rakazo/logging";
 import { z } from "zod";
@@ -166,8 +170,9 @@ async function takenNames(db: Reader, actor: Actor) {
     select: { path: true },
   });
   // Names already taken here include the owner's items from other spaces that reach this one.
+  // Copies of official skills are scoped to their bot and can keep the same name on another bot.
   const skills = await db.agentSkill.findMany({
-    where: availableInSpace(actor),
+    where: { ...availableInSpace(actor), basedOn: { equals: PrismaValue.DbNull } },
     select: { name: true },
   });
   const servers = await db.mcpServer.findMany({
@@ -182,6 +187,9 @@ async function takenNames(db: Reader, actor: Actor) {
 }
 
 export type Built = {
+  officialRoutineNames?: Map<string, string>;
+  officialSkillSources?: ReadonlyMap<string, OfficialPackageRef>;
+  reusedSkillNames?: ReadonlyMap<string, string>;
   plan: AgentImportPlan;
   settings: (AgentImportSettings & { keyValues: Map<string, string> }) | null;
   /** Leftovers as read, before the preview's skill names; absent when a plan has none. */
@@ -444,8 +452,17 @@ export async function writeImportedBot<PreparedKey>(
   };
   const retried = await already();
   if (retried) return { bot: retried, created: false };
-  const { plan, settings, leftoverInputs, routineInputs, mcpConfigs, connectedKeyIds } =
-    await input.build();
+  const {
+    plan,
+    settings,
+    leftoverInputs,
+    routineInputs,
+    mcpConfigs,
+    connectedKeyIds,
+    officialRoutineNames,
+    officialSkillSources,
+    reusedSkillNames,
+  } = await input.build();
   const instructions = combineImportedInstructions(
     selected(plan.instructions, input.selection.instructions),
   );
@@ -615,9 +632,19 @@ export async function writeImportedBot<PreparedKey>(
             description: item.description,
             content: item.content,
             source: "user",
+            basedOn: officialSkillSources?.get(item.id),
           },
         })
         .catch(conflict("A skill with that name was just added. Try again."));
+      await runAsSystemInTransaction(tx, "link the newly imported skill to its new bot", () =>
+        tx.botSkill.create({
+          data: {
+            botId,
+            skillId: row.id,
+            ...(officialSkillSources?.has(item.id) && { onlyForBot: true }),
+          },
+        }),
+      );
       if (item.status.kind === "needs_setup") {
         setup.push({ kind: "skill", name: row.name, needs: item.status.needs });
       }
@@ -681,16 +708,26 @@ export async function writeImportedBot<PreparedKey>(
     const originalNames = new Map(plan.skills.map((item) => [item.id, item.title]));
     const renamed = new Map<string, string>([
       ...taken.skillNames.map((name): [string, string] => [name, name]),
+      ...(reusedSkillNames ?? []),
       ...resolved.skills.flatMap((item): [string, string][] => {
         const from = originalNames.get(item.id);
         return from ? [[from, skillIds.includes(item.id) ? item.name : from]] : [];
       }),
     ]);
-    if (plan.source === "template") {
-      const renamedInstructions = renameRoutineSkillMentions(instructions, renamed);
-      if (renamedInstructions !== instructions)
-        await tx.bot.update({ where: { id: botId }, data: { instructions: renamedInstructions } });
-    }
+    const originalBotName = plan.suggestedName;
+    const botName = displayName(input.name, "");
+    if (
+      originalBotName &&
+      botName &&
+      originalBotName !== botName &&
+      ![...renamed.keys()].some((name) => name.toLowerCase() === originalBotName.toLowerCase())
+    )
+      renamed.set(originalBotName, botName);
+    const renamedInstructions = renameRoutineSkillMentions(instructions, renamed);
+    if (renamedInstructions.length > BOT_INSTRUCTIONS_MAX_LENGTH)
+      throw refused("BAD_REQUEST", "instructions_too_long", "Lời dặn quá dài sau khi đổi tên.");
+    if (renamedInstructions !== instructions)
+      await tx.bot.update({ where: { id: botId }, data: { instructions: renamedInstructions } });
     for (const routine of routines) {
       const routineInput = {
         ...routine,
@@ -698,7 +735,11 @@ export async function writeImportedBot<PreparedKey>(
         prompt: renameRoutineSkillMentions(routine.prompt, renamed),
       };
       const row = await tx.routine.create({
-        data: services.routineRowData(actor, routineInput, services.routineNextRunAt(routineInput)),
+        data: {
+          ...services.routineRowData(actor, routineInput, services.routineNextRunAt(routineInput)),
+          officialRoutineName:
+            plan.source === "template" ? routine.name : officialRoutineNames?.get(routine.name),
+        },
       });
       routineRows.push(row);
       setup.push({ kind: "routine", routineId: row.id, name: row.name });

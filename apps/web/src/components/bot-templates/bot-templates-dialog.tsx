@@ -2,7 +2,13 @@ import { Trans, useLingui } from "@lingui/react/macro";
 import { ChatMarkdown } from "@rakazo/chat-ui/web";
 import type { Bot, BotTemplateListing, ConnectionCatalogItem } from "@rakazo/contracts";
 import { isBotTemplateChanged } from "@rakazo/contracts";
-import { botTemplateApps, catalogBotAvatar, catalogSkillLabel, formatCron } from "@rakazo/core";
+import {
+  botTemplateApps,
+  catalogBotAvatar,
+  catalogSkillLabel,
+  formatCron,
+  templateSkillChanges,
+} from "@rakazo/core";
 import { cronLabels } from "@rakazo/i18n/cron";
 import {
   BotAvatar,
@@ -15,6 +21,7 @@ import {
   SectionHeading,
   Spinner,
 } from "@rakazo/ui-web";
+import type { UseQueryResult } from "@tanstack/react-query";
 import { useQuery } from "@tanstack/react-query";
 import type { LucideIcon } from "lucide-react";
 import {
@@ -64,6 +71,10 @@ export function BotTemplatesDialog({
   const cardId = useId();
   // Read afresh each time it opens: a template's bot may have been made or deleted since.
   const templates = useQuery({ ...queries.bots.templates.queryOptions(), staleTime: 0 });
+  const catalog = useQuery({
+    ...queries.connections.catalog.queryOptions({ input: {} }),
+    enabled: templates.data?.some((template) => template.apps.length > 0) ?? false,
+  });
   const [openId, setOpenId] = useState<string | null>(initialTemplateId ?? null);
   const open = templates.data?.find((template) => template.id === openId);
 
@@ -86,6 +97,7 @@ export function BotTemplatesDialog({
       return (
         <TemplateDetail
           template={open}
+          catalog={catalog}
           onPricing={onPricing}
           onBack={() => setOpenId(null)}
           onOpenBot={onOpenBot}
@@ -104,10 +116,7 @@ export function BotTemplatesDialog({
             [
               ["discover", t`Khám phá`],
               ["mine", t`Của tôi`],
-              [
-                "updates",
-                t`Có bản mới` + " (" + templates.data.filter((t) => t.previous).length + ")",
-              ],
+              ["updates", `${t`Có bản mới`} (${templates.data.filter((t) => t.previous).length})`],
             ] as const
           ).map(([id, label]) => (
             <Button
@@ -176,6 +185,7 @@ export function BotTemplatesDialog({
             )
             .map((template, index) => {
               const { name, summary, sample } = template;
+              const apps = botTemplateApps(template, catalog.data ?? []);
               const titleId = `${cardId}-${index}-title`;
               const summaryId = `${cardId}-${index}-summary`;
               return (
@@ -237,9 +247,17 @@ export function BotTemplatesDialog({
                       {t`Việc đầu tiên`}: {template.firstTasks[0]}
                     </span>
                   )}
-                  {tab === "discover" && template.apps.length > 0 && (
-                    <span className="text-body-sm text-muted-foreground">
-                      {t`Cần có`}: {template.apps.join(", ")}
+                  {tab === "discover" && apps.length > 0 && (
+                    <span className="flex flex-wrap gap-x-3 gap-y-1 text-body-sm text-muted-foreground">
+                      {apps.map((app) => (
+                        <span
+                          key={app.slug}
+                          className="inline-flex items-center gap-1 [&_div]:size-5 [&_img]:size-5 [&_img]:p-0"
+                        >
+                          <PluginLogo name={app.name} logo={app.logo} />
+                          {app.name}
+                        </span>
+                      ))}
                     </span>
                   )}
                   {/* A glimpse of the example; the template's page shows all of it. */}
@@ -285,12 +303,14 @@ export function BotTemplatesDialog({
 
 function TemplateDetail({
   template,
+  catalog,
   onPricing,
   onBack,
   onOpenBot,
   onChanged,
 }: {
   template: BotTemplateListing;
+  catalog: Pick<UseQueryResult<ConnectionCatalogItem[]>, "data" | "isPending" | "error">;
   onPricing: () => void;
   onBack: () => void;
   onOpenBot: (bot: Bot) => void;
@@ -299,7 +319,16 @@ function TemplateDetail({
   const { t, i18n } = useLingui();
   const queries = useSpaceQueries();
   const { name, summary, sample } = template;
+  const apps = botTemplateApps(template, catalog.data ?? []);
   const [expanded, setExpanded] = useState<string | null>(null);
+  const [instructionChoice, setInstructionChoice] = useState<"keep" | "replace">("keep");
+  const askInstructions =
+    template.instructionsChanged ?? template.previous?.instructions !== template.instructions;
+  const changes = template.previous && templateSkillChanges(template.previous, template);
+  const copySkill = useSave({
+    save: (name: string, rpc) => rpc.bots.copyOfficialSkill({ botId: template.botId!, name }),
+    stale: [queries.bots.templates.key()],
+  });
   const open = useSave({
     save: async (input: { create: true } | { update: true } | { botId: string }, rpc) =>
       "botId" in input
@@ -307,6 +336,7 @@ function TemplateDetail({
         : "update" in input
           ? rpc.bots.updateFromTemplate({
               botId: template.botId!,
+              ...(askInstructions && { instructions: instructionChoice }),
               templateId: template.id,
               version: template.version,
             })
@@ -339,11 +369,6 @@ function TemplateDetail({
             : t`Không mở được bot`,
       )
     : null;
-  const catalog = useQuery({
-    ...queries.connections.catalog.queryOptions({ input: {} }),
-    enabled: template.apps.length > 0,
-  });
-  const apps = botTemplateApps(template, catalog.data ?? []);
   const schedule = (crons: string[]) =>
     crons.map((cron) => formatCron(cron, cronLabels(i18n.locale))).join(", ");
 
@@ -437,75 +462,84 @@ function TemplateDetail({
 
       {error ? <ErrorNotice error={error} /> : null}
 
-      {template.previous && template.releaseNote && <p>{template.releaseNote}</p>}
-      {template.previous && !template.releaseNote ? (
+      {template.officialSkills?.length ? (
+        <details>
+          <summary>{t`Năng lực chính thức`}</summary>
+          {template.officialSkills.map((skill) => (
+            <div key={skill.name}>
+              {catalogSkillLabel(skill.name)}{" "}
+              {skill.own ? (
+                t`Đang dùng bản của tôi`
+              ) : (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={copySkill.pending}
+                  onClick={() => copySkill.run(skill.name)}
+                >{t`Tạo bản của tôi`}</Button>
+              )}
+            </div>
+          ))}
+          {copySkill.error && <ErrorNotice error={errorDetails(copySkill.error)} />}
+        </details>
+      ) : null}
+      {template.previous && changes && (
         <section className="space-y-2">
-          <SectionHeading>
-            <Trans>Có bản mới</Trans>
-          </SectionHeading>
-          {template.previous.instructions !== template.instructions && (
+          <SectionHeading>Bản {template.version} có gì</SectionHeading>
+          {template.releaseNote && <p>{template.releaseNote}</p>}
+          {changes.added.length > 0 && (
+            <p className="flex flex-wrap gap-x-2">
+              <span className="font-medium">Kỹ năng mới</span>
+              <span className="text-muted-foreground">
+                {changes.added.map(catalogSkillLabel).join(", ")}
+              </span>
+            </p>
+          )}
+          {changes.changed.length > 0 && (
+            <p className="flex flex-wrap gap-x-2">
+              <span className="font-medium">Kỹ năng đổi</span>
+              <span className="text-muted-foreground">
+                {changes.changed.map(catalogSkillLabel).join(", ")}
+              </span>
+            </p>
+          )}
+          {changes.removed.length > 0 && (
+            <p className="flex flex-wrap gap-x-2">
+              <span className="font-medium">Kỹ năng bỏ</span>
+              <span className="text-muted-foreground">
+                {changes.removed.map(catalogSkillLabel).join(", ")}
+              </span>
+            </p>
+          )}
+          {template.officialSkills?.some((s) => s.own) && <p>Bot đang dùng bản riêng của bạn.</p>}
+          {askInstructions && (
             <div>
-              <strong>{t`Hướng dẫn`}</strong>
-              <p className="whitespace-pre-wrap text-muted-foreground">
-                {t`Trước`}: {template.previous.instructions}
-              </p>
-              <p className="whitespace-pre-wrap">
-                {t`Sau`}: {template.instructions}
-              </p>
+              <p>Lời dặn mẫu có thay đổi.</p>
+              <details>
+                <summary>Xem khác biệt</summary>
+                <p>{template.previous.instructions}</p>
+                <p>{template.instructions}</p>
+              </details>
+              <div className="flex gap-2">
+                <Button
+                  variant="outline"
+                  aria-pressed={instructionChoice === "keep"}
+                  onClick={() => setInstructionChoice("keep")}
+                >
+                  Giữ lời dặn của tôi
+                </Button>
+                <Button
+                  variant="outline"
+                  aria-pressed={instructionChoice === "replace"}
+                  onClick={() => setInstructionChoice("replace")}
+                >
+                  Dùng lời dặn mới
+                </Button>
+              </div>
             </div>
           )}
-          {template.skills.map((skill) => {
-            const before = template.previous?.skills.find((item) => item.name === skill.name);
-            if (before?.description === skill.description && before.body === skill.body)
-              return null;
-            return (
-              <details key={skill.name}>
-                <summary>
-                  {before ? t`Sửa kỹ năng` : t`Thêm kỹ năng`}: {catalogSkillLabel(skill.name)}
-                </summary>
-                {before && (
-                  <p className="whitespace-pre-wrap text-muted-foreground">
-                    {t`Trước`}: {before.description}
-                    {"\n"}
-                    {before.body}
-                  </p>
-                )}
-                <p className="whitespace-pre-wrap">
-                  {t`Sau`}: {skill.description}
-                  {"\n"}
-                  {skill.body}
-                </p>
-              </details>
-            );
-          })}
-          {template.previous.skills
-            .filter((skill) => !template.skills.some((item) => skill.name === item.name))
-            .map((skill) => (
-              <p key={skill.name}>
-                {t`Bỏ khỏi mẫu`}: {catalogSkillLabel(skill.name)}
-              </p>
-            ))}
-          {template.routines
-            .filter(
-              (routine) =>
-                !template.previous?.routines.some(
-                  (item) =>
-                    item.name === routine.name &&
-                    item.prompt === routine.prompt &&
-                    JSON.stringify(item.crons) === JSON.stringify(routine.crons),
-                ),
-            )
-            .map((routine, index) => (
-              <details key={index}>
-                <summary>
-                  {t`Thêm lịch tạm dừng`}: {routine.name}
-                </summary>
-                <p>{schedule(routine.crons)}</p>
-                <p>{routine.prompt}</p>
-              </details>
-            ))}
         </section>
-      ) : null}
+      )}
       {template.setupKnowledge?.map((note) => (
         <details key={note.title}>
           <summary>{note.title}</summary>

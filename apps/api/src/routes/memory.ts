@@ -8,10 +8,11 @@ import {
   mapScratchpadItem,
   memoryProviderDescriptors,
   readAgentMemory,
+  setSkillDestination,
 } from "@rakazo/adapters";
 import { isDeletableMemoryDocument } from "@rakazo/contracts";
 import { ClientError } from "@rakazo/core";
-import { findSpaceMemoryConfig, IsolationError } from "@rakazo/db";
+import { availableInSpace, findSpaceMemoryConfig, IsolationError } from "@rakazo/db";
 import {
   disconnectMemoryProvider,
   persistMemoryProviderConfig,
@@ -257,6 +258,16 @@ export function memoryRoutes(ctx: RouterContext) {
       ),
     },
     agentSkills: {
+      destination: authed.agentSkills.destination.handler(async ({ context, input }) => {
+        const skill = await deps.prisma.agentSkill.findFirst({
+          where: { ...availableInSpace(context.actor), id: input.skillId, source: "user" },
+          select: { botLinks: { where: { botId: input.botId }, select: { botId: true } } },
+        });
+        return skill ? (skill.botLinks.length ? "bot" : "personal") : null;
+      }),
+      setDestination: authed.agentSkills.setDestination.handler(({ context, input }) =>
+        setSkillDestination(deps.prisma, context.actor, input),
+      ),
       list: authed.agentSkills.list.handler(async ({ context }) => agentSkills.list(context.actor)),
       get: authed.agentSkills.get.handler(async ({ context, input }) =>
         agentSkills.get(context.actor, input),

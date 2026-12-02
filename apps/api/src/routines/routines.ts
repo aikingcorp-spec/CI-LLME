@@ -4,13 +4,13 @@ import type { OwnerComputerRefusal } from "@rakazo/adapters";
 import {
   botEventRoutines,
   firstWatchCheck,
-  listAgentSkillRecords,
   ownerComputerRefusal,
   parseRoutineWatch,
   parseRoutineWatchState,
   routineComputerFingerprint,
   routineGroupThreadId,
   routineRunModelPin,
+  runSkillCatalog,
 } from "@rakazo/adapters";
 import type { Actor, CreateRoutineInput, Routine } from "@rakazo/contracts";
 import { canonicalPiProviderId, RoutineEmailSendersSchema } from "@rakazo/contracts";
@@ -182,9 +182,22 @@ async function computerSwitches(
   const botOwners = new Map(bots.map((bot) => [bot.id, bot.userId]));
   const eventBots = new Set(eventRoutines.map((routine) => routine.botId));
   const groups = new Set(groupThreads.map((thread) => thread.id));
-  const skills = own.some((row) => row.computerPromptHash)
-    ? await listAgentSkillRecords(deps.prisma, actor)
-    : [];
+  const approvedBots = new Set(own.filter((row) => row.computerPromptHash).map((row) => row.botId));
+  const skills = new Map(
+    await Promise.all(
+      [...approvedBots].map(
+        async (botId) =>
+          [
+            botId,
+            await runSkillCatalog(deps.prisma, {
+              botId,
+              spaceId: actor.spaceId,
+              chatUserId: actor.userId,
+            }),
+          ] as const,
+      ),
+    ),
+  );
   const switches = new Map<string, boolean>();
   for (const row of own) {
     const refused = ownerComputerRefusal({
@@ -196,7 +209,7 @@ async function computerSwitches(
       groupThread: row.threadId !== null && groups.has(row.threadId),
       botEventRoutines: eventBots.has(row.botId),
       approved: row.computerPromptHash,
-      current: routineComputerFingerprint(row.prompt, skills),
+      current: routineComputerFingerprint(row.prompt, skills.get(row.botId) ?? []),
     });
     if (refused && SWITCH_HIDDEN.has(refused)) continue;
     switches.set(row.id, Boolean(row.computerPromptHash) && refused === null);

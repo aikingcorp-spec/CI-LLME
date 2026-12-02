@@ -6,6 +6,11 @@ import { esc } from "./html.mjs";
 
 // Render the public route used by the app, with the same parser and release filter.
 const source = fileURLToPath(new URL("../../../", import.meta.url));
+const PREVIEW = process.argv.includes("--preview");
+export const SHOW_COMMERCE_OFFER = PREVIEW
+  ? process.env.COMMERCE_DEMO !== "0"
+  : process.env.COMMERCE_DEMO === "1";
+
 export const { catalog, packages, catalogV2, avatarAssets } = JSON.parse(
   execFileSync(
     join(source, "node_modules/.bin/tsx"),
@@ -18,8 +23,7 @@ export const { catalog, packages, catalogV2, avatarAssets } = JSON.parse(
       encoding: "utf8",
       env: {
         ...process.env,
-        COMMERCE_DEMO:
-          process.argv.includes("--preview") && process.env.COMMERCE_DEMO === "1" ? "1" : "0",
+        COMMERCE_DEMO: PREVIEW && SHOW_COMMERCE_OFFER ? "1" : "0",
       },
     },
   ),
@@ -36,15 +40,23 @@ function templates(t, preview) {
     });
 }
 const APP_NAMES = {
+  x: "X",
   gmail: "Gmail",
   googlecalendar: "Google Calendar",
   googlesheets: "Google Sheets",
   googledrive: "Google Drive",
   googledocs: "Google Docs",
+  googleslides: "Google Slides",
   github: "GitHub",
   notion: "Notion",
   slack: "Slack",
   telegram: "Telegram",
+  whatsapp: "WhatsApp",
+  zalo: "Zalo",
+  figma: "Figma",
+  linear: "Linear",
+  facebook: "Facebook",
+  tiktok: "TikTok",
 };
 const DAYS = {
   vi: ["Chủ nhật", "thứ Hai", "thứ Ba", "thứ Tư", "thứ Năm", "thứ Sáu", "thứ Bảy"],
@@ -109,7 +121,7 @@ export function demoCatalog(t, preview) {
     avatar: portraitPath(tpl),
     name: tpl.name,
     text: tpl.description || tpl.summary,
-    sampleHtml: mdLite(tpl.sample),
+    sample: tpl.sample ?? "",
   }));
   return {
     title: c.title,
@@ -237,10 +249,13 @@ export function market(t, preview) {
     <dialog class="bot-dialog" aria-labelledby="bot-title"></dialog></div>`;
 }
 const logos = new Set([
+  "x",
   "gmail",
   "googlecalendar",
   "googlesheets",
   "googledrive",
+  "googledocs",
+  "googleslides",
   "github",
   "notion",
   "slack",
@@ -249,6 +264,8 @@ const logos = new Set([
   "facebook",
   "tiktok",
   "zalo",
+  "figma",
+  "linear",
 ]);
 // Only the public release is available here. Privileged skill bodies never enter the website build.
 function skillPanel(tpl, skills, vi) {

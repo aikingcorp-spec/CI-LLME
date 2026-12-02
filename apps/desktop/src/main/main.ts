@@ -30,7 +30,14 @@ import { createUserDeviceAccess, deviceName } from "./auth/user-device.js";
 import { appWindowTargets, desktop, permissionTarget } from "./desktop-state.js";
 import { localSignInRequest, proveCentralMailbox, sendFirstRunCode } from "./first-run-email.js";
 import { openFirstRunLocalStack } from "./first-run-open.js";
-import { createLocaleHandler, errorDetail, startDesktopLocale, t, withDetail } from "./i18n.js";
+import {
+  createLocaleHandler,
+  desktopLocale,
+  errorDetail,
+  startDesktopLocale,
+  t,
+  withDetail,
+} from "./i18n.js";
 import type { IpcCaller } from "./ipc/ipc.js";
 import { handleIpc, sentFrom } from "./ipc/ipc.js";
 import { ensureSmokeUserData, runNativeSmoke, smokeLog } from "./native-smoke.js";
@@ -104,7 +111,7 @@ import {
 } from "./this-computer/stop-local-stack.js";
 import type { ElectronAutoUpdater } from "./updates/auto-update.js";
 import { DesktopUpdateController } from "./updates/auto-update.js";
-import { verifyDownloadedLinuxUpdate } from "./updates/linux-update-signature.js";
+import { linuxUpdateMode, verifyDownloadedLinuxUpdate } from "./updates/linux-update-signature.js";
 import { applicationMenuInstaller, followUpdateState, installUpdate } from "./windows/app-menu.js";
 import { createAppOpener } from "./windows/app-opener.js";
 import {
@@ -133,12 +140,14 @@ let monitoringTargetUrl: string | undefined;
 let stopMonitoringSession: (() => void) | undefined;
 const appOpener = createAppOpener(openAppOnce);
 const reportsErrors = desktopReportsErrors(app.isPackaged);
+const updateMode = linuxUpdateMode(process.platform, process.env.APPIMAGE);
+const updatesDisabled =
+  process.env.RAKAZO_DISABLE_AUTO_UPDATE === "1" || process.env.RAKAZO_DESKTOP_SMOKE === "1";
 const updaterEnvironment = {
   // A `--dir` build has no update feed to read.
   packaged: app.isPackaged && existsSync(path.join(process.resourcesPath, "app-update.yml")),
   version: app.getVersion(),
-  disabled:
-    process.env.RAKAZO_DISABLE_AUTO_UPDATE === "1" || process.env.RAKAZO_DESKTOP_SMOKE === "1",
+  disabled: updatesDisabled || updateMode === "manual",
 };
 let hostScreen: HostScreen | undefined;
 markOnce("rk:main:module-evaluated");
@@ -455,14 +464,22 @@ app.whenReady().then(async () => {
     // Loaded only when a packaged build actually checks for updates.
     async () => {
       const module = await import("electron-updater");
-      return (module.default ?? module).autoUpdater as unknown as ElectronAutoUpdater;
+      const updaters = module.default ?? module;
+      // The AppImage launch environment takes precedence over the bundled package-type marker.
+      const updater =
+        updateMode === "signed-appimage" ? new updaters.AppImageUpdater() : updaters.autoUpdater;
+      return updater as unknown as ElectronAutoUpdater;
     },
     undefined,
     () => {
       desktop.quitting = false;
     },
-    process.platform === "linux"
-      ? (update) => verifyDownloadedLinuxUpdate(update, (url, signal) => net.fetch(url, { signal }))
+    // electron-updater's getFeedURL returns a deprecation message. Use the official signature URL.
+    updateMode === "signed-appimage"
+      ? ({ version, downloadedFile }) =>
+          verifyDownloadedLinuxUpdate({ version, downloadedFile }, (url, signal) =>
+            net.fetch(url, { signal }),
+          )
       : undefined,
   );
   const nativeBundle = nativeBundleDirectory({
@@ -762,9 +779,24 @@ app.whenReady().then(async () => {
     showSetupWindow(null, destination === "cloud" && isManagedComputerRequest(event));
   });
   registerWindowControls();
-  const updateState = () => desktop.desktopUpdater.state();
+  const manualLinuxUpdates = app.isPackaged && !updatesDisabled && updateMode === "manual";
+  const updateState = () => {
+    const state = desktop.desktopUpdater.state();
+    if (!manualLinuxUpdates) return state;
+    return {
+      ...state,
+      message:
+        desktopLocale() === "vi"
+          ? "Tải bộ cài VNBot mới nhất cho Linux tại vnbot.run."
+          : t("Download the latest VNBot installer for Linux from vnbot.run."),
+    };
+  };
   handleIpc("desktop.update.state", updateState, updateState);
-  handleIpc("desktop.update.check", () => desktop.desktopUpdater.check(true), updateState);
+  handleIpc(
+    "desktop.update.check",
+    () => (manualLinuxUpdates ? updateState() : desktop.desktopUpdater.check(true)),
+    updateState,
+  );
   handleIpc("desktop.update.download", () => desktop.desktopUpdater.download(), updateState);
   handleIpc("desktop.update.install", () => installUpdate(), updateState);
   const issuerPin = process.env.RAKAZO_IDENTITY_PIN

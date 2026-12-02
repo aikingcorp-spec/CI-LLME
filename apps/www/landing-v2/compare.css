@@ -27,7 +27,7 @@
 .cmp-body h3 {font-weight:600;font-size:clamp(1.1rem,1.6vw,1.35rem);margin:1.6em 0 .45em;line-height:1.45}
 .cmp-body p {margin:0;line-height:1.75;max-width:72ch}
 .cmp-matrix {border-collapse:collapse;width:100%;text-align:left;table-layout:fixed;font-size:clamp(.86rem,1.15vw,.98rem);line-height:1.55}
-.cmp-matrix th,.cmp-matrix td {border-bottom:var(--rule);padding:14px;vertical-align:top}
+.cmp-matrix th,.cmp-matrix td {border-bottom:var(--rule);padding:14px;vertical-align:top;overflow-wrap:break-word}
 .cmp-matrix th:first-child {width:23%}
 .cmp-matrix thead th {background:var(--bg-2)}
 .cmp-matrix thead th:nth-child(2) {color:var(--accent-ink);background:var(--accent-soft)}

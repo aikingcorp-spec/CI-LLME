@@ -1,6 +1,9 @@
+import type { OfficialPackage } from "@rakazo/contracts";
 import type { SkillRecord, SkillSource } from "@rakazo/core";
 import {
   buildSkillMd,
+  ClientError,
+  extractForcedSkillName,
   findSkillByName,
   isSkillReadOnly,
   mergeBuiltinSkills,
@@ -12,6 +15,7 @@ import {
   AVAILABILITY_SELECT,
   assertNameFreeWhereAvailable,
   availableInSpace,
+  installedOfficialPackage,
   lockOwner,
   NameTakenError,
   runAsSystemInTransaction,
@@ -42,6 +46,7 @@ type AgentSkillRow = {
   description: string;
   content: string;
   source: string;
+  basedOn?: unknown;
 };
 
 function asSource(value: string): SkillSource {
@@ -49,7 +54,7 @@ function asSource(value: string): SkillSource {
   return "user";
 }
 
-function toRecord(row: AgentSkillRow): SkillRecord & { id: string } {
+function toRecord(row: AgentSkillRow): SkillRecord & { id: string; derived: boolean } {
   const source = asSource(row.source);
   return {
     id: row.id,
@@ -57,6 +62,7 @@ function toRecord(row: AgentSkillRow): SkillRecord & { id: string } {
     description: row.description,
     content: row.content,
     source,
+    derived: row.basedOn != null,
     readOnly: isSkillReadOnly(source),
   };
 }
@@ -166,6 +172,112 @@ function matchSkill<T extends SkillKey>(skills: readonly T[], input: SkillLookup
   return input.name ? findSkillByName(skills, input.name) : undefined;
 }
 
+type RunSkillScope = { spaceId: string; chatUserId: string; botId?: string; pickedPrompt?: string };
+type CatalogSource = "bot-own" | "bot-official" | "personal" | "builtin";
+
+function linkedToBot(botId: string, spaceId: string) {
+  return { botLinks: { some: { botId, bot: { spaceId } } } };
+}
+
+// Read documents for prompt expansion, or only keys for a single skill_read.
+async function resolveRunSkills<T extends SkillKey>(
+  scope: RunSkillScope,
+  load: (where: Prisma.AgentSkillWhereInput) => Promise<T[]>,
+  builtins: T[],
+  official: T[],
+  pickedId?: string,
+): Promise<Array<T & { catalogSource: CatalogSource }>> {
+  const [linked, personal] = await Promise.all([
+    scope.botId ? load(linkedToBot(scope.botId, scope.spaceId)) : [],
+    load({
+      ...availableInSpace({ userId: scope.chatUserId, spaceId: scope.spaceId }),
+      botLinks: { none: { onlyForBot: true } },
+    }),
+  ]);
+  const tag = (items: T[], catalogSource: CatalogSource) =>
+    items.map((item) => ({ ...item, catalogSource }));
+  const personalNames = new Set(personal.map((skill) => skill.name.trim().toLowerCase()));
+  const library = [
+    ...tag(personal, "personal"),
+    ...tag(
+      builtins.filter((skill) => !personalNames.has(skill.name.trim().toLowerCase())),
+      "builtin",
+    ),
+  ];
+  const candidates = [...tag(linked, "bot-own"), ...tag(official, "bot-official"), ...library];
+  // The composer picks from the chatting user's library, including builtins.
+  const pickedName = scope.pickedPrompt?.trimStart().startsWith("/")
+    ? extractForcedSkillName(scope.pickedPrompt)?.name
+    : undefined;
+  const pick = pickedId
+    ? candidates.find((item) => item.id === pickedId)
+    : pickedName
+      ? findSkillByName(library, pickedName)
+      : undefined;
+  const pickedKey = pick?.name.trim().toLowerCase();
+  const seen = new Set<string>();
+  return candidates.flatMap((entry) => {
+    const key = entry.name.trim().toLowerCase();
+    if (seen.has(key)) return [];
+    seen.add(key);
+    return [pick && pickedKey === key ? pick : entry];
+  });
+}
+
+async function officialSkillRecords(
+  prisma: PrismaClient,
+  botId: string | undefined,
+  spaceId: string,
+  installed?: OfficialPackage | null,
+) {
+  const pack =
+    installed !== undefined
+      ? installed
+      : botId
+        ? await installedOfficialPackage(prisma, spaceId, botId)
+        : null;
+  return (pack?.template.skills ?? []).map((s) => ({
+    id: "official:" + botId + ":" + s.name,
+    name: s.name,
+    description: s.description,
+    content: buildSkillMd(s),
+    source: "official" as const,
+    readOnly: true,
+  }));
+}
+
+export async function runSkillCatalog(
+  prisma: PrismaClient,
+  scope: RunSkillScope & { botId: string },
+  installed?: OfficialPackage | null,
+) {
+  const pack =
+    installed === undefined
+      ? await installedOfficialPackage(prisma, scope.spaceId, scope.botId)
+      : installed;
+  const resolved = await resolveRunSkills(
+    scope,
+    async (where) =>
+      (
+        await prisma.agentSkill.findMany({
+          where,
+          omit: { files: true },
+          orderBy: [{ name: "asc" }, { id: "asc" }],
+        })
+      ).map(toRecord),
+    builtinAgentSkillRecords(),
+    await officialSkillRecords(prisma, scope.botId, scope.spaceId, pack),
+  );
+  return resolved.map((skill) => ({
+    ...skill,
+    requires:
+      skill.catalogSource === "bot-official" ||
+      (skill.catalogSource === "bot-own" && "derived" in skill && skill.derived)
+        ? pack?.skillRequirements[skill.name]
+        : undefined,
+  }));
+}
+
 async function findOwnedSkill(prisma: PrismaClient, owner: SkillOwner, input: SkillLookup) {
   return matchSkill(await listAgentSkillRecords(prisma, owner), input);
 }
@@ -182,18 +294,31 @@ export function skillFiles(value: unknown): Record<string, string> {
 
 export async function skillReadFromTool(
   prisma: PrismaClient,
-  owner: SkillOwner,
+  owner: SkillOwner & { botId?: string; pickedPrompt?: string },
   input: { name?: string; skillId?: string; file?: string },
+  checkRequirements?: (
+    requirements: OfficialPackage["skillRequirements"][string],
+  ) => Promise<boolean>,
 ): Promise<Record<string, unknown>> {
-  const keys = await prisma.agentSkill.findMany({
-    where: availableInSpace(owner),
-    select: { id: true, name: true },
-    orderBy: [{ name: "asc" }, { id: "asc" }],
-  });
-  // Builtins already have a document. Stored entries have only a name and ID here.
-  const catalog = mergeBuiltinSkills<SkillKey | (SkillRecord & { id: string })>(
+  const pack = owner.botId
+    ? await installedOfficialPackage(prisma, owner.spaceId, owner.botId)
+    : null;
+  const catalog = await resolveRunSkills<SkillKey | (SkillRecord & { id: string })>(
+    {
+      spaceId: owner.spaceId,
+      chatUserId: owner.userId,
+      botId: owner.botId,
+      pickedPrompt: owner.pickedPrompt,
+    },
+    (where) =>
+      prisma.agentSkill.findMany({
+        where,
+        select: { id: true, name: true },
+        orderBy: [{ name: "asc" }, { id: "asc" }],
+      }),
     builtinAgentSkillRecords(),
-    keys,
+    await officialSkillRecords(prisma, owner.botId, owner.spaceId, pack),
+    input.skillId,
   );
   const key = matchSkill(catalog, input);
   if (!key) return { error: "Skill not found." };
@@ -204,7 +329,9 @@ export async function skillReadFromTool(
     : await prisma.agentSkill.findFirst({
         where: {
           id: key.id,
-          ...availableInSpace(owner),
+          ...(key.catalogSource === "bot-own" && owner.botId
+            ? linkedToBot(owner.botId, owner.spaceId)
+            : availableInSpace(owner)),
           ...(input.skillId ? {} : { name: key.name }),
         },
         select: {
@@ -214,8 +341,16 @@ export async function skillReadFromTool(
           source: true,
           content: true,
           files: true,
+          basedOn: true,
         },
       });
+  const requirements =
+    key.catalogSource === "bot-official" ||
+    (key.catalogSource === "bot-own" && row?.basedOn != null)
+      ? pack?.skillRequirements[key.name]
+      : undefined;
+  if (requirements && checkRequirements && !(await checkRequirements(requirements)))
+    return { error: "Complete the setup shown in the conversation before using this skill." };
   const skill = builtin ?? (row && toRecord(row));
   if (!skill) return { error: "Skill not found." };
   const files = skillFiles(row?.files);
@@ -237,10 +372,62 @@ export async function skillReadFromTool(
   };
 }
 
+/** The same Space-scoped editable bot used by bots.update. The skill remains its author's. */
+export async function setSkillDestination(
+  prisma: PrismaClient,
+  actor: SkillOwner,
+  input: { skillId: string; botId: string; destination: "personal" | "bot" },
+) {
+  return prisma.$transaction(async (tx) => {
+    const bots = await tx.$queryRaw<
+      { id: string }[]
+    >`SELECT id FROM bots WHERE id=${input.botId} AND "spaceId"=${actor.spaceId} AND "archivedAt" IS NULL FOR UPDATE`;
+    if (!bots.length) throw new ClientError("NOT_FOUND", "Không tìm thấy bot.");
+    const skill = await tx.agentSkill.findFirst({
+      where: { id: input.skillId, source: "user", ...availableInSpace(actor) },
+      select: { id: true, name: true },
+    });
+    if (!skill) throw new ClientError("NOT_FOUND", "Không tìm thấy kỹ năng của bạn.");
+    const key = { botId: input.botId, skillId: input.skillId };
+    if (input.destination === "personal") {
+      await runAsSystemInTransaction(tx, "detach the author’s skill from the verified bot", () =>
+        tx.botSkill.deleteMany({ where: key }),
+      );
+    } else {
+      const clash = await tx.botSkill.findFirst({
+        where: {
+          botId: input.botId,
+          skillId: { not: input.skillId },
+          skill: { name: { equals: skill.name, mode: "insensitive" } },
+        },
+      });
+      if (clash) throw new ClientError("CONFLICT", "Bot đã có kỹ năng riêng cùng tên.");
+      const existing = await tx.botSkill.findUnique({ where: { botId_skillId: key } });
+      if (!existing?.onlyForBot) {
+        await runAsSystemInTransaction(tx, "attach the author’s skill to the verified bot", () =>
+          tx.botSkill.upsert({
+            where: { botId_skillId: key },
+            create: { ...key, onlyForBot: true },
+            update: { onlyForBot: true },
+          }),
+        );
+      }
+    }
+    return { skillId: skill.id, botId: input.botId, destination: input.destination };
+  });
+}
+
 export async function skillCreateFromTool(
   prisma: PrismaClient,
   owner: SkillOwner,
-  input: { name?: string; description?: string; body?: string; content?: string },
+  input: {
+    name?: string;
+    description?: string;
+    body?: string;
+    content?: string;
+    destination?: "bot" | "personal";
+    botId?: string;
+  },
 ): Promise<Record<string, unknown>> {
   let name = "";
   let description = "";
@@ -268,25 +455,48 @@ export async function skillCreateFromTool(
   const oversized = rejectOversizedContent(content);
   if (oversized) return { error: oversized };
 
+  if (input.destination === "bot" && !input.botId) return { error: "Thiếu bot đang chat." };
   const existing = await findOwnedSkill(prisma, owner, { name });
   if (existing) return { error: `A skill named "${existing.name}" already exists.` };
 
   try {
-    const row = await prisma.agentSkill.create({
-      data: {
-        spaceId: owner.spaceId,
-        userId: owner.userId,
-        name,
-        description,
-        content,
-        source: "user",
-      },
-    });
+    const data = {
+      spaceId: owner.spaceId,
+      userId: owner.userId,
+      name,
+      description,
+      content,
+      source: "user",
+    };
+    const row =
+      input.destination === "bot" && input.botId
+        ? await prisma.$transaction(async (tx) => {
+            const bots = await tx.$queryRaw<
+              { id: string }[]
+            >`SELECT id FROM bots WHERE id=${input.botId} AND "spaceId"=${owner.spaceId} AND "archivedAt" IS NULL FOR UPDATE`;
+            if (!bots.length) throw new ClientError("NOT_FOUND", "Không tìm thấy bot.");
+            const clash = await tx.botSkill.findFirst({
+              where: { botId: input.botId, skill: { name: { equals: name, mode: "insensitive" } } },
+            });
+            if (clash) throw new ClientError("CONFLICT", "Bot đã có kỹ năng riêng cùng tên.");
+            const row = await tx.agentSkill.create({ data });
+            await runAsSystemInTransaction(tx, "teach the verified bot a new skill", () =>
+              tx.botSkill.create({
+                data: { botId: input.botId!, skillId: row.id, onlyForBot: true },
+              }),
+            );
+            return row;
+          })
+        : await prisma.agentSkill.create({
+            data,
+          });
     return {
       ok: true,
       id: row.id,
       name: row.name,
       description: row.description,
+      destination: input.destination ?? "personal",
+      botId: input.botId,
       hint: `Created skill. Mention /${row.name} so the user can open it.`,
     };
   } catch {

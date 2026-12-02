@@ -7,6 +7,7 @@ import {
   BotSchema,
 } from "./bot.js";
 import { BotAvatarSetSchema, BotAvatarValueSchema } from "./bot-avatar.js";
+import { OfficialPackageRefSchema } from "./template-catalog.js";
 
 /** Import keys a shared bot is recorded under; agent imports cannot use them. */
 export const BOT_SHARE_IMPORT_KEY_PREFIX = "bot-share:";
@@ -58,7 +59,7 @@ export type BotShareRoutineSnapshot = z.infer<typeof BotShareRoutineSnapshotSche
  * Strict object with no fields for secrets, Vault credentials, connections, API keys,
  * chat history, memory, files, models, MCP servers, or computer state.
  */
-export const BotShareSnapshotSchema = z.strictObject({
+const LegacyShareSnapshot = z.strictObject({
   version: z.literal(1),
   name: z.string().min(1).max(BOT_NAME_MAX_LENGTH),
   description: z.string().max(BOT_DESCRIPTION_MAX_LENGTH),
@@ -68,6 +69,53 @@ export const BotShareSnapshotSchema = z.strictObject({
   skills: z.array(BotShareSkillSnapshotSchema).max(BOT_SHARE_MAX_SKILLS),
   routines: z.array(BotShareRoutineSnapshotSchema).max(BOT_SHARE_MAX_ROUTINES),
 });
+export const BotShareSnapshotV2Schema = LegacyShareSnapshot.extend({
+  version: z.literal(2),
+  skills: z
+    .array(BotShareSkillSnapshotSchema.extend({ basedOn: OfficialPackageRefSchema.optional() }))
+    .max(BOT_SHARE_MAX_SKILLS),
+  official: OfficialPackageRefSchema.optional(),
+  officialInstructions: z.boolean().optional(),
+  officialRoutines: z
+    .array(
+      BotShareRoutineSnapshotSchema.omit({ prompt: true }).extend({
+        originalName: z.string().min(1).max(80),
+      }),
+    )
+    .max(BOT_SHARE_MAX_ROUTINES)
+    .optional(),
+  plugins: z
+    .array(
+      z.strictObject({
+        kind: z.literal("plugin"),
+        ref: z.string().regex(/^[a-f0-9]{64}$/),
+        name: z.string().min(1).max(200),
+        version: z.string().max(100).nullable(),
+        access: z.literal("free"),
+        skills: z.array(z.string().min(1).max(80)).max(BOT_SHARE_MAX_SKILLS),
+      }),
+    )
+    .max(BOT_SHARE_MAX_SKILLS)
+    .optional(),
+}).superRefine((snapshot, ctx) => {
+  if (!snapshot.official && (snapshot.officialInstructions || snapshot.officialRoutines?.length))
+    ctx.addIssue({
+      code: "custom",
+      path: ["official"],
+      message: "Official content needs its package reference.",
+    });
+  if (snapshot.routines.length + (snapshot.officialRoutines?.length ?? 0) > BOT_SHARE_MAX_ROUTINES)
+    ctx.addIssue({ code: "custom", path: ["routines"], message: "Too many shared routines." });
+  const pluginSkills =
+    snapshot.plugins?.reduce((count, plugin) => count + plugin.skills.length, 0) ?? 0;
+  if (snapshot.skills.length + pluginSkills > BOT_SHARE_MAX_SKILLS)
+    ctx.addIssue({ code: "custom", path: ["skills"], message: "Too many shared skills." });
+});
+export const BotShareSnapshotSchema = z.discriminatedUnion("version", [
+  LegacyShareSnapshot,
+  BotShareSnapshotV2Schema,
+]);
+export type BotShareSnapshotV2 = z.infer<typeof BotShareSnapshotV2Schema>;
 export type BotShareSnapshot = z.infer<typeof BotShareSnapshotSchema>;
 
 export const BotFileSchema = z.strictObject({
@@ -110,6 +158,7 @@ export const CreateBotShareOutput = z.object({
 export type CreateBotShareOutput = z.infer<typeof CreateBotShareOutput>;
 
 export const BotSharePreviewItemSchema = z.object({
+  needs: z.array(z.string()).optional(),
   name: z.string(),
   description: z.string(),
   instructions: z.string(),

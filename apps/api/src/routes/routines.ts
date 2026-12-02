@@ -3,7 +3,6 @@ import { routineJobKey, routineWakeupJob } from "@rakazo/adapter-kit";
 import {
   botEventRoutines,
   firstWatchCheck,
-  listAgentSkillRecords,
   lockOwnerComputerApproval,
   ownerComputerRefusal,
   parseRoutineWatch,
@@ -12,6 +11,7 @@ import {
   routineComputerFingerprint,
   routineEditChange,
   routineEdited,
+  runSkillCatalog,
   stableStringify,
   validateRoutineWatch,
   wakeRun,
@@ -59,7 +59,7 @@ async function assertRoutineWatch(
 }
 
 export function routinesRoutes(ctx: RouterContext) {
-  const { deps, repos, announceRoutine, codexCatalog, agentSkills, authed } = ctx;
+  const { deps, repos, announceRoutine, codexCatalog, authed } = ctx;
 
   /**
    * "Use my computer" on: the fingerprint of the prompt the owner's editor showed, which this same
@@ -92,7 +92,7 @@ export function routinesRoutes(ctx: RouterContext) {
             select: { groupId: true },
           })
         : null,
-      listAgentSkillRecords(deps.prisma, routine),
+      runSkillCatalog(deps.prisma, { ...routine, chatUserId: routine.userId }),
     ]);
     const fingerprint = routineComputerFingerprint(prompt, skills);
     const refused = ownerComputerRefusal({
@@ -484,7 +484,11 @@ export function routinesRoutes(ctx: RouterContext) {
         });
         const existing = await findExisting();
         if (existing) return runResult(existing);
-        const skillRecords = await agentSkills.listWithContent(context.actor);
+        const skillRecords = await runSkillCatalog(deps.prisma, {
+          botId: target.botId,
+          spaceId: context.actor.spaceId,
+          chatUserId: context.actor.userId,
+        });
         const prompt = expandSkillReferencesInPrompt(target.routine.prompt, skillRecords);
         let run: { id: string; thread: { groupId: string | null } };
         try {

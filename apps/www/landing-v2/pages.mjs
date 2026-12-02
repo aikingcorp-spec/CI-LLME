@@ -163,23 +163,48 @@ export const viPages = {
     faq: [
       { q: "Nhân viên có phải mua gói riêng không?", a: "Không. Gói Team dùng cho tới 20 người trong cùng Organization." },
       { q: "Có hóa đơn cho công ty không?", a: "Có. AIKING xuất hóa đơn cho doanh nghiệp. Liên hệ AIKING sau khi thanh toán để nhận hóa đơn." },
-      { q: "Chúng tôi muốn chạy trên máy chủ riêng?", a: "Bạn có thể tự vận hành VNBot trên VPS, kể cả với Free. Nếu muốn AIKING triển khai cho doanh nghiệp, chọn Business." },
+      { q: "Chúng tôi muốn chạy trên máy chủ riêng?", a: "Bạn có thể tự vận hành VNBot bằng Docker trên VPS Linux, kể cả với tài khoản chưa có gói Cloud. Nếu muốn AIKING triển khai cho doanh nghiệp, chọn Business." },
     ],
     cta: "Nói chuyện với AIKING",
   },
   selfHost: {
     title: "Tự vận hành VNBot",
-    description: "Đội bot chạy trên máy chủ của bạn.",
+    description: "Đội bot chạy trên máy chủ Linux của bạn bằng Docker Compose, không cần mã nguồn.",
     eyebrow: "Tự vận hành",
     h1: "Đội bot chạy trên máy chủ của bạn",
-    sub: "Bạn chọn nơi lưu dữ liệu và tự quản lý chi phí vận hành.",
+    sub: "Bạn chọn nơi lưu dữ liệu, triển khai bằng Docker Compose trên VPS Linux hoặc Docker Manager và tự quản lý chi phí hạ tầng.",
     ways: {
       title: "Bốn cách chạy VNBot",
       rows: [
-        { name: "Máy của bạn", text: "Miễn phí. Bot làm việc khi máy bạn bật." },
+        { name: "Máy của bạn", text: "App desktop cho máy tính cá nhân (Windows, macOS, Linux). Miễn phí, bot làm việc khi máy bạn bật." },
         { name: "VNBot Cloud", text: "AIKING lo máy bot đám mây. Bot làm cả khi bạn tắt máy." },
-        { name: "Máy chủ của bạn", text: "Dùng Free trên VPS riêng. Bạn trả phí VPS, quản lý tên miền, cập nhật và sao lưu." },
+        { name: "Máy chủ của bạn", text: "Tự vận hành bằng Docker Compose trên VPS Linux hoặc Hostinger Docker Manager, dùng được cả với tài khoản chưa có gói Cloud. Bạn trả phí VPS, quản lý tên miền, cập nhật và sao lưu." },
         { name: "Business", text: "AIKING triển khai trên hạ tầng của doanh nghiệp." },
+      ],
+    },
+    docker: {
+      eyebrow: "Docker trên VPS Linux",
+      title: "Cài VNBot bằng Docker Compose (không cần mã nguồn)",
+      sub: "Bạn không cần tải hay build mã nguồn. Chỉ cần tải đúng 2 tệp phát hành là docker-compose.yml và script tường lửa computer-network.sh.",
+      liveNote: "Lệnh bên dưới đã gắn sẵn đường dẫn bản phát hành VNBot Server đang hoạt động.",
+      fallbackNote: "Lưu ý: biến LANDING_SERVER_COMPOSE_URL chưa được gắn khi build trang này, nên lệnh bên dưới đang dùng đường dẫn mẫu vX.Y.Z. Hãy thay bằng URL docker-compose.yml của bản phát hành mới nhất trên kênh phát hành chính thức trước khi chạy.",
+      steps: [
+        {
+          title: "1. Tạo thư mục và tải tệp phát hành",
+          text: "Tạo thư mục làm việc trên VPS Linux (Ubuntu / Debian đã cài Docker Engine & Docker Compose v2) và tải tệp cấu hình cùng script mạng:",
+        },
+        {
+          title: "2. Tạo tệp .env với 4 biến bắt buộc",
+          text: "Trỏ bản ghi A của tên miền (ví dụ bot.example.com) về IPv4 của VPS, mở cổng 80 và 443, rồi điền đủ 4 giá trị bên dưới:",
+        },
+        {
+          title: "3. Chạy script tường lửa và khởi động Docker",
+          text: "Chạy computer-network.sh bằng quyền root (trên Linux Docker Engine dùng iptables) để khóa truy cập mạng nội bộ cho container trình duyệt của bot, sau đó bật hệ thống:",
+        },
+        {
+          title: "4. Kiểm tra trạng thái và health check",
+          text: "Đợi các dịch vụ khởi động xong, kiểm tra container và cổng /health trước khi mở địa chỉ HTTPS để đăng nhập bằng email chủ máy:",
+        },
       ],
     },
     help: "Cần người cài giúp? Liên hệ AIKING về gói Business.",
@@ -392,23 +417,48 @@ export const enPages = {
     faq: [
       { q: "Does every employee need a plan?", a: "No. The Team plan covers up to 20 people in one Organization." },
       { q: "Can we get a company invoice?", a: "Yes. AIKING issues invoices to companies. Contact AIKING after paying to receive yours." },
-      { q: "We want to run it on our own servers.", a: "Self-host on your own VPS, including with Free. Choose Business if you want AIKING to deploy it for your company." },
+      { q: "We want to run it on our own servers.", a: "Self-host with Docker on your own Linux VPS, including with an account without a Cloud plan. Choose Business if you want AIKING to deploy it for your company." },
     ],
     cta: "Talk to AIKING",
   },
   selfHost: {
     title: "Self-host VNBot",
-    description: "Your AI team on your own server.",
+    description: "Your AI team on your own Linux server using Docker Compose, with no source code needed.",
     eyebrow: "Self-hosting",
     h1: "Your AI team on your own server",
-    sub: "Choose where your data lives and manage your hosting costs.",
+    sub: "Choose where your data lives, deploy with Docker Compose on any Linux VPS or Hostinger Docker Manager, and manage your own hosting costs.",
     ways: {
       title: "Four ways to run VNBot",
       rows: [
-        { name: "Your computer", text: "Free. Bots work while your computer is on." },
+        { name: "Your computer", text: "Desktop app for personal computers (Windows, macOS, Linux). Free; bots work while your computer is on." },
         { name: "VNBot Cloud", text: "AIKING runs the cloud bot computer. Bots work while yours is off." },
-        { name: "Your own server", text: "Use Free on your own VPS. You pay for hosting and manage the domain, updates and backups." },
+        { name: "Your own server", text: "Self-host with Docker Compose on a Linux VPS or Hostinger Docker Manager, even with an account without a Cloud plan. You pay for hosting and manage the domain, updates and backups." },
         { name: "Business", text: "AIKING deploys on your company's infrastructure." },
+      ],
+    },
+    docker: {
+      eyebrow: "Docker on Linux VPS",
+      title: "Install VNBot with Docker Compose (no source code)",
+      sub: "You do not need to clone or build source code. Download only the two release files: docker-compose.yml and computer-network.sh.",
+      liveNote: "The commands below are prefilled with the active VNBot Server release URL.",
+      fallbackNote: "Note: LANDING_SERVER_COMPOSE_URL was not set at build time, so the commands below show the vX.Y.Z placeholder URL. Replace vX.Y.Z with the published release tag URL before running.",
+      steps: [
+        {
+          title: "1. Create a folder and download release files",
+          text: "On a Linux VPS (Ubuntu / Debian with Docker Engine & Docker Compose v2), create a directory and download docker-compose.yml and computer-network.sh:",
+        },
+        {
+          title: "2. Create .env with the 4 required variables",
+          text: "Point an A record for your hostname (such as bot.example.com) to the VPS IPv4 address, allow ports 80 and 443, and write .env:",
+        },
+        {
+          title: "3. Run the firewall script and start Docker",
+          text: "Run computer-network.sh as root (requires Linux Docker Engine with iptables) to isolate the bot computer container network, then start services:",
+        },
+        {
+          title: "4. Verify containers and health",
+          text: "Confirm the services are running and the internal /health check returns HTTP 200 before signing in at your HTTPS domain:",
+        },
       ],
     },
     help: "Want someone to install it? Ask AIKING about Business.",

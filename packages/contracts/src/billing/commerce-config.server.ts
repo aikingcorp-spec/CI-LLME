@@ -21,9 +21,7 @@ export async function readCommerceConfig(includeEnded = false) {
     benefits: config.benefits.filter(visible),
     launchOffers: config.launchOffers.filter(
       (offer) =>
-        demo &&
-        offer.enabled &&
-        offer.demo &&
+        visible(offer) &&
         Date.parse(offer.startsAt) <= Date.now() &&
         (includeEnded || Date.now() < Date.parse(offer.endsAt)),
     ),

@@ -11,6 +11,17 @@ export function SnapshotContent({ primary }: { primary: BotSharePreviewItem }) {
     crons.map((cron) => formatCron(cron, cronLabels(i18n.locale))).join(", ");
   return (
     <>
+      {primary.needs?.length ? (
+        <section className="space-y-2">
+          <SectionHeading>Bot này cần thêm</SectionHeading>
+          <ul>
+            {primary.needs.map((n) => (
+              <li key={n}>{n}</li>
+            ))}
+          </ul>
+          <p>Phần còn lại của bot vẫn dùng ngay được.</p>
+        </section>
+      ) : null}
       {primary.instructions.trim() ? (
         <section className="space-y-2">
           <SectionHeading>

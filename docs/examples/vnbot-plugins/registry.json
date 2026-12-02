@@ -1,0 +1,31 @@
+{
+  "plugins": [
+    {
+      "name": "aiking-notes",
+      "displayName": "AIKING Notes",
+      "source": "https://github.com/example/vnbot-plugin-examples#notes",
+      "sha": "1111111111111111111111111111111111111111",
+      "version": "1.0.0",
+      "category": "productivity",
+      "description": "Plugin mẫu do nhà vận hành danh mục phát hành.",
+      "homepage": "https://vnbot.run/help/",
+      "runtimes": ["cloud", "desktop", "self-host"],
+      "official": true,
+      "skillCount": 1
+    },
+    {
+      "name": "zalo-zca-experimental",
+      "displayName": "Zalo zca (thử nghiệm)",
+      "source": "https://github.com/example/vnbot-plugin-examples#zalo-zca",
+      "sha": "2222222222222222222222222222222222222222",
+      "version": "0.1.0",
+      "category": "messaging",
+      "description": "Kết nối tới cầu nối MCP do bạn vận hành trên máy.",
+      "experimental": true,
+      "localOnly": true,
+      "runtimes": ["desktop", "self-host"],
+      "official": false,
+      "hasConnector": true
+    }
+  ]
+}

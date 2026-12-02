@@ -34,7 +34,6 @@ import { LocalRemotePresence } from "./components/LocalRemotePresence";
 import { MarkdownLinkPrompt } from "./components/messages/markdown-link-prompt";
 import { PageLoading } from "./components/PageLoading";
 import { RemoteFrameBridge } from "./components/RemoteFrameBridge";
-import { RemoteMachinePage } from "./components/RemoteMachine";
 import type { AppPlace } from "./lib/app-place";
 import { AppPlaceContext, CHOOSE_PLACE_PATH, useAppPlace } from "./lib/app-place";
 import { authClient } from "./lib/auth/auth";
@@ -71,14 +70,33 @@ import { readRememberedCloud, rememberCloud } from "./lib/remembered-computer";
 import { machinePath, remoteFramePage } from "./lib/remote-frame";
 import { useRemotePortal } from "./lib/remote-portal-capability";
 import { subscribeWebAppRefusal, webAppRefused } from "./lib/web-app-access";
-import { DownloadsPage } from "./pages/Downloads";
-import { IntegrationCallbackPage } from "./pages/integrations/IntegrationCallback";
-import { IntegrationSetupPage } from "./pages/integrations/IntegrationSetup";
-import { McpOAuthCallbackPage } from "./pages/integrations/McpOAuthCallback";
-import { SlackInstallCallbackPage } from "./pages/integrations/SlackInstallCallback";
-import { SharedPagePage } from "./pages/SharedPage";
 import { ShellPage } from "./pages/Shell";
 
+const RemoteMachinePage = lazyComponent(() =>
+  import("./components/RemoteMachine").then((module) => module.RemoteMachinePage),
+);
+const DownloadsPage = lazyComponent(() =>
+  import("./pages/Downloads").then((module) => module.DownloadsPage),
+);
+const IntegrationCallbackPage = lazyComponent(() =>
+  import("./pages/integrations/IntegrationCallback").then(
+    (module) => module.IntegrationCallbackPage,
+  ),
+);
+const IntegrationSetupPage = lazyComponent(() =>
+  import("./pages/integrations/IntegrationSetup").then((module) => module.IntegrationSetupPage),
+);
+const McpOAuthCallbackPage = lazyComponent(() =>
+  import("./pages/integrations/McpOAuthCallback").then((module) => module.McpOAuthCallbackPage),
+);
+const SlackInstallCallbackPage = lazyComponent(() =>
+  import("./pages/integrations/SlackInstallCallback").then(
+    (module) => module.SlackInstallCallbackPage,
+  ),
+);
+const SharedPagePage = lazyComponent(() =>
+  import("./pages/SharedPage").then((module) => module.SharedPagePage),
+);
 const WelcomePage = lazyComponent(() =>
   import("./pages/Welcome").then((module) => module.WelcomePage),
 );

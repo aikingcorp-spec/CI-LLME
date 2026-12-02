@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type { JobPublisher } from "@rakazo/adapter-kit";
 import {
   routineJobKey,
@@ -18,6 +19,9 @@ import {
 import type { PrismaClient, ThreadEvents } from "@rakazo/db";
 import {
   accountDeactivated,
+  appendEventInTransaction,
+  createThreadMessageInTransaction,
+  installedOfficialPackage,
   isUniqueViolation,
   SpaceDeletionInProgressError,
   spaceTakesWork,
@@ -32,10 +36,11 @@ import {
   parseRoutineWatch,
   tickRoutineWatch,
 } from "../../routines/routine-watch.js";
-import { listAgentSkillRecords } from "../../tools/skill-tools.js";
+import { runSkillCatalog } from "../../tools/skill-tools.js";
 import type { ExecutorDeps } from "../executor/executor-deps.js";
 import { notifyRun } from "../lifecycle/run-notifications.js";
 import { wakeRun } from "../wakeups/wake-run.js";
+import { missingCatalogRequirements, selectedRequirements } from "./catalog-requirements.js";
 
 /** A routine run stopped by a transient model error gets one more try this much later. */
 const ROUTINE_RETRY_DELAY_MS = 12 * 60_000;
@@ -202,7 +207,7 @@ export async function wakeRoutine(deps: ExecutorDeps, routineId: string, schedul
   }
   const bot = await deps.prisma.bot.findUnique({
     where: { id: routine.botId },
-    include: { thread: true },
+    include: { thread: true, computer: { select: { kind: true } } },
   });
   if (bot?.archivedAt) {
     // Archiving pauses a bot's routines; re-pause one that slipped back to active.
@@ -215,6 +220,92 @@ export async function wakeRoutine(deps: ExecutorDeps, routineId: string, schedul
   if (!bot?.thread) return;
   const targetThreadId = await routineGroupThreadId(deps.prisma, routine, bot.id);
   const thread = targetThreadId ? { id: targetThreadId } : bot.thread;
+  const pack =
+    bot.templateSnapshot != null
+      ? await installedOfficialPackage(deps.prisma, routine.spaceId, bot.id)
+      : null;
+  const scope = { botId: bot.id, spaceId: routine.spaceId, userId: routine.userId };
+  const skillRecords = await runSkillCatalog(
+    deps.prisma,
+    { ...scope, chatUserId: routine.userId },
+    pack,
+  );
+  const required = selectedRequirements(
+    routine.prompt,
+    skillRecords,
+    routine.officialRoutineName
+      ? pack?.routineRequirements[routine.officialRoutineName]
+      : undefined,
+  );
+  const missing = await missingCatalogRequirements(
+    deps,
+    { ...scope, operationId: routine.id, computerKind: bot.computer?.kind },
+    required,
+  );
+  if (missing.length) {
+    const nextRunAt =
+      routine.watch == null
+        ? nextScheduledRunAt(routine, scheduledAt)
+        : nextRoutineWatchAt(
+            parseRoutineWatch(routine.watch) ?? { everyMinutes: ROUTINE_WATCH_DEFAULT_MINUTES },
+            new Date(Math.max(Date.now(), scheduledAt.getTime())),
+          );
+    const threadId = bot.thread.id;
+    const event = await deps.prisma.$transaction(async (tx) => {
+      if (!(await spaceTakesWork(tx, routine.spaceId))) return;
+      const claimed = await tx.routine.updateMany({
+        where: {
+          id: routine.id,
+          userId: routine.userId,
+          active: true,
+          nextRunAt: scheduledAt,
+          prompt: routine.prompt,
+          bot: { archivedAt: null },
+        },
+        data: { nextRunAt, ...(nextRunAt ? {} : { active: false }) },
+      });
+      if (!claimed.count) return;
+      const clientNonce =
+        "routine-needs:" +
+        routine.id +
+        ":" +
+        createHash("sha256")
+          .update(
+            JSON.stringify(
+              missing
+                .map((b) =>
+                  b.kind === "app_connect"
+                    ? ["app", b.provider]
+                    : b.kind === "catalog_requirement"
+                      ? [b.target, b.name]
+                      : [],
+                )
+                .sort(),
+            ),
+          )
+          .digest("hex");
+      if (await tx.message.findFirst({ where: { threadId, clientNonce }, select: { id: true } }))
+        return null;
+      const message = await createThreadMessageInTransaction(tx, {
+        threadId,
+        botId: bot.id,
+        role: "bot",
+        clientNonce,
+        blocks: missing,
+      });
+      return appendEventInTransaction(tx, {
+        spaceId: routine.spaceId,
+        threadId,
+        botId: bot.id,
+        type: "thread.message.created",
+        payload: { messageId: message.id, role: "bot", blocks: missing },
+      });
+    });
+    if (event !== undefined && nextRunAt)
+      await deps.jobs.enqueue(routineWakeupJob(routine.id, nextRunAt));
+    if (event) await deps.events.notify(threadId, event.seq);
+    return;
+  }
   // A change trigger checks first, without a model; only news becomes a run.
   const watchTick =
     routine.watch == null
@@ -231,10 +322,6 @@ export async function wakeRoutine(deps: ExecutorDeps, routineId: string, schedul
   // already-due run once, then nextRunAt stays null and the routine
   // pauses rather than crash-looping the wakeup job.
   const nextRunAt = watchTick?.run ? watchTick.nextRunAt : nextScheduledRunAt(routine, scheduledAt);
-  const skillRecords = await listAgentSkillRecords(deps.prisma, {
-    spaceId: routine.spaceId,
-    userId: routine.userId,
-  });
   const claimed = await deps.prisma.$transaction(async (tx) => {
     if (!(await spaceTakesWork(tx, routine.spaceId))) return null;
     // The owner is part of the claim: a routine taken over mid-check runs as no one stale.

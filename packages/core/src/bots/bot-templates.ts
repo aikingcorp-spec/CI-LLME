@@ -251,3 +251,19 @@ export function catalogBotAvatar(id: string) {
     imagePath: `/kho-bot/avatars/${encodeURIComponent(id)}.svg`,
   };
 }
+
+export function templateSkillChanges(previous: BotTemplate, latest: BotTemplate) {
+  const old = new Map(previous.skills.map((skill) => [skill.name, skill]));
+  return {
+    added: latest.skills.filter((skill) => !old.has(skill.name)).map((skill) => skill.name),
+    changed: latest.skills
+      .filter((skill) => {
+        const before = old.get(skill.name);
+        return before && (before.body !== skill.body || before.description !== skill.description);
+      })
+      .map((skill) => skill.name),
+    removed: previous.skills
+      .filter((skill) => !latest.skills.some((next) => next.name === skill.name))
+      .map((skill) => skill.name),
+  };
+}

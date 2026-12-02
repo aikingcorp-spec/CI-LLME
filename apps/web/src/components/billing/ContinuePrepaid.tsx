@@ -41,8 +41,12 @@ export function ContinuePrepaid({
         >
           Đưa bot về máy của bạn
         </Button>
-        <Button variant="outline" disabled>
-          Tự vận hành <span className="text-muted-foreground">Chờ hướng dẫn</span>
+        <Button
+          variant="outline"
+          nativeButton={false}
+          render={<a href="https://vnbot.run/tu-van-hanh/" />}
+        >
+          Hướng dẫn tự vận hành
         </Button>
         <a className="underline" href={VNBOT_COMMUNITY_URL}>
           Vào cộng đồng AIKING
@@ -51,6 +55,11 @@ export function ContinuePrepaid({
       {exporting && (
         <div className="space-y-2">
           <p>{PREPAID_BOT_EXPORT_DETAIL}</p>
+          <p>
+            Bạn có thể khôi phục phiên bản Mẫu bot đã sở hữu trong cùng Organization. Trước khi
+            chuyển sang app trên máy của bạn hoặc Docker, hãy tải file bot và sao lưu riêng dữ liệu
+            cần giữ.
+          </p>
           {bots.isLoading && <p>Đang tải danh sách bot…</p>}
           {bots.isError && <p role="alert">Không tải được danh sách bot.</p>}
           {bots.data?.length === 0 && <p>Space này chưa có bot.</p>}

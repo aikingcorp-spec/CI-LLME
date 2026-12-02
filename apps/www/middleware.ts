@@ -47,9 +47,7 @@ export default function middleware(request: Request): Response {
 
   if (representation === "not-acceptable") {
     return new Response(
-      request.method === "HEAD"
-        ? null
-        : "Not acceptable. Request text/html or text/markdown.\n",
+      request.method === "HEAD" ? null : "Not acceptable. Request text/html or text/markdown.\n",
       {
         status: 406,
         headers: {

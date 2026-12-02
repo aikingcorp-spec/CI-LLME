@@ -7,6 +7,7 @@ import { classifyUpdaterFailure } from "./auto-update.js";
 import {
   fetchLinuxUpdateSignature,
   LINUX_UPDATE_PUBLIC_KEY,
+  linuxUpdateMode,
   linuxUpdateSignatureMessage,
   SignatureUnreachableError,
   sha512File,
@@ -36,6 +37,22 @@ function respond(body: string | null, init: ResponseInit = {}) {
 
 afterEach(() => {
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+});
+
+describe("linuxUpdateMode", () => {
+  it("requires signature verification for an AppImage launch", () => {
+    expect(linuxUpdateMode("linux", "/opt/VNBot.AppImage")).toBe("signed-appimage");
+  });
+
+  it("uses manual updates for Linux packages without APPIMAGE", () => {
+    expect(linuxUpdateMode("linux", undefined)).toBe("manual");
+    expect(linuxUpdateMode("linux", "")).toBe("manual");
+  });
+
+  it("leaves the Windows and macOS updaters independent of APPIMAGE", () => {
+    expect(linuxUpdateMode("darwin", "/tmp/VNBot.AppImage")).toBe("system");
+    expect(linuxUpdateMode("win32", undefined)).toBe("system");
+  });
 });
 
 describe("linuxUpdateSignatureMessage", () => {
@@ -192,6 +209,17 @@ describe("fetchLinuxUpdateSignature", () => {
 });
 
 describe("verifyDownloadedLinuxUpdate", () => {
+  it("rejects a Debian package even if its signing message has a valid signature", async () => {
+    const file = path.join(path.dirname(appImage()), "vnbot_1.2.3_amd64.deb");
+    writeFileSync(file, "fake Debian package");
+    const fetchUrl = respond(await signatureFor(file));
+    await expect(
+      verifyDownloadedLinuxUpdate({ version: "1.2.3", downloadedFile: file }, fetchUrl, publicKey),
+    ).rejects.toThrow("Linux update signature cannot be located.");
+    expect(fetchUrl).not.toHaveBeenCalled();
+    expect(existsSync(file)).toBe(false);
+  });
+
   it.each([
     ["a server error", async () => respond("Unavailable", { status: 503 })],
     [

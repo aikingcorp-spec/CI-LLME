@@ -22,6 +22,7 @@ import {
   IntegrationClaimInputSchema,
   PLUGIN_SUBMISSIONS_PATH,
   PluginSubmissionInputSchema,
+  SUBMIT_PLUGIN_URL,
 } from "@rakazo/contracts";
 import { ClientError, pluginCategory } from "@rakazo/core";
 import type { PluginSubmission as PluginSubmissionRow, PrismaClient } from "@rakazo/db";
@@ -226,14 +227,14 @@ export function pluginSubmissionRoutes(
       return c.text("This link was already used or is invalid.", 404);
     }
     if (row.confirmExpiresAt.getTime() < Date.now()) {
-      return c.redirect("https://vnbot.run/help/", 303);
+      return c.redirect(SUBMIT_PLUGIN_URL, 303);
     }
     const confirmed = await deps.prisma.pluginSubmission.updateMany({
       where: { id: row.id, status: "unconfirmed", confirmToken: row.confirmToken },
       data: { status: "pending", confirmToken: null, confirmExpiresAt: null },
     });
     if (confirmed.count > 0) notifyAdmins(row);
-    return c.redirect("https://vnbot.run/help/", 303);
+    return c.redirect(SUBMIT_PLUGIN_URL, 303);
   });
 
   // The marketing site reads this when it builds; a few minutes of staleness is fine.

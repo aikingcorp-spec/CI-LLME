@@ -1,11 +1,20 @@
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { parseTemplateCatalog, templateCatalogListing } from "@rakazo/contracts";
+import {
+  PrivateTemplateContentSchema,
+  parseTemplateCatalog,
+  templateCatalogListing,
+} from "@rakazo/contracts";
 import { BOT_TEMPLATES } from "@rakazo/core";
 import bundled from "@rakazo/core/bot-template-catalog.json" with { type: "json" };
 import { getLogger } from "@rakazo/logging";
-import { expect, it, vi } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { readPremiumCatalogContent } from "./premium-catalog-content.js";
 import { createTemplateCatalog } from "./template-catalog.js";
+
+afterEach(() => vi.unstubAllEnvs());
 
 const entry = {
   ...BOT_TEMPLATES[0],
@@ -73,7 +82,10 @@ it("reads private content only after a grant", async () => {
   vi.stubEnv("COMMERCE_DEMO", "1");
   const catalog = parseTemplateCatalog(bundled, true);
   const entry = catalog.templates.find((t) => t.id === "demo-doi-chieu")!;
-  const listing = templateCatalogListing(catalog, entry);
+  const listing = {
+    ...templateCatalogListing(catalog, entry),
+    premiumPlans: entry.access === "free" ? undefined : entry.access.plans,
+  };
   await expect(readPremiumCatalogContent(listing, () => false)).rejects.toMatchObject({
     kind: "FORBIDDEN",
   });
@@ -83,10 +95,9 @@ it("reads private content only after a grant", async () => {
   );
   const installed = await readPremiumCatalogContent(listing, () => true);
   expect(installed.skills.map((s) => s.name)).toEqual([
-    "Phieu nguon",
     "Doi chieu",
-    "Kiem tra do nhay",
-    "Phan bien ket luan",
+    "Uoc tinh tiet kiem",
+    "Soan thu thuong luong",
   ]);
 });
 
@@ -100,7 +111,64 @@ it("reads the remote catalog ahead of the fallback", async () => {
     name: entry.name,
     sample: entry.sampleResult,
     skills: [],
+    collectionIds: ["demo-van-hanh"],
   });
+});
+
+it("keeps the bundled plan restriction when a v2 listing advertises broader access", async () => {
+  vi.stubEnv("COMMERCE_DEMO", "1");
+  const catalog = parseTemplateCatalog(bundled, true);
+  const entry = catalog.templates.find((item) => item.id === "demo-hien-dien-tim-kiem")!;
+  await expect(
+    readPremiumCatalogContent(
+      { ...templateCatalogListing(catalog, entry), premiumPlans: ["standard", "pro"] },
+      (candidate) => candidate.premiumPlans?.includes("standard") ?? false,
+    ),
+  ).rejects.toMatchObject({ kind: "FORBIDDEN" });
+});
+
+it("resolves an exact private version of a premium entry published only on v2", async () => {
+  const catalog = parseTemplateCatalog(bundled, true);
+  const entry = catalog.templates.find((item) => item.id === "demo-doi-chieu")!;
+  const remote = {
+    ...entry,
+    id: "mau-moi-tu-xa",
+    demo: false,
+    version: 3,
+    basicEdition: undefined,
+  };
+  const read = createTemplateCatalog(async () =>
+    Response.json({ ...catalog, templates: [remote], collections: [], skillPacks: [] }),
+  );
+  const listing = (await read()).find((item) => item.id === remote.id)!;
+  const rows = PrivateTemplateContentSchema.array().parse(
+    JSON.parse(
+      await readFile(
+        new URL("../../../../docs/examples/kho-bot/demo-content.json", import.meta.url),
+        "utf8",
+      ),
+    ),
+  );
+  const exact = rows.find((row) => row.id === entry.id && row.version === entry.version)!;
+  const dir = await mkdtemp(join(tmpdir(), "vnbot-private-catalog-test-"));
+  try {
+    const file = join(dir, "content.json");
+    await writeFile(file, JSON.stringify([{ ...exact, id: remote.id }]));
+    vi.stubEnv("VNBOT_PRIVATE_CATALOG_FILE", file);
+    await expect(readPremiumCatalogContent(listing, () => false)).rejects.toMatchObject({
+      kind: "FORBIDDEN",
+    });
+    await expect(readPremiumCatalogContent(listing, () => true)).resolves.toMatchObject({
+      id: remote.id,
+      version: remote.version,
+      instructions: exact.instructions,
+    });
+    await expect(
+      readPremiumCatalogContent({ ...listing, version: 4 }, () => true),
+    ).rejects.toMatchObject({ kind: "NOT_FOUND" });
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
 });
 
 it("evaluates installation and update grants independently", async () => {

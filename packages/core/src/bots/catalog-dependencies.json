@@ -1,6 +1,144 @@
 {
-  "apps": ["gmail", "googlecalendar", "github", "slack", "notion", "googledocs", "googledrive"],
+  "apps": [
+    "gmail",
+    "googlecalendar",
+    "googlesheets",
+    "googledrive",
+    "googledocs",
+    "googleslides",
+    "github",
+    "notion",
+    "slack",
+    "figma",
+    "linear",
+    "x"
+  ],
   "plugins": [],
   "modelCapabilities": ["image-generation"],
-  "computerKind": ["desktop"]
+  "computerKind": ["desktop"],
+  "demoAudit": {
+    "source": "Tệp 18 vai trò do chủ sản phẩm cung cấp. Chỉ tham khảo phạm vi công việc theo số thứ tự.",
+    "license": "Tệp không nêu giấy phép tái phân phối. Lời dặn, kỹ năng, lịch, ví dụ và tên tiếng Việt được viết mới. Không kèm mã, nội dung gốc, dữ liệu cá nhân hay tài sản của nguồn.",
+    "dependencies": "Cả 18 vai trò chạy với nội dung dán hoặc file. Các ứng dụng liệt kê chỉ là gợi ý, không bắt buộc cài plugin hay dùng tính năng tạo ảnh/video.",
+    "excludedSourceDependencies": [
+      "Ramp",
+      "Ashby",
+      "Gong",
+      "Profound",
+      "Hex",
+      "pstack",
+      "Granola",
+      "Salesforce"
+    ],
+    "roles": [
+      {
+        "sourceRole": 1,
+        "id": "demo-thiet-ke-bot",
+        "tier": "free",
+        "optionalApps": ["googledocs"]
+      },
+      {
+        "sourceRole": 2,
+        "id": "demo-dieu-phoi-du-an",
+        "tier": "standard",
+        "optionalApps": ["notion", "slack"]
+      },
+      {
+        "sourceRole": 3,
+        "id": "demo-tim-khach-si",
+        "tier": "standard",
+        "optionalApps": ["googlesheets", "gmail"]
+      },
+      {
+        "sourceRole": 4,
+        "id": "demo-ke-hoach-tu-khoa",
+        "tier": "free",
+        "optionalApps": ["googlesheets", "googledocs"]
+      },
+      {
+        "sourceRole": 5,
+        "id": "demo-doi-chieu",
+        "tier": "standard",
+        "optionalApps": ["googlesheets", "googledrive", "gmail"]
+      },
+      {
+        "sourceRole": 6,
+        "id": "demo-lich-thu",
+        "tier": "free",
+        "optionalApps": ["gmail", "googlecalendar", "googlesheets"]
+      },
+      {
+        "sourceRole": 7,
+        "id": "demo-anh-bia",
+        "tier": "free",
+        "optionalApps": ["googledrive", "figma"]
+      },
+      {
+        "sourceRole": 8,
+        "id": "demo-ban-giao-thiet-ke",
+        "tier": "standard",
+        "optionalApps": ["figma", "linear"]
+      },
+      {
+        "sourceRole": 9,
+        "id": "demo-theo-doi-cam-ket",
+        "tier": "pro",
+        "optionalApps": ["gmail", "slack", "notion"]
+      },
+      {
+        "sourceRole": 10,
+        "id": "demo-luyen-goi-ban-hang",
+        "tier": "free",
+        "optionalApps": ["googledocs"]
+      },
+      {
+        "sourceRole": 11,
+        "id": "demo-slide-sau-hop",
+        "tier": "standard",
+        "optionalApps": ["googleslides", "googledocs"]
+      },
+      {
+        "sourceRole": 12,
+        "id": "demo-hien-dien-tim-kiem",
+        "tier": "pro",
+        "optionalApps": ["googlesheets"]
+      },
+      {
+        "sourceRole": 13,
+        "id": "demo-dieu-phoi-ky-thuat",
+        "tier": "pro",
+        "optionalApps": ["github", "linear", "notion"]
+      },
+      {
+        "sourceRole": 14,
+        "id": "demo-thiet-ke-tich-hop",
+        "tier": "standard",
+        "optionalApps": ["github", "googledocs"]
+      },
+      {
+        "sourceRole": 15,
+        "id": "demo-ra-soat-trai-nghiem",
+        "tier": "pro",
+        "optionalApps": ["figma", "linear"]
+      },
+      {
+        "sourceRole": 16,
+        "id": "demo-tim-ung-vien",
+        "tier": "pro",
+        "optionalApps": ["googlesheets", "notion"]
+      },
+      {
+        "sourceRole": 17,
+        "id": "demo-doc-nguon",
+        "tier": "free",
+        "optionalApps": ["slack", "googledrive"]
+      },
+      {
+        "sourceRole": 18,
+        "id": "demo-dao-dien-video",
+        "tier": "pro",
+        "optionalApps": ["googledrive", "googledocs", "figma"]
+      }
+    ]
+  }
 }

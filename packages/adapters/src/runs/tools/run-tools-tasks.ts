@@ -43,7 +43,9 @@ import {
   skillReadFromTool,
   skillUpdateFromTool,
 } from "../../tools/skill-tools.js";
+import { missingCatalogRequirements } from "../assembly/catalog-requirements.js";
 import type { RunContext } from "../assembly/run-context.js";
+import { publishMessage } from "../assembly/run-messages.js";
 import type { ToolHandlers } from "./run-tool-gate.js";
 
 /** A command watch may not run what the desktop guard keeps the bot from running itself. */
@@ -84,6 +86,8 @@ export const taskTools: ToolHandlers = {
       spaceId: run.spaceId,
       botId: bot.id,
       userId: run.userId,
+      pickedPrompt:
+        run.trigger === "user" || run.trigger === "follow_up" ? ctx.task.prompt : undefined,
       ...(thread.groupId ? { groupThreadId: thread.id } : {}),
       tools: ctx.tools.offered,
     });
@@ -264,6 +268,9 @@ export const taskTools: ToolHandlers = {
     return skillReadFromTool(
       deps.prisma,
       {
+        botId: run.botId,
+        pickedPrompt:
+          run.trigger === "user" || run.trigger === "follow_up" ? ctx.task.prompt : undefined,
         spaceId: run.spaceId,
         userId: run.userId,
       },
@@ -272,26 +279,49 @@ export const taskTools: ToolHandlers = {
         skillId: args.skillId ? String(args.skillId) : undefined,
         file: args.file ? String(args.file) : undefined,
       },
+      async (requirements) => {
+        const blocks = await missingCatalogRequirements(
+          deps,
+          { ...run, operationId: run.id, computerKind: ctx.computer.kind },
+          [requirements],
+        );
+        if (!blocks.length) return true;
+        await publishMessage(deps, run, "bot", blocks);
+        return false;
+      },
     );
   },
   async skill_create(ctx, call) {
     const { deps, run } = ctx;
     const { args } = call;
-    return call.finish(
-      await skillCreateFromTool(
-        deps.prisma,
-        {
-          spaceId: run.spaceId,
-          userId: run.userId,
-        },
-        {
-          name: args.name ? String(args.name) : undefined,
-          description: args.description ? String(args.description) : undefined,
-          body: args.body ? String(args.body) : undefined,
-          content: args.content ? String(args.content) : undefined,
-        },
-      ),
+    const result = await skillCreateFromTool(
+      deps.prisma,
+      {
+        spaceId: run.spaceId,
+        userId: run.userId,
+      },
+      {
+        botId: run.botId,
+        destination: args.destination === "bot" ? "bot" : "personal",
+        name: args.name ? String(args.name) : undefined,
+        description: args.description ? String(args.description) : undefined,
+        body: args.body ? String(args.body) : undefined,
+        content: args.content ? String(args.content) : undefined,
+      },
     );
+    if (result.ok && typeof result.id === "string" && typeof result.name === "string") {
+      await publishMessage(deps, run, "bot", [
+        {
+          kind: "skill_saved",
+          botId: run.botId,
+          botName: ctx.bot.name,
+          skillId: result.id,
+          name: result.name,
+          destination: args.destination === "bot" ? "bot" : "personal",
+        },
+      ]);
+    }
+    return call.finish(result);
   },
   async skill_update(ctx, call) {
     const { deps, run } = ctx;

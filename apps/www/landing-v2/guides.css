@@ -14,10 +14,12 @@
 .hpanel-shot{margin:22px 0 2px;background:var(--bg-2);border-radius:14px;padding:12px}
 .hpanel-shot img{display:block;max-width:100%;height:auto;margin:0 auto}
 .hpanel-shot figcaption{padding:9px 0 0;font-size:12px;color:var(--muted);text-align:center}
-.guide-command{position:relative;background:var(--bg-2);border:var(--rule);border-radius:12px;padding:17px 100px 17px 16px}
-.guide-command pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:0}
-.guide-command button{position:absolute;right:8px;top:8px;font:inherit;font-size:12px;background:var(--surface);border:var(--rule);color:var(--ink);border-radius:8px;padding:6px 10px;cursor:pointer}
-.guide-command span{font-size:12px}
+.guide-command{position:relative;background:var(--surface);border:var(--rule);border-radius:12px;padding:16px 96px 16px 16px;margin:10px 0 14px}
+.guide-command pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:0;overflow-x:auto;font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,"Liberation Mono",monospace;font-size:13.5px;line-height:1.55}
+.guide-command button{position:absolute;right:10px;top:10px;font:inherit;font-size:12px;font-weight:600;background:var(--bg-2);border:var(--rule);color:var(--ink);border-radius:8px;padding:6px 11px;cursor:pointer}
+.guide-command button:hover{border-color:var(--accent-ink);color:var(--accent-ink)}
+.guide-command span{display:block;font-size:12px;color:var(--accent-ink);margin-top:6px}.guide-command span:empty{display:none}
+.guide-subnote{font-size:14px;color:var(--muted);margin:14px 0 6px}
 .guide-related{padding-top:26px;display:flex;flex-wrap:wrap;gap:9px 18px}
 .guide-related h2{flex-basis:100%}.guide-related a,.guide-pager a,.guide-partner,.guide-actions a{text-underline-offset:3px}
 .guide-related a,.guide-pager a,.guide-partner{font-size:14px}
@@ -47,3 +49,4 @@
 @media(max-width:1000px){.mobile-toc{display:block;border-block:var(--rule);padding:10px 0;margin:16px 0;font-size:14px}.mobile-toc .guide-toc{display:flex;position:static;border:none;padding:0}.mobile-toc .guide-toc strong{display:none}}
 .guide-nav-disclosure{align-self:start;position:sticky;top:94px}.guide-nav-disclosure>summary{display:none}
 @media(max-width:760px){.guide-nav-disclosure{position:static;width:100%;border-bottom:var(--rule)}.guide-nav-disclosure>summary{display:list-item;font-weight:600;padding:9px 0}.docs-side{border:0;padding-block:8px}}
+@media(max-width:560px){.guide-command{padding:46px 14px 14px}.guide-command pre{font-size:12.5px}}

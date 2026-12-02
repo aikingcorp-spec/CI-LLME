@@ -31,7 +31,7 @@ function NavProbe() {
   );
 }
 
-it("lists Messaging before any chat provider is mounted", async () => {
+it("lists Messaging and Benefits when chat and billing providers are unavailable", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const container = document.createElement("div");
   document.body.append(container);
@@ -43,6 +43,7 @@ it("lists Messaging before any chat provider is mounted", async () => {
     const ids = [...container.querySelectorAll("li")].map((item) => item.textContent);
     expect(ids).toContain("messaging");
     expect(ids).not.toContain("billing");
+    expect(ids).toContain("benefits");
     expect(ids).not.toContain("organization");
     expect(ids.indexOf("memory")).toBeLessThan(ids.indexOf("messaging"));
     expect(ids.indexOf("messaging")).toBeLessThan(ids.indexOf("vault"));

@@ -1,27 +1,16 @@
 import { ALTERNATIVES, alternativeMarkdown } from "./alternatives";
+import { BRAND_COLORS, BRAND_LOGOS } from "./brand";
+import { GROK_ALTERNATIVE_MARKDOWN } from "./grok-alternative";
+import { OPENCLAW_MARKDOWN, SELF_HOST_MARKDOWN } from "./guide";
+import { getHomeCopy, HOME_CHANNELS, HOME_FEATURE_KINDS, HOME_MODEL_PROVIDERS } from "./i18n/home";
 import {
   INTEGRATION_PLATFORMS,
   integrationPlatformMarkdown,
   integrationPlatformPath,
   integrationPlatformsHubMarkdown,
 } from "./integration-platforms";
-import { SANDBOXES, sandboxesHubMarkdown, sandboxMarkdown, sandboxPath } from "./sandboxes";
-import {
-  VOICE_PROVIDERS,
-  voiceProviderMarkdown,
-  voiceProviderPath,
-  voiceProvidersHubMarkdown,
-} from "./voice-providers";
-import { BRAND_COLORS, BRAND_LOGOS } from "./brand";
-import { GROK_ALTERNATIVE_MARKDOWN } from "./grok-alternative";
-import { OPENCLAW_MARKDOWN, SELF_HOST_MARKDOWN } from "./guide";
-import {
-  HOME_CHANNELS,
-  HOME_FEATURE_KINDS,
-  HOME_MODEL_PROVIDERS,
-  getHomeCopy,
-} from "./i18n/home";
 import { roundupMarkdown } from "./roundup";
+import { SANDBOXES, sandboxesHubMarkdown, sandboxMarkdown, sandboxPath } from "./sandboxes";
 // Relative source path: the edge middleware bundles this file and cannot resolve workspace packages.
 import {
   APP_URL,
@@ -32,6 +21,12 @@ import {
   PRODUCT_NEWS_URL,
   PRODUCT_SUPPORT_EMAIL,
 } from "./site";
+import {
+  VOICE_PROVIDERS,
+  voiceProviderMarkdown,
+  voiceProviderPath,
+  voiceProvidersHubMarkdown,
+} from "./voice-providers";
 
 export const AGENT_DISCOVERY_LINKS =
   '</llms.txt>; rel="describedby"; type="text/plain", </.well-known/ai-catalog.json>; rel="ai-catalog"; type="application/ai-catalog+json"';
@@ -318,7 +313,10 @@ const MARKDOWN_DOCUMENTS = new Map<string, string>([
   ),
   ...INTEGRATION_PLATFORMS.map(
     (platform) =>
-      [integrationPlatformPath(platform.slug).slice(0, -1), integrationPlatformMarkdown(platform)] as const,
+      [
+        integrationPlatformPath(platform.slug).slice(0, -1),
+        integrationPlatformMarkdown(platform),
+      ] as const,
   ),
   ...SANDBOXES.map(
     (sandbox) => [sandboxPath(sandbox.slug).slice(0, -1), sandboxMarkdown(sandbox)] as const,
@@ -343,10 +341,7 @@ function preferenceFor(accept: string, desiredType: string): MediaPreference {
   let best: MediaPreference = { quality: 0, specificity: -1 };
 
   for (const rawRange of accept.split(",")) {
-    const [rawType = "", ...rawParameters] = rawRange
-      .trim()
-      .toLowerCase()
-      .split(";");
+    const [rawType = "", ...rawParameters] = rawRange.trim().toLowerCase().split(";");
     const [major, minor] = rawType.trim().split("/");
     if (!major || !minor) continue;
 
@@ -360,9 +355,7 @@ function preferenceFor(accept: string, desiredType: string): MediaPreference {
             : -1;
     if (specificity < 0) continue;
 
-    const qualityParameter = rawParameters.find((parameter) =>
-      parameter.trim().startsWith("q="),
-    );
+    const qualityParameter = rawParameters.find((parameter) => parameter.trim().startsWith("q="));
     const parsedQuality = qualityParameter
       ? Number.parseFloat(qualityParameter.trim().slice(2))
       : 1;
@@ -382,9 +375,7 @@ function preferenceFor(accept: string, desiredType: string): MediaPreference {
   return best;
 }
 
-export function negotiateRepresentation(
-  acceptHeader: string | null,
-): Representation {
+export function negotiateRepresentation(acceptHeader: string | null): Representation {
   if (!acceptHeader?.trim()) return "html";
 
   const markdown = preferenceFor(acceptHeader, "text/markdown");
@@ -392,10 +383,7 @@ export function negotiateRepresentation(
 
   if (markdown.quality <= 0 && html.quality <= 0) return "not-acceptable";
   if (markdown.quality > html.quality) return "markdown";
-  if (
-    markdown.quality === html.quality &&
-    markdown.specificity > html.specificity
-  )
+  if (markdown.quality === html.quality && markdown.specificity > html.specificity)
     return "markdown";
   return "html";
 }
@@ -410,11 +398,7 @@ export function getMarkdownAlternate(pathname: string): string | undefined {
   return normalizedPathname === "/" ? "/index.md" : `${normalizedPathname}.md`;
 }
 
-export function markdownResponse(
-  body: string,
-  method = "GET",
-  status = 200,
-): Response {
+export function markdownResponse(body: string, method = "GET", status = 200): Response {
   return new Response(method === "HEAD" ? null : body, {
     status,
     headers: {

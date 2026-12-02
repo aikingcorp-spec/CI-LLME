@@ -9,9 +9,17 @@ import {
   pluginPreviewDto,
   previewPluginInstall,
 } from "@rakazo/adapters";
-import type { Actor, CapabilityInstall, PluginPart } from "@rakazo/contracts";
+import type {
+  Actor,
+  CapabilityInstall,
+  PluginPart,
+  PluginPreview,
+  PluginRuntimePolicy,
+  PluginUpdateCheck,
+} from "@rakazo/contracts";
+import { PluginPreviewSchema, PluginRuntimePolicySchema } from "@rakazo/contracts";
 import { ClientError, installedPluginParts } from "@rakazo/core";
-import type { Prisma, PrismaClient } from "@rakazo/db";
+import type { PrismaClient } from "@rakazo/db";
 import {
   AVAILABILITY_SELECT,
   assertNameFreeWhereAvailable,
@@ -20,6 +28,7 @@ import {
   JsonObject,
   lockOwner,
   NameTakenError,
+  Prisma,
   readJsonColumn,
   runAsSystemInTransaction,
   spaceAvailability,
@@ -31,6 +40,10 @@ export type PluginInstallDeps = {
   secrets: SecretStore;
   fetcher?: PluginRepoFetcher;
   assertEndpoint: (endpoint: string) => Promise<void>;
+  previewPolicy?: (
+    plugin: LoadedPlugin,
+    saved?: PluginRuntimePolicy,
+  ) => Promise<PluginRuntimePolicy & { runtimeNotice?: string; registry?: string }>;
 };
 
 type LoadedPlugin = Awaited<ReturnType<typeof previewPluginInstall>>;
@@ -53,7 +66,7 @@ export function rethrowUnlessPluginSourceFailed(error: unknown, signal?: AbortSi
 async function loadPlugin(
   deps: PluginInstallDeps,
   source: string,
-  digest: string,
+  digest?: string,
   signal?: AbortSignal,
 ): Promise<LoadedPlugin> {
   let plugin: LoadedPlugin;
@@ -63,12 +76,32 @@ async function loadPlugin(
     rethrowUnlessPluginSourceFailed(error, signal);
     throw new ClientError("BAD_REQUEST", "Could not load a supported plugin from this repository");
   }
-  if (plugin.digest !== digest) {
+  if (digest && plugin.digest !== digest) {
     throw new ORPCError("CONFLICT", {
       message: "Plugin content changed; preview and confirm again",
     });
   }
   return plugin;
+}
+
+function installedSource(plugin: LoadedPlugin) {
+  const { gitUrl, subdir } = plugin.source;
+  return gitUrl + (subdir ? `#${subdir}` : "");
+}
+
+export function describePlugin(plugin: LoadedPlugin) {
+  return {
+    ...pluginPreviewDto(plugin),
+    pinnedSource: pinnedSource({
+      source: installedSource(plugin),
+      version: plugin.resolvedSha,
+    }),
+    installedSource: installedSource(plugin),
+  };
+}
+
+function pluginServerSuffix(installId: string, index: number) {
+  return createHash("sha256").update(`${installId}:${index}`).digest("hex").slice(0, 12);
 }
 
 /** Parts the plugin actually has, out of the ones asked for. */
@@ -122,10 +155,10 @@ type InstallPlacement = {
 async function assertSkillNamesFree(
   tx: Prisma.TransactionClient,
   actor: Actor,
-  plugin: LoadedPlugin,
+  skills: LoadedPlugin["skills"],
   install: Pick<InstallPlacement, "spaceId" | "allSpaces" | "availableIn">,
 ) {
-  for (const skill of plugin.skills) {
+  for (const skill of skills) {
     try {
       await assertNameFreeWhereAvailable(
         tx,
@@ -152,10 +185,10 @@ function extraSpaces(install: InstallPlacement) {
 async function addSkills(
   tx: Prisma.TransactionClient,
   install: InstallPlacement,
-  plugin: LoadedPlugin,
+  skills: LoadedPlugin["skills"],
 ) {
   await runAsSystemInTransaction(tx, "add a plugin's skills where it is installed", async () => {
-    for (const skill of plugin.skills) {
+    for (const skill of skills) {
       const row = await tx.agentSkill.create({
         data: {
           spaceId: install.spaceId,
@@ -210,7 +243,7 @@ async function addServerRows(
         },
       });
     // Stable, bounded and collision-resistant; no slug allocation loops.
-    const suffix = createHash("sha256").update(`${installId}:${index}`).digest("hex").slice(0, 12);
+    const suffix = pluginServerSuffix(installId, index);
     const row = await tx.mcpServer.create({
       data: {
         spaceId: install.spaceId,
@@ -312,6 +345,7 @@ export async function installPlugin(
     });
   }
   const plugin = await loadPlugin(deps, input.source, input.pluginDigest, signal);
+  const policy = await deps.previewPolicy?.(plugin);
   const parts = availableParts(plugin, input.pluginParts ?? ["connector", "skills"]);
   if (!parts.length) {
     throw new ORPCError("BAD_REQUEST", {
@@ -320,7 +354,7 @@ export async function installPlugin(
   }
   const servers = parts.includes("connector") ? plugin.mcpServers : [];
   return withPreparedServers(deps, actor, servers, signal, async (prepared) => {
-    const source = plugin.source.gitUrl + (plugin.source.subdir ? `#${plugin.source.subdir}` : "");
+    const source = installedSource(plugin);
     const scope = { spaceId: actor.spaceId, userId: actor.userId };
     try {
       const row = await deps.prisma.$transaction(
@@ -339,7 +373,8 @@ export async function installPlugin(
             throw new ORPCError("CONFLICT", { message: "This plugin is already installed" });
           }
           const everywhere = { spaceId: actor.spaceId, allSpaces: true, availableIn: [] };
-          if (parts.includes("skills")) await assertSkillNamesFree(tx, actor, plugin, everywhere);
+          if (parts.includes("skills"))
+            await assertSkillNamesFree(tx, actor, plugin.skills, everywhere);
           const install = await tx.capabilityInstall.create({
             data: {
               ...scope,
@@ -351,6 +386,7 @@ export async function installPlugin(
               digest: plugin.digest,
               config: {
                 ...pluginPreviewDto(plugin),
+                ...policy,
                 requestedRef: plugin.source.ref ?? null,
                 subdir: plugin.source.subdir ?? null,
                 parts,
@@ -358,7 +394,7 @@ export async function installPlugin(
             },
           });
           const placed = { ...install, availableIn: [] };
-          if (parts.includes("skills")) await addSkills(tx, placed, plugin);
+          if (parts.includes("skills")) await addSkills(tx, placed, plugin.skills);
           await addServers(tx, placed, plugin, prepared);
           return placed;
         },
@@ -378,6 +414,197 @@ export async function installPlugin(
 function pinnedSource(install: { source: string; version: string | null }): string {
   const [repo, subdir] = install.source.split("#");
   return `${repo}@${install.version}${subdir ? `#${subdir}` : ""}`;
+}
+
+function pluginWhere(actor: Actor, id: string) {
+  return { ...availableInSpace(actor), id, kind: "plugin", botId: null };
+}
+
+export async function checkPluginUpdates(
+  deps: PluginInstallDeps,
+  actor: Actor,
+  id: string,
+  registrySource: (source: string, registry: unknown) => Promise<string | undefined>,
+  signal?: AbortSignal,
+): Promise<PluginUpdateCheck> {
+  const install = await deps.prisma.capabilityInstall.findFirst({ where: pluginWhere(actor, id) });
+  if (!install?.version || !install.digest)
+    throw new ClientError("NOT_FOUND", "Plugin is not installed");
+  const config = installConfig(install, "reject");
+  const ref = config.requestedRef;
+  const latest = await registrySource(install.source, config.registry);
+  const source =
+    latest ??
+    (typeof ref === "string" && !/^[a-f0-9]{40}$/.test(ref)
+      ? pinnedSource({ source: install.source, version: ref })
+      : install.source);
+  const plugin = await loadPlugin(deps, source, undefined, signal);
+  const policy = await deps.previewPolicy?.(plugin, PluginRuntimePolicySchema.parse(config));
+  for (const server of plugin.mcpServers) await deps.assertEndpoint(server.endpoint);
+  if (plugin.resolvedSha === install.version && plugin.digest === install.digest)
+    return { status: "current" };
+  return {
+    status: "available",
+    currentVersion: install.version,
+    currentDigest: install.digest,
+    preview: { ...policy, ...describePlugin(plugin) },
+  };
+}
+
+async function updatePluginServers(
+  tx: Prisma.TransactionClient,
+  install: InstallPlacement,
+  oldPreview: PluginPreview,
+  plugin: LoadedPlugin,
+) {
+  const servers = await tx.mcpServer.findMany({
+    where: { installId: install.id, userId: install.userId },
+    select: { id: true, slug: true, endpoint: true, transport: true, revision: true },
+  });
+  const next = new Map(plugin.mcpServers.map((server) => [server.name, server]));
+  if (servers.length !== oldPreview.mcpServers.length || servers.length !== next.size)
+    throw new ClientError("CONFLICT", "The update changes the set of plugin connectors");
+  for (const [index, old] of oldPreview.mcpServers.entries()) {
+    const suffix = pluginServerSuffix(install.id, index);
+    const row = servers.find((server) => server.slug.endsWith(`-${suffix}`));
+    const server = next.get(old.name);
+    // Credentials and OAuth grants can only follow a connector to the same origin and transport.
+    if (
+      !row?.endpoint ||
+      !server ||
+      row.transport !== server.transport ||
+      new URL(row.endpoint).origin !== new URL(server.endpoint).origin
+    )
+      throw new ClientError("CONFLICT", "The update changes a plugin connector's identity");
+    const { count } = await tx.mcpServer.updateMany({
+      where: { id: row.id, revision: row.revision },
+      data: {
+        name: `${plugin.name}: ${server.name}`.slice(0, 120),
+        description: `Installed from plugin ${plugin.name}`,
+        endpoint: server.endpoint,
+        revision: { increment: 1 },
+        healthStatus: "unknown",
+        healthMessage: null,
+        healthToolCount: null,
+        healthCheckedAt: null,
+      },
+    });
+    if (count !== 1)
+      throw new ClientError("CONFLICT", "A plugin connector changed during the update");
+  }
+}
+
+async function updatePluginSkills(
+  tx: Prisma.TransactionClient,
+  actor: Actor,
+  install: InstallPlacement,
+  skills: LoadedPlugin["skills"],
+) {
+  const added = await runAsSystemInTransaction(
+    tx,
+    "refresh the owner's plugin skills",
+    async () => {
+      const owned = { userId: install.userId, installId: install.id };
+      const previous = await tx.agentSkill.findMany({
+        where: owned,
+        select: { id: true, name: true },
+      });
+      const incoming = new Map(skills.map((skill) => [skill.name.toLowerCase(), skill]));
+      const obsolete: string[] = [];
+      for (const old of previous) {
+        const key = old.name.toLowerCase();
+        const skill = incoming.get(key);
+        if (!skill) {
+          obsolete.push(old.id);
+          continue;
+        }
+        incoming.delete(key);
+        await tx.agentSkill.update({
+          where: { id: old.id },
+          data: { ...skill, files: skill.files ?? Prisma.DbNull },
+        });
+      }
+      if (obsolete.length)
+        await tx.agentSkill.deleteMany({ where: { ...owned, id: { in: obsolete } } });
+      return [...incoming.values()];
+    },
+  );
+  await assertSkillNamesFree(tx, actor, added, install);
+  await addSkills(tx, install, added);
+}
+
+export async function updatePlugin(
+  deps: PluginInstallDeps,
+  actor: Actor,
+  input: {
+    id: string;
+    source: string;
+    digest: string;
+    currentVersion: string;
+    currentDigest: string;
+  },
+  signal?: AbortSignal,
+): Promise<CapabilityInstall> {
+  const where = pluginWhere(actor, input.id);
+  const existing = await deps.prisma.capabilityInstall.findFirst({ where });
+  if (!existing) throw new ClientError("NOT_FOUND", "Plugin is not installed");
+  const assertCurrent = (install: { version: string | null; digest: string | null }) => {
+    if (install.version !== input.currentVersion || install.digest !== input.currentDigest)
+      throw new ClientError("CONFLICT", "Plugin changed. Check for updates again");
+  };
+  assertCurrent(existing);
+  const plugin = await loadPlugin(deps, input.source, input.digest, signal);
+  if (plugin.source.ref !== plugin.resolvedSha || installedSource(plugin) !== existing.source)
+    throw new ClientError("BAD_REQUEST", "Confirm the pinned preview of this plugin");
+  const savedPolicy = PluginRuntimePolicySchema.parse(installConfig(existing, "reject"));
+  const policy = await deps.previewPolicy?.(plugin, savedPolicy);
+  for (const server of plugin.mcpServers) await deps.assertEndpoint(server.endpoint);
+  try {
+    return await deps.prisma.$transaction(
+      async (tx) => {
+        await lockPluginInstalls(tx, actor);
+        const install = await tx.capabilityInstall.findFirst({
+          where,
+          include: { availableIn: AVAILABILITY_SELECT },
+        });
+        if (!install) throw new ClientError("NOT_FOUND", "Plugin is not installed");
+        assertCurrent(install);
+        const config = installConfig(install, "reject");
+        const parts = installedPluginParts(config);
+        if (
+          !parts.length ||
+          availableParts(plugin, parts).length !== parts.length ||
+          plugin.skipped.some((part) => part.kind !== "unsupported_field")
+        )
+          throw new ClientError("CONFLICT", "The update cannot install all selected plugin parts");
+        if (install.version === plugin.resolvedSha && install.digest === plugin.digest)
+          return installDto(install);
+        if (parts.includes("connector"))
+          await runAsSystemInTransaction(tx, "refresh the owner's plugin connectors", () =>
+            updatePluginServers(tx, install, PluginPreviewSchema.parse(config), plugin),
+          );
+        if (parts.includes("skills")) await updatePluginSkills(tx, actor, install, plugin.skills);
+        const updated = await tx.capabilityInstall.update({
+          where: { id: install.id },
+          data: {
+            version: plugin.resolvedSha,
+            digest: plugin.digest,
+            config: {
+              ...config,
+              ...pluginPreviewDto(plugin),
+              ...policy,
+              parts,
+            } as Prisma.InputJsonValue,
+          },
+        });
+        return installDto({ ...updated, availableIn: install.availableIn });
+      },
+      { timeout: 60_000 },
+    );
+  } catch (error) {
+    if (!isUniqueViolation(error)) throw error;
+    throw new ClientError("CONFLICT", "A plugin skill name is already in use");
+  }
 }
 
 /**
@@ -402,12 +629,14 @@ export async function setPluginParts(
   if (!existing?.version || !existing.digest)
     throw new ORPCError("NOT_FOUND", { message: "Plugin is not installed" });
   if (!input.parts.length) return null;
-  const current = installedPluginParts(installConfig(existing, "reject"));
+  const existingConfig = installConfig(existing, "reject");
+  const current = installedPluginParts(existingConfig);
   const adding = input.parts.filter((part) => !current.includes(part));
   const removing = current.filter((part) => !input.parts.includes(part));
   const plugin = adding.length
     ? await loadPlugin(deps, pinnedSource(existing), existing.digest, signal)
     : null;
+  if (plugin) await deps.previewPolicy?.(plugin, PluginRuntimePolicySchema.parse(existingConfig));
   const added = plugin ? availableParts(plugin, adding) : [];
   const parts = [...current.filter((part) => !removing.includes(part)), ...added];
   if (!parts.length) return null;
@@ -422,6 +651,8 @@ export async function setPluginParts(
             include: { availableIn: AVAILABILITY_SELECT },
           });
           if (!install) throw new ORPCError("NOT_FOUND", { message: "Plugin is not installed" });
+          if (install.version !== existing.version || install.digest !== existing.digest)
+            throw new ClientError("CONFLICT", "Plugin changed. Reload and try again");
           const owned = { userId: actor.userId, installId: install.id };
           // The plan above was made from an unlocked read; another change since then invalidates it.
           const config = installConfig(install, "reject");
@@ -437,8 +668,8 @@ export async function setPluginParts(
           }
           if (removing.includes("skills")) await tx.agentSkill.deleteMany({ where: owned });
           if (plugin && added.includes("skills")) {
-            await assertSkillNamesFree(tx, actor, plugin, install);
-            await addSkills(tx, install, plugin);
+            await assertSkillNamesFree(tx, actor, plugin.skills, install);
+            await addSkills(tx, install, plugin.skills);
           }
           if (plugin) await addServers(tx, install, plugin, prepared);
           const updated = await tx.capabilityInstall.update({

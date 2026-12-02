@@ -26,7 +26,7 @@
 
 *{box-sizing:border-box}
 html{scroll-behavior:smooth;-webkit-text-size-adjust:100%}
-body{margin:0;font-family:BVP,system-ui,-apple-system,"Segoe UI",sans-serif;background:var(--bg);color:var(--ink);line-height:1.6;font-size:17px;overflow-x:hidden}
+body{margin:0;font-family:BVP,system-ui,-apple-system,"Segoe UI",sans-serif;background:var(--bg);color:var(--ink);line-height:1.6;font-size:17px;overflow-x:clip}
 img{max-width:100%;display:block}
 a{color:inherit}
 :focus-visible{outline:3px solid var(--accent);outline-offset:3px;border-radius:8px}
@@ -381,9 +381,9 @@ summary::-webkit-details-marker{display:none}
 .flyout a:hover{background:var(--bg-2)}.flyout svg{flex:none;color:var(--muted)}
 .nav-mega{position:relative}.mega-panel{left:0;width:min(480px,85vw);display:grid;grid-template-columns:1fr 1fr;gap:18px;padding:16px}.mega-panel>div+div{border-inline-start:var(--rule);padding-inline-start:14px}
 .mega-panel strong{display:block;padding:3px 10px 7px;color:var(--muted);font-size:12px;font-weight:400}
-.download-menu{position:relative}.download-options{width:max-content;max-width:calc(100vw - 32px);min-width:245px;left:0}
-.download-options a>svg:last-child,.unavailable small{margin-inline-start:auto;color:var(--muted)}
-.unavailable small{font-size:11px;font-weight:400}.download-options .download-guide{border-top:var(--rule);margin-top:6px;border-radius:0}
+.download-menu{position:relative}.download-options{width:max-content;max-width:calc(100vw - 32px);min-width:255px;left:0}
+.download-options a>svg:last-child,.download-options a small,.unavailable small{margin-inline-start:auto;color:var(--muted)}
+.download-options a small,.unavailable small{font-size:11px;font-weight:400}.download-options .download-guide{border-top:var(--rule);margin-top:6px;border-radius:0}
 .cta-download .download-menu>summary,.pc-download summary{display:flex;align-items:center;justify-content:center;color:var(--ink);padding:14px 22px;border:var(--rule);border-radius:14px;background:var(--surface);font-weight:700;font-size:16px}
 .pc-download{grid-row:6;margin-top:auto}.cta-download .download-options{top:100%}
 .menu[open]>.menu-panel{overflow:auto;max-height:76dvh;width:min(330px,calc(100vw - 32px))}
@@ -414,7 +414,7 @@ summary::-webkit-details-marker{display:none}
 @media(max-width:760px){.product-bento{grid-template-columns:minmax(0,1fr)}.product-bento>*{grid-column:1}.instrument{gap:20px}.instrument-demo{min-height:0}.instrument-notes{grid-template-columns:1fr;gap:0}.team-scene{order:-2}.model-scene{order:-1}}
 .role-portraits{display:flex;gap:0;align-items:flex-end;margin-top:32px}
 @media(max-width:760px){.role-portraits{margin:12px 0}.role-portraits img{width:68px;height:auto}.cta-download{position:relative;z-index:2}}
-@media(max-width:440px){.hdr-actions{gap:4px}}
+@media(max-width:440px){.hdr-actions{gap:4px}.org-space{flex-wrap:wrap}.release{grid-template-columns:1fr;gap:8px}.news-tag{grid-row:auto}}
 footer{border-top:var(--rule);background:var(--bg-2)}
 .ft{grid-template-columns:repeat(4,minmax(0,1fr));gap:24px 36px}
 .ft>div:first-child{grid-column:1/-1;display:flex;align-items:center;gap:16px;flex-wrap:wrap;border-bottom:var(--rule);padding-bottom:20px}
@@ -424,3 +424,14 @@ footer{border-top:var(--rule);background:var(--bg-2)}
 .discovery-directory a{display:flex;justify-content:space-between;text-decoration:none;border-top:var(--rule);padding:18px 0;font-weight:700}
 .discovery-directory a::after{content:"→";color:var(--accent-ink)}
 @media(max-width:760px){.ft{grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}.ft>div:first-child .by{flex-basis:100%}.ft>div:first-child .socials{margin-left:0}.discovery-directory{grid-template-columns:1fr}}
+
+/* Linux Docker self-host section */
+.docker-guide{max-width:920px}
+.docker-notice{max-width:76ch;margin:0 auto 22px}
+.docker-steps{list-style:none;margin:24px 0 0;padding:0;display:grid;gap:16px}
+.docker-step{background:var(--surface);border:var(--rule);border-radius:18px;padding:clamp(18px,2.4vw,26px)}
+.docker-step h3{margin:0 0 6px;font-size:19px;font-weight:700}
+.docker-step p{margin:0 0 10px;color:var(--muted);font-size:15px}
+.docker-step .guide-command{margin:12px 0 0;background:var(--bg-2)}
+.docker-foot-actions{justify-content:center;margin-top:28px}
+

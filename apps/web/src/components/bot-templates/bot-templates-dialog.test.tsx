@@ -239,11 +239,13 @@ it("C03 previews, defers and confirms the update", async () => {
   await act(async () =>
     container.querySelector<HTMLButtonElement>('[data-testid="bot-template-card"]')!.click(),
   );
+  await act(async () => button("Dùng lời dặn mới")!.click());
   await act(async () => button("Cập nhật")!.click());
   expect(bots.updateFromTemplate).toHaveBeenCalledWith({
     botId: made.id,
     templateId: template.id,
     version: 3,
+    instructions: "replace",
   });
 });
 
