@@ -95,7 +95,7 @@ test("Windows pnpm script entry preserves arguments and process behavior", {
     assert.deepEqual(JSON.parse(launched), expected);
     assert.equal(existsSync(marker), false);
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   }
 });
 
@@ -121,6 +121,6 @@ test("Windows standalone pnpm executable runs directly with its arguments", {
     });
     assert.deepEqual(JSON.parse(output), ["space value", "%literal%"]);
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   }
 });

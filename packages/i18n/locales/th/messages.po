@@ -1690,6 +1690,10 @@ msgstr "จำนวนเงิน"
 msgid "Ẩn"
 msgstr ""
 
+#: apps/web/src/components/DesktopOnly.tsx
+msgid "An account without a Cloud plan runs in the VNBot desktop app on your computer, not in the hosted web workspace."
+msgstr ""
+
 #: apps/web/src/pages/settings/MemorySettingsOverlay.tsx
 msgid "An external memory service for storing and recalling context across chats."
 msgstr "บริการความจำภายนอกสำหรับจัดเก็บและเรียกใช้บริบทข้ามแชท"
@@ -2295,6 +2299,7 @@ msgstr "ที่อยู่สำหรับการเรียกเก็
 
 #: apps/web/src/components/billing/CreditChoice.tsx
 #: apps/web/src/components/billing/PhoneTrialDialog.tsx
+#: apps/web/src/components/billing/SubscriptionGate.tsx
 #: packages/i18n/src/user-error.ts
 msgid "Billing is not available yet"
 msgstr ""
@@ -11735,6 +11740,7 @@ msgstr "เปิดการแจ้งเตือนอีกครั้ง
 #: apps/web/src/components/bot-shares/bot-share-dialog.tsx
 #: apps/web/src/components/computers/CloudComputerSizes.tsx
 #: apps/web/src/components/computers/ComputerDeviceSettings.tsx
+#: apps/web/src/components/DesktopOnly.tsx
 #: apps/web/src/components/DesktopUpdates.tsx
 #: apps/web/src/components/integrations/plugin-marketplace.tsx
 #: apps/web/src/components/integrations/skills-dialog.tsx
@@ -13502,6 +13508,10 @@ msgstr "บทสรุปและข้อเท็จจริง"
 #: packages/i18n/src/cron.ts
 msgid "Sunday"
 msgstr "วันอาทิตย์"
+
+#: apps/web/src/components/DesktopOnly.tsx
+msgid "Support"
+msgstr ""
 
 #: apps/web/src/components/DesktopUpdates.tsx
 msgid "Support info copied."
@@ -15321,6 +15331,14 @@ msgstr ""
 msgid "VNBot Cloud"
 msgstr ""
 
+#: apps/web/src/components/billing/Benefits.tsx
+msgid "VNBot Cloud is coming soon."
+msgstr ""
+
+#: apps/web/src/components/DesktopOnly.tsx
+msgid "VNBot Cloud is coming soon. Download the free VNBot Desktop app for Windows, macOS, and Linux to start right away."
+msgstr ""
+
 #: apps/web/src/pages/auth/Auth.tsx
 msgid "VNBot community"
 msgstr ""
@@ -15957,6 +15975,10 @@ msgstr "เครดิตของผู้ให้บริการเสี
 #: packages/i18n/src/user-error.ts
 msgid "Your voice provider key was rejected."
 msgstr "key ของผู้ให้บริการเสียงถูกปฏิเสธ"
+
+#: apps/web/src/components/DesktopOnly.tsx
+msgid "Zalo community"
+msgstr ""
 
 #: apps/mobile/app/(settings)/model-connection.tsx
 #: apps/web/src/pages/model-settings/connection-controls.tsx

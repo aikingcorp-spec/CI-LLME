@@ -2305,6 +2305,7 @@ msgstr "Billing address"
 
 #: apps/web/src/components/billing/CreditChoice.tsx
 #: apps/web/src/components/billing/PhoneTrialDialog.tsx
+#: apps/web/src/components/billing/SubscriptionGate.tsx
 #: packages/i18n/src/user-error.ts
 msgid "Billing is not available yet"
 msgstr "Billing is not available yet"

@@ -5,25 +5,32 @@ import { t } from "./i18n.js";
 
 let lastError: DiagnosticError | null = null;
 
-const SETUP_MESSAGES = {
-  "access-denied":
-    "Access denied. Ask your VNBot administrator to invite your email, or use an invited address.",
-  "rate-limited": "Too many attempts. Wait a few minutes, then try again.",
-  unavailable: "VNBot is temporarily unavailable. Wait a few minutes, then try again.",
-  timeout: "VNBot took too long to respond. Check your connection, then try again.",
-  offline: "Your computer is offline. Reconnect to the internet, then try again.",
-  "local-startup": "VNBot could not start. Try again.",
-} satisfies Record<Exclude<DiagnosticError, "unreachable" | "rejected">, string>;
-
 export function noteDiagnosticError(code: DiagnosticError) {
   lastError = code;
 }
 
 export function setupDiagnosticError(code: DiagnosticError) {
   noteDiagnosticError(code);
-  if (code === "unreachable") return t("Could not reach that address.");
-  if (code === "rejected") return t("That code was not accepted.");
-  return t(SETUP_MESSAGES[code]);
+  switch (code) {
+    case "unreachable":
+      return t("Could not reach that address.");
+    case "rejected":
+      return t("That code was not accepted.");
+    case "access-denied":
+      return t(
+        "Access denied. Ask your VNBot administrator to invite your email, or use an invited address.",
+      );
+    case "rate-limited":
+      return t("Too many attempts. Wait a few minutes, then try again.");
+    case "unavailable":
+      return t("VNBot is temporarily unavailable. Wait a few minutes, then try again.");
+    case "timeout":
+      return t("VNBot took too long to respond. Check your connection, then try again.");
+    case "offline":
+      return t("Your computer is offline. Reconnect to the internet, then try again.");
+    case "local-startup":
+      return t("VNBot could not start. Try again.");
+  }
 }
 
 export function desktopDiagnostics(local: LocalCheckResults | null, localFailed = false) {

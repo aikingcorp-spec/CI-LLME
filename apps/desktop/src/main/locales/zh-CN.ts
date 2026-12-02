@@ -219,4 +219,22 @@ export const ZH_CN_MESSAGES: Record<string, string> = {
   "Copy Link Address": "拷贝链接地址",
   "Download the latest VNBot installer for Linux from vnbot.run.":
     "请前往 vnbot.run 下载适用于 Linux 的最新 VNBot 安装程序。",
+  "Access denied. Ask your VNBot administrator to invite your email, or use an invited address.":
+    "Access denied. Ask your VNBot administrator to invite your email, or use an invited address.",
+  "Background work could not start. Try again.": "Background work could not start. Try again.",
+  "Bots are still working. Restarting now may interrupt their tasks.":
+    "Bots are still working. Restarting now may interrupt their tasks.",
+  "Close VNBot, then open the new .deb installer to upgrade. Your data in ~/.config/VNBot is kept.":
+    "Close VNBot, then open the new .deb installer to upgrade. Your data in ~/.config/VNBot is kept.",
+  "Too many attempts. Wait a few minutes, then try again.":
+    "Too many attempts. Wait a few minutes, then try again.",
+  "VNBot could not check whether bots are still working. Restarting may interrupt tasks.":
+    "VNBot could not check whether bots are still working. Restarting may interrupt tasks.",
+  "VNBot could not start. Try again.": "VNBot could not start. Try again.",
+  "VNBot is temporarily unavailable. Wait a few minutes, then try again.":
+    "VNBot is temporarily unavailable. Wait a few minutes, then try again.",
+  "VNBot took too long to respond. Check your connection, then try again.":
+    "VNBot took too long to respond. Check your connection, then try again.",
+  "Your computer is offline. Reconnect to the internet, then try again.":
+    "Your computer is offline. Reconnect to the internet, then try again.",
 };

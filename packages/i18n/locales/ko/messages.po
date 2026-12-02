@@ -1696,6 +1696,10 @@ msgstr "금액"
 msgid "Ẩn"
 msgstr ""
 
+#: apps/web/src/components/DesktopOnly.tsx
+msgid "An account without a Cloud plan runs in the VNBot desktop app on your computer, not in the hosted web workspace."
+msgstr ""
+
 #: apps/web/src/pages/settings/MemorySettingsOverlay.tsx
 msgid "An external memory service for storing and recalling context across chats."
 msgstr "여러 채팅에 걸쳐 컨텍스트를 저장하고 불러오는 외부 기억 서비스입니다."
@@ -2301,6 +2305,7 @@ msgstr "청구지 주소"
 
 #: apps/web/src/components/billing/CreditChoice.tsx
 #: apps/web/src/components/billing/PhoneTrialDialog.tsx
+#: apps/web/src/components/billing/SubscriptionGate.tsx
 #: packages/i18n/src/user-error.ts
 msgid "Billing is not available yet"
 msgstr ""
@@ -11741,6 +11746,7 @@ msgstr "알림 다시 켜기"
 #: apps/web/src/components/bot-shares/bot-share-dialog.tsx
 #: apps/web/src/components/computers/CloudComputerSizes.tsx
 #: apps/web/src/components/computers/ComputerDeviceSettings.tsx
+#: apps/web/src/components/DesktopOnly.tsx
 #: apps/web/src/components/DesktopUpdates.tsx
 #: apps/web/src/components/integrations/plugin-marketplace.tsx
 #: apps/web/src/components/integrations/skills-dialog.tsx
@@ -13508,6 +13514,10 @@ msgstr "요약 및 사실"
 #: packages/i18n/src/cron.ts
 msgid "Sunday"
 msgstr "일요일"
+
+#: apps/web/src/components/DesktopOnly.tsx
+msgid "Support"
+msgstr ""
 
 #: apps/web/src/components/DesktopUpdates.tsx
 msgid "Support info copied."
@@ -15327,6 +15337,14 @@ msgstr "VNBot"
 msgid "VNBot Cloud"
 msgstr ""
 
+#: apps/web/src/components/billing/Benefits.tsx
+msgid "VNBot Cloud is coming soon."
+msgstr ""
+
+#: apps/web/src/components/DesktopOnly.tsx
+msgid "VNBot Cloud is coming soon. Download the free VNBot Desktop app for Windows, macOS, and Linux to start right away."
+msgstr ""
+
 #: apps/web/src/pages/auth/Auth.tsx
 msgid "VNBot community"
 msgstr ""
@@ -15963,6 +15981,10 @@ msgstr "음성 서비스 크레딧이 모두 소진되었습니다."
 #: packages/i18n/src/user-error.ts
 msgid "Your voice provider key was rejected."
 msgstr "음성 서비스에서 키를 거부했습니다."
+
+#: apps/web/src/components/DesktopOnly.tsx
+msgid "Zalo community"
+msgstr ""
 
 #: apps/mobile/app/(settings)/model-connection.tsx
 #: apps/web/src/pages/model-settings/connection-controls.tsx

@@ -784,7 +784,8 @@ test("Free members can discover their benefits in Settings", async ({ page }, te
   const settings = await openUserSettings(page);
   await settings.getByTestId("settings-nav-benefits").click();
   await expect(settings.getByRole("heading", { name: "Hệ sinh thái AIKING" })).toBeVisible();
-  await expect(settings.getByRole("link", { name: /Khám phá gói Starter/ })).toBeVisible();
+  await expect(settings.getByText("VNBot Cloud is coming soon.", { exact: true })).toBeVisible();
+  await expect(settings.getByRole("link", { name: /Khám phá gói Starter/ })).toHaveCount(0);
   await captureScreenshot(page, testInfo, "benefits-desktop");
   await page.setViewportSize({ width: 375, height: 812 });
   await expect(settings.getByRole("heading", { name: "Hệ sinh thái AIKING" })).toBeVisible();
