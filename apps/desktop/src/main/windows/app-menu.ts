@@ -75,7 +75,10 @@ export async function confirmUpdateRestart() {
       : stack.managedStackRunning()
         ? null
         : false;
-  if (active === false) return true;
+  if (active === false) {
+    desktop.quitting = true;
+    return true;
+  }
   const options = {
     type: "warning",
     message:
@@ -96,11 +99,17 @@ export async function confirmUpdateRestart() {
     win && !win.isDestroyed()
       ? await dialog.showMessageBox(win, options)
       : await dialog.showMessageBox(options);
-  return response === 1;
+  if (response !== 1) return false;
+  desktop.quitting = true;
+  return true;
 }
 
 export async function installUpdate() {
-  return desktop.desktopUpdater.install();
+  const state = await desktop.desktopUpdater.install();
+  // A failed install stays ready for retry but reports a message. Restore normal
+  // window behavior while the user keeps working after that failure.
+  if (state.phase !== "ready" || state.message !== null) desktop.quitting = false;
+  return state;
 }
 /** Keeps the menu item's label and the Dock or taskbar progress bar in step with the updater. */
 export function followUpdateState(rebuildMenu: () => void) {
