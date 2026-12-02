@@ -108,7 +108,7 @@ msgstr "Kết nối {0}"
 #: apps/mobile/components/cards/SkillSavedCard.tsx
 #: apps/web/src/pages/shell/chat/message-cards.tsx
 msgid "{0} đã học kỹ năng “{1}”."
-msgstr ""
+msgstr "{0} đã học kỹ năng “{1}”."
 
 #. placeholder {0}: draft.source
 #: apps/mobile/components/cards/OutgoingDraftCard.tsx
@@ -1694,7 +1694,7 @@ msgstr "Số tiền"
 
 #: apps/web/src/pages/shell/host-computer-prompt.tsx
 msgid "Ẩn"
-msgstr ""
+msgstr "Ẩn"
 
 #: apps/web/src/components/DesktopOnly.tsx
 msgid "An account without a Cloud plan runs in the VNBot desktop app on your computer, not in the hosted web workspace."
@@ -2202,12 +2202,12 @@ msgstr "Bản"
 
 #: apps/web/src/pages/bot-share/BotSharePage.tsx
 msgid "Bạn cần xác minh email để nhận bot từ link này."
-msgstr ""
+msgstr "Bạn cần xác minh email để nhận bot từ link này."
 
 #: apps/web/src/pages/plugins/use-plugin-connections.ts
 #: apps/web/src/pages/shell/chat/message-cards.tsx
 msgid "Bạn chưa cấp quyền cho ứng dụng."
-msgstr ""
+msgstr "Bạn chưa cấp quyền cho ứng dụng."
 
 #: apps/web/src/components/bot-templates/bot-templates-dialog.tsx
 msgid "Bạn chưa thêm Mẫu bot nào."
@@ -2215,11 +2215,11 @@ msgstr "Bạn chưa thêm Mẫu bot nào."
 
 #: apps/web/src/pages/shell/host-computer-prompt.tsx
 msgid "Bạn có thể chọn Bảo mật dữ liệu trong Cài đặt → Chung."
-msgstr ""
+msgstr "Bạn có thể chọn Bảo mật dữ liệu trong Cài đặt → Chung."
 
 #: apps/web/src/pages/plugins/plugin-library.tsx
 msgid "Bản mới"
-msgstr ""
+msgstr "Bản mới"
 
 #: apps/web/src/components/account/AccountAccess.tsx
 msgid "Bạn sẽ rời toàn bộ Không gian được mời trên máy chủ này. Tài khoản VNBot chính của bạn không bị xoá."
@@ -2227,7 +2227,7 @@ msgstr "Bạn sẽ rời toàn bộ Không gian được mời trên máy chủ 
 
 #: apps/web/src/pages/shell/sidebar/sidebar-footer.tsx
 msgid "Bảng việc"
-msgstr ""
+msgstr "Bảng việc"
 
 #: apps/web/src/pages/shell/bots/avatar-studio-popover.tsx
 msgid "Bánh chưng"
@@ -2247,7 +2247,7 @@ msgstr "Mã QR chuyển khoản ngân hàng"
 
 #: apps/web/src/pages/shell/host-computer-prompt.tsx
 msgid "Bảo mật dữ liệu"
-msgstr ""
+msgstr "Bảo mật dữ liệu"
 
 #: apps/web/src/components/models/ProviderSettingsForm.tsx
 msgid "Base URL"
@@ -2423,7 +2423,7 @@ msgstr "Đã yêu cầu bot soạn bản nháp"
 
 #: apps/web/src/pages/shell/host-computer-prompt.tsx
 msgid "Bot dùng file và ứng dụng ngay trên máy của bạn. Không cần cài thêm."
-msgstr ""
+msgstr "Bot dùng file và ứng dụng ngay trên máy của bạn. Không cần cài thêm."
 
 #: apps/web/src/components/spaces/SharedSpaceRules.tsx
 msgid "Bot dùng tài khoản ứng dụng của người đang nhắn"
@@ -2440,15 +2440,15 @@ msgstr "Bot đang quan sát, chưa hành động"
 
 #: apps/web/src/pages/shell/host-computer-prompt.tsx
 msgid "Bot làm việc ở đâu?"
-msgstr ""
+msgstr "Bot làm việc ở đâu?"
 
 #: apps/web/src/pages/shell/host-computer-prompt.tsx
 msgid "Bot làm việc ở: {label}"
-msgstr ""
+msgstr "Bot làm việc ở: {label}"
 
 #: apps/web/src/pages/shell/host-computer-prompt.tsx
 msgid "Bot làm việc trong máy bot riêng, không truy cập file của bạn. Cần Docker và khoảng 3 GB ổ trống. Nên có 8 GB RAM, máy bot dùng tối đa 2 GB RAM."
-msgstr ""
+msgstr "Bot làm việc trong máy bot riêng, không truy cập file của bạn. Cần Docker và khoảng 3 GB ổ trống. Nên có 8 GB RAM, máy bot dùng tối đa 2 GB RAM."
 
 #: apps/mobile/components/settings/space-bots-model.tsx
 msgid "Bot models"
@@ -2477,7 +2477,7 @@ msgstr "Mã token bot"
 
 #: apps/web/src/pages/shell/host-computer-prompt.tsx
 msgid "Bot và cuộc trò chuyện trên máy này không tự chuyển lên VNBot Cloud."
-msgstr ""
+msgstr "Bot và cuộc trò chuyện trên máy này không tự chuyển lên VNBot Cloud."
 
 #: apps/web/src/pages/routines/routine-editor/model-settings.tsx
 msgid "Bot's model"
@@ -2664,15 +2664,15 @@ msgstr "Cần có"
 
 #: apps/web/src/pages/shell/host-computer-prompt.tsx
 msgid "Cần gói VNBot Cloud. Bot vẫn làm việc trên máy bot đám mây khi bạn tắt máy."
-msgstr ""
+msgstr "Cần gói VNBot Cloud. Bot vẫn làm việc trên máy bot đám mây khi bạn tắt máy."
 
 #: apps/web/src/pages/shell/host-computer-prompt.tsx
 msgid "Cần kết nối mạng để dùng VNBot Cloud."
-msgstr ""
+msgstr "Cần kết nối mạng để dùng VNBot Cloud."
 
 #: apps/web/src/pages/shell/host-computer-prompt.tsx
 msgid "Cần khoảng 3 GB ổ trống cho máy bot."
-msgstr ""
+msgstr "Cần khoảng 3 GB ổ trống cho máy bot."
 
 #: apps/web/src/components/pages/SharePopover.tsx
 msgid "Can view without signing in"
@@ -2836,7 +2836,7 @@ msgstr "Cập nhật"
 
 #: apps/mobile/app/(settings)/bot-template.tsx
 msgid "Cập nhật Mẫu bot?"
-msgstr ""
+msgstr "Cập nhật Mẫu bot?"
 
 #: apps/mobile/lib/vault/secret-destination.ts
 #: apps/mobile/lib/vault/vault.ts
@@ -3047,11 +3047,11 @@ msgstr "Đang kiểm tra…"
 #: apps/mobile/components/cards/SkillSavedCard.tsx
 #: apps/web/src/pages/shell/chat/message-cards.tsx
 msgid "Chỉ giữ cho tôi"
-msgstr ""
+msgstr "Chỉ giữ cho tôi"
 
 #: apps/web/src/pages/shell/bots/bot-file-import.tsx
 msgid "Chọn file khác"
-msgstr ""
+msgstr "Chọn file khác"
 
 #: apps/web/src/components/RemotePortal.tsx
 msgid "Chọn gói để dùng"
@@ -3059,7 +3059,7 @@ msgstr "Chọn gói để dùng"
 
 #: apps/web/src/pages/bot-share/BotSharePage.tsx
 msgid "Chọn gói Starter hoặc gói Team"
-msgstr ""
+msgstr "Chọn gói Starter hoặc gói Team"
 
 #: apps/web/src/pages/shell/meetings/meeting-calendar.tsx
 msgid "Choose"
@@ -3153,7 +3153,7 @@ msgstr "Chưa bật"
 
 #: apps/web/src/pages/shell/host-computer-prompt.tsx
 msgid "Chưa chọn"
-msgstr ""
+msgstr "Chưa chọn"
 
 #: apps/web/src/components/bot-templates/bot-templates-dialog.tsx
 msgid "Chưa có bản mới."
@@ -3192,11 +3192,11 @@ msgstr "Chưa tải được danh sách bản cài. Vui lòng thử lại sau."
 
 #: apps/mobile/app/(settings)/bot-template.tsx
 msgid "Chưa tạo được bản của tôi"
-msgstr ""
+msgstr "Chưa tạo được bản của tôi"
 
 #: apps/web/src/pages/shell/bots/bot-file-import.tsx
 msgid "Chưa xem được file bot."
-msgstr ""
+msgstr "Chưa xem được file bot."
 
 #: apps/web/src/components/RemoteSettings.tsx
 msgid "Chuyển"
@@ -3632,14 +3632,14 @@ msgstr "Máy tính của bot chưa sẵn sàng. Hãy thử lại sau."
 
 #: apps/web/src/components/billing/BillingOverview.tsx
 msgid "Còn {days} ngày"
-msgstr ""
+msgstr "Còn {days} ngày"
 
 #. placeholder {0}: (invoice.amountMinor - invoice.receivedAmount).toLocaleString("vi-VN")
 #. placeholder {0}: remainingAmount.toLocaleString("vi-VN")
 #: apps/web/src/components/billing/BillingOverview.tsx
 #: apps/web/src/pages/billing/PrepaidPaymentPage.tsx
 msgid "Còn thiếu {0} đ"
-msgstr ""
+msgstr "Còn thiếu {0} đ"
 
 #: apps/web/src/pages/space/KnowledgeSection.tsx
 msgid "Confirm delete"
@@ -3662,7 +3662,7 @@ msgstr "Xác nhận gỡ bỏ"
 
 #: apps/web/src/pages/plugins/plugin-library.tsx
 msgid "Cộng đồng"
-msgstr ""
+msgstr "Cộng đồng"
 
 #: apps/mobile/app/(settings)/integrations.tsx
 #: apps/mobile/app/(settings)/messaging.tsx
@@ -5672,7 +5672,7 @@ msgstr "Tùy chỉnh ảnh đại diện bot"
 
 #: apps/web/src/pages/plugins/plugin-library.tsx
 msgid "Đã cài"
-msgstr ""
+msgstr "Đã cài"
 
 #: apps/web/src/pages/auth/Auth.tsx
 msgid "Đã gửi mã mới. Mã cũ không dùng được nữa."
@@ -5686,12 +5686,12 @@ msgstr "Đã kết nối"
 #: apps/mobile/components/cards/SkillSavedCard.tsx
 #: apps/web/src/pages/shell/chat/message-cards.tsx
 msgid "Đã lưu “{0}” vào kỹ năng cá nhân."
-msgstr ""
+msgstr "Đã lưu “{0}” vào kỹ năng cá nhân."
 
 #. placeholder {0}: order.overpaidAmount.toLocaleString("vi-VN")
 #: apps/web/src/pages/billing/PrepaidPaymentPage.tsx
 msgid "Đã nhận thừa {0} đ. AIKING sẽ liên hệ để hoàn lại."
-msgstr ""
+msgstr "Đã nhận thừa {0} đ. AIKING sẽ liên hệ để hoàn lại."
 
 #: apps/web/src/pages/Downloads.tsx
 msgid "Đã sao chép"
@@ -5714,7 +5714,7 @@ msgstr "Đang dùng bản của tôi"
 
 #: apps/web/src/pages/plugins/plugin-library.tsx
 msgid "Đang dùng bản mới nhất."
-msgstr ""
+msgstr "Đang dùng bản mới nhất."
 
 #: apps/web/src/components/RemoteSettings.tsx
 msgid "Đang kết nối"
@@ -5731,11 +5731,11 @@ msgstr "Đang kiểm tra kết nối"
 
 #: apps/web/src/pages/shell/host-computer-prompt.tsx
 msgid "Đang kiểm tra…"
-msgstr ""
+msgstr "Đang kiểm tra…"
 
 #: apps/web/src/pages/plugins/plugin-library.tsx
 msgid "Đang tải plugin"
-msgstr ""
+msgstr "Đang tải plugin"
 
 #: apps/web/src/components/bot-templates/bot-templates-dialog.tsx
 #: apps/web/src/components/RemotePortal.tsx
@@ -5790,7 +5790,7 @@ msgstr "Ngày {days}"
 #: apps/mobile/components/cards/SkillSavedCard.tsx
 #: apps/web/src/pages/shell/chat/message-cards.tsx
 msgid "Dạy cho {0}"
-msgstr ""
+msgstr "Dạy cho {0}"
 
 #: apps/web/src/pages/shell/chat/message-cards.tsx
 msgid "Day-to-day work"
@@ -6317,7 +6317,7 @@ msgstr "Tên hiển thị"
 
 #: apps/web/src/pages/shell/host-computer-prompt.tsx
 msgid "Docker đang tắt."
-msgstr ""
+msgstr "Docker đang tắt."
 
 #: apps/web/src/pages/shell/sidebar/sidebar-footer.tsx
 msgid "Docs"
@@ -6329,7 +6329,7 @@ msgstr "Tài liệu đã thay đổi. Bạn hãy mở lại để sửa bản m�
 
 #: apps/web/src/pages/shell/host-computer-prompt.tsx
 msgid "Đổi"
-msgstr ""
+msgstr "Đổi"
 
 #: apps/web/src/pages/auth/Auth.tsx
 msgid "Đổi email khác"
@@ -6450,11 +6450,11 @@ msgstr "Kéo thả hoặc dán ảnh"
 
 #: apps/web/src/components/RemoteSettings.tsx
 msgid "Dữ liệu của mỗi máy là riêng, không tự đồng bộ giữa các máy."
-msgstr ""
+msgstr "Dữ liệu của mỗi máy là riêng, không tự đồng bộ giữa các máy."
 
 #: apps/mobile/app/(settings)/bot-template.tsx
 msgid "Dùng lời dặn mới"
-msgstr ""
+msgstr "Dùng lời dặn mới"
 
 #: apps/web/src/components/RemotePortal.tsx
 msgid "Dùng thử miễn phí"
@@ -6932,15 +6932,15 @@ msgstr "File {0} GB"
 
 #: apps/web/src/pages/shell/host-computer-prompt.tsx
 msgid "File bot đã làm ở chế độ cũ vẫn ở đó, chế độ mới bắt đầu trống."
-msgstr ""
+msgstr "File bot đã làm ở chế độ cũ vẫn ở đó, chế độ mới bắt đầu trống."
 
 #: apps/web/src/pages/shell/bots/bot-file-import.tsx
 msgid "File bot không hợp lệ."
-msgstr ""
+msgstr "File bot không hợp lệ."
 
 #: apps/web/src/pages/shell/bots/bot-file-import.tsx
 msgid "File bot quá lớn."
-msgstr ""
+msgstr "File bot quá lớn."
 
 #: apps/web/src/pages/routines/routine-editor/trigger-cards.tsx
 msgid "Files or folders on the computer"
@@ -7226,7 +7226,7 @@ msgstr "Đang chuẩn bị"
 
 #: apps/web/src/components/billing/BillingOverview.tsx
 msgid "Gia hạn"
-msgstr ""
+msgstr "Gia hạn"
 
 #: apps/mobile/lib/routines/routine.ts
 #: apps/web/src/pages/routines/routine-editor/add-trigger-menu.tsx
@@ -7237,7 +7237,7 @@ msgstr "Sự kiện Git"
 
 #: apps/mobile/app/(settings)/bot-template.tsx
 msgid "Giữ lời dặn của tôi"
-msgstr ""
+msgstr "Giữ lời dặn của tôi"
 
 #: apps/mobile/app/invite.tsx
 #: apps/web/src/components/spaces/InviteDialog.tsx
@@ -7254,11 +7254,11 @@ msgstr "Đến bot"
 
 #: apps/web/src/components/billing/BillingOverview.tsx
 msgid "Gói của {organizationName}"
-msgstr ""
+msgstr "Gói của {organizationName}"
 
 #: apps/web/src/components/billing/BillingOverview.tsx
 msgid "Gói và thanh toán"
-msgstr ""
+msgstr "Gói và thanh toán"
 
 #: apps/web/src/pages/auth/AdminAccessPage.tsx
 msgid "Grant"
@@ -7320,7 +7320,7 @@ msgstr "Gửi lại mã"
 
 #: apps/web/src/components/billing/BillingOverview.tsx
 msgid "Hạn mức bot làm việc tháng này"
-msgstr ""
+msgstr "Hạn mức bot làm việc tháng này"
 
 #: apps/mobile/app/computer.tsx
 #: apps/web/src/pages/shell/computers/computer-release-actions.tsx
@@ -7351,7 +7351,7 @@ msgstr "Rung phản hồi"
 
 #: apps/web/src/pages/shell/host-computer-prompt.tsx
 msgid "Hãy cập nhật ứng dụng để đổi chế độ."
-msgstr ""
+msgstr "Hãy cập nhật ứng dụng để đổi chế độ."
 
 #: apps/mobile/app/(settings)/mcp-server.tsx
 #: apps/web/src/pages/routines/routine-editor/trigger-cards.tsx
@@ -7403,7 +7403,7 @@ msgstr "Xin chào, tôi là {bot}."
 
 #: apps/mobile/app/(settings)/billing.tsx
 msgid "Hết hạn"
-msgstr ""
+msgstr "Hết hạn"
 
 #: apps/mobile/app/bot-settings.tsx
 msgid "Hi, I'm {name}."
@@ -7558,7 +7558,7 @@ msgstr "Hướng dẫn"
 
 #: apps/web/src/pages/shell/host-computer-prompt.tsx
 msgid "Hướng dẫn cài Docker"
-msgstr ""
+msgstr "Hướng dẫn cài Docker"
 
 #: apps/web/src/components/account/AccountAccess.tsx
 #: apps/web/src/components/RemoteSettings.tsx
@@ -8015,7 +8015,7 @@ msgstr "Kho bot"
 
 #: apps/web/src/pages/shell/host-computer-prompt.tsx
 msgid "Khởi động lại và thử lại"
-msgstr ""
+msgstr "Khởi động lại và thử lại"
 
 #: apps/mobile/app/(settings)/bot-template.tsx
 #: apps/web/src/components/bot-templates/bot-templates-dialog.tsx
@@ -8024,11 +8024,11 @@ msgstr "Không cập nhật được bot"
 
 #: apps/web/src/pages/shell/host-computer-prompt.tsx
 msgid "Không khởi động được dịch vụ máy bot. Hãy khởi động lại ứng dụng."
-msgstr ""
+msgstr "Không khởi động được dịch vụ máy bot. Hãy khởi động lại ứng dụng."
 
 #: apps/web/src/pages/shell/host-computer-prompt.tsx
 msgid "Không lưu được chế độ"
-msgstr ""
+msgstr "Không lưu được chế độ"
 
 #: apps/web/src/components/bot-templates/bot-templates-dialog.tsx
 msgid "Không mở được bot"
@@ -8049,12 +8049,12 @@ msgstr "Không tạo được bot"
 
 #: apps/web/src/pages/plugins/plugin-library.tsx
 msgid "Không thể cập nhật plugin."
-msgstr ""
+msgstr "Không thể cập nhật plugin."
 
 #: apps/web/src/pages/plugins/use-plugin-connections.ts
 #: apps/web/src/pages/shell/chat/message-cards.tsx
 msgid "Không thể kết nối ứng dụng."
-msgstr ""
+msgstr "Không thể kết nối ứng dụng."
 
 #: apps/web/src/components/account/AccountAccess.tsx
 msgid "Không thể rời khỏi máy chủ này"
@@ -8066,19 +8066,19 @@ msgstr "Không tìm thấy Mẫu bot này."
 
 #: apps/web/src/pages/plugins/plugin-library.tsx
 msgid "Không tìm thấy plugin."
-msgstr ""
+msgstr "Không tìm thấy plugin."
 
 #: apps/web/src/pages/shell/host-computer-prompt.tsx
 msgid "Khuyên dùng"
-msgstr ""
+msgstr "Khuyên dùng"
 
 #: apps/web/src/pages/plugins/plugin-library.tsx
 msgid "Kiểm tra cập nhật"
-msgstr ""
+msgstr "Kiểm tra cập nhật"
 
 #: apps/mobile/app/(settings)/bot-template.tsx
 msgid "Kiến thức thiết lập"
-msgstr ""
+msgstr "Kiến thức thiết lập"
 
 #: apps/mobile/app/(settings)/vault.tsx
 msgid "Kind"
@@ -8245,11 +8245,11 @@ msgstr "Liên kết tin nhắn riêng"
 
 #: apps/web/src/pages/bot-share/BotSharePage.tsx
 msgid "Link này đã bị thu hồi."
-msgstr ""
+msgstr "Link này đã bị thu hồi."
 
 #: apps/web/src/pages/bot-share/BotSharePage.tsx
 msgid "Link này đã hết lượt nhận."
-msgstr ""
+msgstr "Link này đã hết lượt nhận."
 
 #: apps/web/src/lib/builtin-tool-labels.ts
 msgid "List calendar events"
@@ -8502,7 +8502,7 @@ msgstr "Thấp"
 
 #: apps/web/src/components/billing/BillingOverview.tsx
 msgid "Lưu trữ"
-msgstr ""
+msgstr "Lưu trữ"
 
 #: apps/mobile/app/artifacts.tsx
 #: apps/web/src/pages/space/Artifacts.tsx
@@ -8638,23 +8638,23 @@ msgstr "Số token đầu ra tối đa phải nhỏ hơn giới hạn ngữ cả
 #. placeholder {0}: (usage.computerBytes / 1e9).toLocaleString("vi-VN")
 #: apps/web/src/components/billing/BillingOverview.tsx
 msgid "Máy bot {0} GB"
-msgstr ""
+msgstr "Máy bot {0} GB"
 
 #: apps/web/src/pages/shell/host-computer-prompt.tsx
 msgid "Máy bot chưa bật, nhờ chủ máy chọn Bảo mật dữ liệu"
-msgstr ""
+msgstr "Máy bot chưa bật, nhờ chủ máy chọn Bảo mật dữ liệu"
 
 #: apps/web/src/components/computers/BackupWarning.tsx
 msgid "Máy bot chưa được sao lưu ({size} / giới hạn {limit})."
-msgstr ""
+msgstr "Máy bot chưa được sao lưu ({size} / giới hạn {limit})."
 
 #: apps/web/src/components/computers/BackupWarning.tsx
 msgid "Máy bot chưa được sao lưu vì vượt giới hạn {limit}."
-msgstr ""
+msgstr "Máy bot chưa được sao lưu vì vượt giới hạn {limit}."
 
 #: apps/web/src/pages/shell/host-computer-prompt.tsx
 msgid "Máy bot chưa sẵn sàng"
-msgstr ""
+msgstr "Máy bot chưa sẵn sàng"
 
 #: apps/web/src/pages/Downloads.tsx
 msgid "Máy chủ Linux (Debian, Ubuntu): chạy lệnh này để cài hoặc cập nhật."
@@ -8662,7 +8662,7 @@ msgstr "Máy chủ Linux (Debian, Ubuntu): chạy lệnh này để cài hoặc 
 
 #: apps/web/src/pages/shell/host-computer-prompt.tsx
 msgid "Máy chưa cài Docker."
-msgstr ""
+msgstr "Máy chưa cài Docker."
 
 #: apps/mobile/app/(settings)/bot-template.tsx
 #: apps/web/src/components/bot-templates/bot-templates-dialog.tsx
@@ -8687,7 +8687,7 @@ msgstr "Máy này đang tắt hoặc mất mạng."
 
 #: packages/i18n/src/computer-usage.ts
 msgid "Máy nhỏ"
-msgstr ""
+msgstr "Máy nhỏ"
 
 #: apps/web/src/components/models/ProviderSettingsForm.tsx
 msgid "MCP endpoint"
@@ -9095,7 +9095,7 @@ msgstr "Điểm tin buổi sáng"
 
 #: apps/web/src/pages/plugins/plugin-library.tsx
 msgid "Một số nguồn plugin chưa tải được."
-msgstr ""
+msgstr "Một số nguồn plugin chưa tải được."
 
 #: apps/mobile/components/models/model-role-settings.tsx
 #: apps/web/src/pages/model-settings/ModelRoleSettings.tsx
@@ -9138,7 +9138,7 @@ msgstr "Máy tính của tôi"
 
 #: apps/web/src/components/billing/PlanControls.tsx
 msgid "Năm"
-msgstr ""
+msgstr "Năm"
 
 #: apps/mobile/app/(settings)/mcp-server.tsx
 #: apps/mobile/app/(settings)/organization.tsx
@@ -9449,12 +9449,12 @@ msgstr "Ngoại tuyến"
 
 #: apps/web/src/pages/shell/bots/bot-file-import.tsx
 msgid "Nhận bot"
-msgstr ""
+msgstr "Nhận bot"
 
 #: apps/web/src/pages/shell/bots/agent-import.tsx
 #: apps/web/src/pages/shell/bots/bot-file-import.tsx
 msgid "Nhập file bot"
-msgstr ""
+msgstr "Nhập file bot"
 
 #. placeholder {0}: email.trim()
 #: apps/web/src/pages/auth/Auth.tsx
@@ -10531,11 +10531,11 @@ msgstr "Mã truy cập cá nhân"
 
 #: apps/web/src/pages/shell/bots/bot-file-import.tsx
 msgid "Phiên bản file bot chưa được hỗ trợ."
-msgstr ""
+msgstr "Phiên bản file bot chưa được hỗ trợ."
 
 #: apps/web/src/pages/shell/host-computer-prompt.tsx
 msgid "Phiên bản này chưa hỗ trợ máy bot riêng trên hệ điều hành này."
-msgstr ""
+msgstr "Phiên bản này chưa hỗ trợ máy bot riêng trên hệ điều hành này."
 
 #: apps/mobile/components/vault/vault-item-editor.tsx
 #: apps/mobile/components/vault/vault-item-sheet.tsx
@@ -10639,7 +10639,7 @@ msgstr "URL GitHub của tiện ích mở rộng"
 
 #: apps/web/src/pages/plugins/plugin-library.tsx
 msgid "Plugin này không chạy trên bản VNBot hiện tại."
-msgstr ""
+msgstr "Plugin này không chạy trên bản VNBot hiện tại."
 
 #: apps/web/src/pages/plugins/AdminPluginsPage.tsx
 msgid "Plugin submissions"
@@ -10880,7 +10880,7 @@ msgstr "Trích dẫn đoạn chọn"
 #: apps/mobile/app/(settings)/_layout.tsx
 #: apps/mobile/app/(settings)/account.tsx
 msgid "Quyền lợi"
-msgstr ""
+msgstr "Quyền lợi"
 
 #: apps/mobile/app/(settings)/account.tsx
 msgid "Rate VNBot"
@@ -12029,7 +12029,7 @@ msgstr "Sao chép lệnh"
 
 #: apps/web/src/components/billing/BillingOverview.tsx
 msgid "Sắp đầy: xóa bớt file hoặc nâng gói"
-msgstr ""
+msgstr "Sắp đầy: xóa bớt file hoặc nâng gói"
 
 #: packages/i18n/src/cron.ts
 msgid "Saturday"
@@ -12037,7 +12037,7 @@ msgstr "Thứ Bảy"
 
 #: apps/web/src/pages/bot-share/BotSharePage.tsx
 msgid "Sau khi thanh toán, VNBot sẽ mở lại link này để bạn nhận bot."
-msgstr ""
+msgstr "Sau khi thanh toán, VNBot sẽ mở lại link này để bạn nhận bot."
 
 #: apps/mobile/app/(settings)/mcp-server.tsx
 #: apps/mobile/app/(settings)/memory-note.tsx
@@ -13607,11 +13607,11 @@ msgstr "Bảng"
 
 #: apps/web/src/pages/shell/host-computer-prompt.tsx
 msgid "Tài khoản chưa có quyền dùng Docker Desktop."
-msgstr ""
+msgstr "Tài khoản chưa có quyền dùng Docker Desktop."
 
 #: apps/web/src/pages/shell/host-computer-prompt.tsx
 msgid "Tài khoản chưa có quyền dùng Docker. Chạy lệnh sau, đăng xuất, đăng nhập lại rồi khởi động lại ứng dụng."
-msgstr ""
+msgstr "Tài khoản chưa có quyền dùng Docker. Chạy lệnh sau, đăng xuất, đăng nhập lại rồi khởi động lại ứng dụng."
 
 #: apps/web/src/pages/Downloads.tsx
 msgid "Tải về"
@@ -13630,7 +13630,7 @@ msgstr "Tiếp quản"
 
 #: apps/web/src/components/billing/PlanControls.tsx
 msgid "tặng 2 tháng"
-msgstr ""
+msgstr "tặng 2 tháng"
 
 #: apps/mobile/app/(settings)/bot-template.tsx
 #: apps/web/src/components/bot-templates/bot-templates-dialog.tsx
@@ -13726,7 +13726,7 @@ msgstr "Tham gia {spaceName}"
 
 #: apps/web/src/components/billing/PlanControls.tsx
 msgid "Tháng"
-msgstr ""
+msgstr "Tháng"
 
 #: apps/web/src/components/spaces/SharedSpaceRules.tsx
 msgid "Thành viên cùng thấy các cuộc trò chuyện, bot và trí nhớ ở đây"
@@ -13950,7 +13950,7 @@ msgstr "Mô hình riêng của các bot đã được xóa. Bạn có thể ch�
 #: apps/mobile/app/index.tsx
 #: apps/web/src/pages/Shell.tsx
 msgid "Thêm nhân viên từ Kho bot"
-msgstr ""
+msgstr "Thêm nhân viên từ Kho bot"
 
 #: apps/web/src/pages/shell/bots/use-agent-import-source.ts
 msgid "These files are too large to import."
@@ -14359,7 +14359,7 @@ msgstr "Thử lại"
 #: apps/web/src/pages/plugins/plugin-library.tsx
 #: apps/web/src/pages/shell/sidebar/sidebar-footer.tsx
 msgid "Thử nghiệm"
-msgstr ""
+msgstr "Thử nghiệm"
 
 #: packages/i18n/src/cron.ts
 msgid "Thursday"
@@ -14371,11 +14371,11 @@ msgstr "Phiếu việc"
 
 #: apps/web/src/pages/shell/host-computer-prompt.tsx
 msgid "Tiện lợi"
-msgstr ""
+msgstr "Tiện lợi"
 
 #: apps/web/src/pages/plugins/plugin-library.tsx
 msgid "Tìm plugin"
-msgstr ""
+msgstr "Tìm plugin"
 
 #: apps/mobile/components/routines/routine-schedule-editor.tsx
 #: apps/web/src/pages/routines/RoutineSchedule.tsx
@@ -14582,7 +14582,7 @@ msgstr "Đối xử như một người"
 
 #: apps/web/src/pages/shell/host-computer-prompt.tsx
 msgid "Trên Ubuntu hoặc Debian, chạy lệnh sau."
-msgstr ""
+msgstr "Trên Ubuntu hoặc Debian, chạy lệnh sau."
 
 #: apps/web/src/components/billing/BillingOverview.tsx
 #: apps/web/src/pages/settings/BillingSettingsPanel.tsx
@@ -14737,7 +14737,7 @@ msgstr "Hoàn tác"
 
 #: apps/web/src/pages/shell/host-computer-prompt.tsx
 msgid "Ứng dụng đã thử khởi động Docker. Hãy mở Docker rồi khởi động lại ứng dụng."
-msgstr ""
+msgstr "Ứng dụng đã thử khởi động Docker. Hãy mở Docker rồi khởi động lại ứng dụng."
 
 #: apps/web/src/components/bot-templates/bot-templates-dialog.tsx
 msgid "Ứng dụng kết nối"
@@ -15717,7 +15717,7 @@ msgstr "Đang viết mã trang"
 
 #: apps/web/src/pages/shell/host-computer-prompt.tsx
 msgid "Xác nhận"
-msgstr ""
+msgstr "Xác nhận"
 
 #: apps/mobile/app/(settings)/bot-template.tsx
 #: apps/web/src/components/billing/BillingOverview.tsx
@@ -15727,15 +15727,15 @@ msgstr "Xem gói"
 
 #: apps/web/src/pages/plugins/plugin-library.tsx
 msgid "Xem thêm"
-msgstr ""
+msgstr "Xem thêm"
 
 #: apps/web/src/components/computers/BackupWarning.tsx
 msgid "Xóa bớt file trong máy bot để sao lưu lại."
-msgstr ""
+msgstr "Xóa bớt file trong máy bot để sao lưu lại."
 
 #: apps/web/src/pages/shell/bots/bot-panel.tsx
 msgid "Xuất file bot"
-msgstr ""
+msgstr "Xuất file bot"
 
 #: packages/i18n/src/billing.ts
 msgid "year"
