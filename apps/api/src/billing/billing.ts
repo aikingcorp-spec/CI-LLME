@@ -60,6 +60,7 @@ import {
   organizationSeatCount,
   ownedBillingAccounts,
   personalOrganizationIds,
+  prepaidRetentionEndsAt,
   publishOrganizationChange,
   releaseByokTrialCheckout,
   releaseByokTrialCheckouts,
@@ -84,6 +85,7 @@ import {
 import type { UnderLease } from "./checkout-lease.js";
 import { withCheckoutLease } from "./checkout-lease.js";
 import { readCloudComputers, readComputerUsage, saveCloudComputerSize } from "./computer-usage.js";
+import { demoPioneer } from "./demo-launch.js";
 import { createPartnerSales } from "./partner-sales.js";
 import { schedulePlanStartEmails } from "./plan-start-emails.js";
 import { createPrepaidBilling } from "./prepaid-billing.js";
@@ -386,7 +388,6 @@ export function createBillingService(deps: {
   const prepaidBilling = createPrepaidBilling({
     ...deps,
     prepaid,
-    fallbackCurrency,
     loadByokCatalog,
     organization,
     managedOrganization,
@@ -404,7 +405,7 @@ export function createBillingService(deps: {
     interval: ByokInterval = "month",
     tier: ByokTier = "standard",
   ) {
-    if (prepaid && provider.createPrepaidPayment) {
+    if (prepaid) {
       const order = await prepaidBilling.createPrepaidOrderForOrganization(
         actor,
         organizationId,
@@ -556,9 +557,11 @@ export function createBillingService(deps: {
           organizationOwnerHadTrial(prisma, organizationId, "byok"),
           loadByokCatalog(),
         ]);
+      const retentionDeadline = prepaidRetentionEndsAt(account);
       const effectiveStatus = effectiveBillingStatus(account);
       const catalogCurrency = catalog?.currency ?? fallbackCurrency;
-      const defaultMonthlyPrice = catalogTierPrice("standard", "month", catalog);
+      const defaultMonthlyPrice =
+        prepaid && !catalog ? null : catalogTierPrice("standard", "month", catalog);
       const freeUntil =
         credits.mode === "byok" &&
         defaultMonthlyPrice !== null &&
@@ -632,6 +635,10 @@ export function createBillingService(deps: {
         seats,
         ...(plan && { memberUsagePercent: Math.round((seats * 100) / plan.memberLimit) }),
         ...(prepaid && {
+          demoPioneer: await demoPioneer(prisma, organizationId),
+          ...(retentionDeadline && {
+            retentionEndsAt: retentionDeadline.toISOString(),
+          }),
           contactPlan: { name: "Business" as const, checkout: false as const, price: null },
           hostedMedia: PREPAID_HOSTED_MEDIA,
           ...(computerAllowance && {
@@ -642,7 +649,7 @@ export function createBillingService(deps: {
               },
             }),
             ...(computerAllowance.limitMicros > 0 && {
-              computerUsagePercent: Math.round(
+              computerUsagePercent: Math.floor(
                 (computerAllowance.usedMicros * 100) / computerAllowance.limitMicros,
               ),
             }),
@@ -816,7 +823,10 @@ export function createBillingService(deps: {
 
     status: readStatus,
     createOrder: prepaidBilling.createOrder,
+    requestCompanyInvoice: prepaidBilling.requestCompanyInvoice,
     getOrder: prepaidBilling.getOrder,
+    createDemoOrder: prepaidBilling.createDemoOrder,
+    demoQuote: prepaidBilling.demoQuote,
     listInvoices: prepaidBilling.listInvoices,
     settlePrepaidTransfer: prepaidBilling.settlePrepaidTransfer,
     requestTrialCode: prepaidBilling.requestTrialCode,

@@ -162,12 +162,20 @@ const payloadSchemas = {
     ticketId: z.string().min(1),
     tokenDigest: z.string().min(1),
   }),
-  "email.plan_expiry": z.object({
-    kind: z.literal("plan-expiry"),
-    organizationId: z.string().min(1),
-    orderId: z.string().min(1),
-    day: z.literal(PREPAID_REMINDER_DAYS),
-  }),
+  "email.plan_expiry": z.union([
+    z.object({
+      kind: z.literal("plan-expiry"),
+      organizationId: z.string().min(1),
+      orderId: z.string().min(1),
+      day: z.literal(PREPAID_REMINDER_DAYS),
+    }),
+    z.object({
+      kind: z.literal("plan-expiry"),
+      organizationId: z.string().min(1),
+      trialEndsAt: z.iso.datetime(),
+      day: z.literal(0),
+    }),
+  ]),
   "email.lifecycle": z.object({
     kind: LifecycleEmailKind,
     organizationId: z.string().min(1),
@@ -624,12 +632,14 @@ export function lifecycleEmailJob(
   payload: BackgroundJobPayloads["email.lifecycle" | "email.plan_expiry"],
   availableAt: Date,
 ): BackgroundJob {
-  if ("orderId" in payload)
+  if ("day" in payload)
     return {
       name: "email.plan_expiry",
       payload,
       availableAt,
-      replaceKey: `email.lifecycle:plan-expiry:${payload.orderId}:${payload.day}`,
+      replaceKey: payload.trialEndsAt
+        ? `email.lifecycle:trial-end:${payload.organizationId}:${payload.trialEndsAt}`
+        : `email.lifecycle:plan-expiry:${payload.orderId}:${payload.day}`,
       maxAttempts: LIFECYCLE_EMAIL_MAX_ATTEMPTS,
     };
   return {

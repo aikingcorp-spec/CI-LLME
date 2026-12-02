@@ -396,6 +396,11 @@ export default function Account() {
             href: "/spaces",
             icon: { ios: "square.stack", android: "layers-outline" },
           })}
+          {settingsLink({
+            title: t`Quyền lợi`,
+            href: "/benefits",
+            icon: { ios: "gift", android: "gift-outline" },
+          })}
           {me?.billingEnabled
             ? settingsLink({
                 title: t`Billing`,

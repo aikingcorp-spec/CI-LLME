@@ -1,6 +1,10 @@
 // @vitest-environment jsdom
 import type { Bot, BotTemplateListing } from "@rakazo/contracts";
-import { BOT_TEMPLATE_CHANGED, TemplateCatalogSchema } from "@rakazo/contracts";
+import {
+  BOT_TEMPLATE_CHANGED,
+  parseTemplateCatalog,
+  templateCatalogListing,
+} from "@rakazo/contracts";
 import bundled from "@rakazo/core/bot-template-catalog.json" with { type: "json" };
 import { deferred } from "@rakazo/core/test-async";
 import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
@@ -41,6 +45,7 @@ vi.mock("@rakazo/ui-web", () => {
     }: ComponentProps<"button"> & { variant?: string; size?: string }) => (
       <button type="button" {...props} />
     ),
+    BotAvatar: () => <span />,
     Dialog: Box,
     DialogClose: () => null,
     DialogContent: Box,
@@ -194,8 +199,9 @@ it("does not open a bot that arrives after the templates were closed", async () 
 });
 
 it("C01 renders the Vietnamese offline catalog returned by the API", async () => {
-  const rows = TemplateCatalogSchema.parse(bundled).templates.map((entry) => ({
-    ...entry,
+  const catalog = parseTemplateCatalog(bundled);
+  const rows = catalog.templates.map((entry) => ({
+    ...templateCatalogListing(catalog, entry),
     botId: null,
   }));
   await render(rows[0], false, rows.slice(1));
@@ -215,6 +221,7 @@ it("C02 filters categories and opens pricing for a locked card", async () => {
   const card = container.querySelector<HTMLButtonElement>('[data-testid="bot-template-card"]')!;
   expect(card.textContent).toContain("Có trong gói Team");
   await act(async () => card.click());
+  await act(async () => button("Xem gói")?.click());
   expect(onPricing).toHaveBeenCalled();
   expect(bots.createFromTemplate).not.toHaveBeenCalled();
 });
@@ -243,4 +250,22 @@ it("C03 previews, defers and confirms the update", async () => {
 it("shows the preparation note once beside a sparse catalog", async () => {
   await render(template, false);
   expect(container.textContent?.split("Bộ mẫu mới đang được soạn.")).toHaveLength(2);
+});
+
+it("filters installed versions and available updates separately", async () => {
+  await render(template, false, [
+    {
+      ...template,
+      id: "installed",
+      name: "Đã cài",
+      botId: "bot-1",
+      installedVersion: 2,
+      previous: { ...template, version: 2 },
+    },
+  ]);
+  await act(async () => button("Của tôi")!.click());
+  expect(container.querySelectorAll('[data-testid="bot-template-card"]')).toHaveLength(1);
+  expect(container.textContent).toContain("Bản 2");
+  await act(async () => button("Có bản mới (1)")!.click());
+  expect(container.querySelectorAll('[data-testid="bot-template-card"]')).toHaveLength(1);
 });

@@ -78,6 +78,23 @@ export function prepaidPlanChange(
   return next.interval === "year" ? "upgrade" : "downgrade";
 }
 
+export const PREPAID_RETENTION_MS = 30 * 86_400_000;
+export function prepaidRetentionEndsAt(
+  account: {
+    prepaid: boolean;
+    status: string | null;
+    trialEndsAt: Date | null;
+    paidAt: Date | null;
+    retentionEndsAt: Date | null;
+  } | null,
+) {
+  if (!account?.prepaid) return null;
+  if (account.retentionEndsAt) return account.retentionEndsAt;
+  return account.status === "trialing" && !account.paidAt && account.trialEndsAt
+    ? new Date(+account.trialEndsAt + PREPAID_RETENTION_MS)
+    : null;
+}
+
 /** The paid plan running now; a trial or a lapsed plan is none. */
 export function runningPrepaidPlan(
   account: {
@@ -124,6 +141,20 @@ export async function prepaidRemainingValue(
       },
     }),
   );
+  return remainingPrepaidPeriodValue(orders, now);
+}
+
+export function remainingPrepaidPeriodValue(
+  orders: readonly {
+    amountMinor: number;
+    receivedMinor: number;
+    creditMinor: number;
+    interval: string;
+    periodStartsAt: Date | null;
+    periodEndsAt: Date | null;
+  }[],
+  now: Date,
+) {
   let value = 0;
   for (const order of orders) {
     if (!order.periodStartsAt || !order.periodEndsAt) continue;
@@ -428,6 +459,7 @@ export async function recordPrepaidTransfer(
         if (
           !order ||
           transfer.direction !== "in" ||
+          order.currency.toLowerCase() !== transfer.currency.toLowerCase() ||
           (order.accountNumber && !sameAccount(order.accountNumber, transfer.accountNumber))
         ) {
           await tx.billingPayment.create({

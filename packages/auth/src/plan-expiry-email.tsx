@@ -15,7 +15,13 @@ export interface PlanExpiryEmailOptions {
   expiresAt?: Date;
   /** Plan tier display name (e.g. "Standard" or "Pro"). */
   tierName?: string;
-  activity?: { day: number; replies: number; completed: number };
+  activity?: {
+    day: number;
+    replies: number;
+    completed: number;
+    trial?: boolean;
+    retentionEndsAt?: Date;
+  };
 }
 
 function formatExpiryDay(date: Date, locale: string): string {
@@ -40,9 +46,10 @@ export function planExpiryEmail(
     : null;
 
   if (options?.activity) {
-    const { day, replies, completed } = options.activity;
-    const subject =
-      day < 0
+    const { day, replies, completed, retentionEndsAt } = options.activity;
+    const subject = options.activity.trial
+      ? "Đội bot của bạn vẫn còn nguyên"
+      : day < 0
         ? `Gói VNBot của bạn còn ${-day} ngày`
         : day === 0
           ? "Gói VNBot của bạn vừa hết hạn"
@@ -60,9 +67,20 @@ export function planExpiryEmail(
         <Text>
           {day < 0
             ? "Bạn có thể gia hạn bằng mã QR trong mục Thanh toán để máy bot đám mây tiếp tục chạy."
-            : "Máy bot đám mây đã dừng. VNBot giữ dữ liệu trong 30 ngày kể từ khi gói hết hạn. Gia hạn trong thời gian này để dùng tiếp bot, cuộc trò chuyện và tệp của bạn."}
+            : "Máy bot đám mây đã dừng. Gia hạn trong thời gian này để dùng tiếp bot, cuộc trò chuyện và tệp của bạn."}
         </Text>
-        <Button href={planExpiryRenewUrl(links.webOrigin)}>Gia hạn gói</Button>
+        {day >= 0 && retentionEndsAt && (
+          <Text>VNBot giữ dữ liệu đến ngày {formatExpiryDay(retentionEndsAt, "vi-VN")}.</Text>
+        )}
+        {day === 0 && (
+          <Text>
+            Bạn có thể dùng tiếp VNBot Cloud hoặc đưa bot về máy của bạn. Lời dặn, kỹ năng và lịch
+            chạy đi theo bot. File làm việc và trí nhớ ở lại trên máy cũ.
+          </Text>
+        )}
+        <Button href={planExpiryRenewUrl(links.webOrigin)}>
+          {day === 0 ? "Chọn cách tiếp tục" : "Gia hạn gói"}
+        </Button>
       </>,
       links.unsubscribeUrl,
     );

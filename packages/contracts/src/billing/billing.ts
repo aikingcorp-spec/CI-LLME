@@ -1,4 +1,5 @@
 import * as z from "zod";
+import type { BotShareSnapshot } from "../bots/bot-share.js";
 import type { ComputerSize, PaidComputerSize } from "../computers/computer.js";
 import { PaidComputerSizeSchema } from "../computers/computer.js";
 
@@ -258,10 +259,37 @@ export const BillingStatusSchema = z.object({
     .optional(),
   /** True when the deployment uses prepaid bank-transfer billing (no auto-renew). */
   prepaid: z.boolean().optional(),
+  demoPioneer: z
+    .object({
+      coupon: z.string(),
+      protectedUntil: z.string().nullable(),
+      gifts: z.array(z.string()),
+    })
+    .optional(),
+  retentionEndsAt: z.iso.datetime().optional(),
   /** True when starting a free trial requires verifying a phone number by one-time code. */
   phoneTrialRequired: z.boolean().optional(),
 });
 export type BillingStatus = z.infer<typeof BillingStatusSchema>;
+
+export const PREPAID_EXPORT_FIELDS = {
+  name: "tên",
+  description: "mô tả",
+  color: "linh vật",
+  avatarSet: "linh vật",
+  instructions: "lời dặn",
+  skills: "kỹ năng bot sử dụng",
+  routines: "lịch chạy",
+} satisfies Record<Exclude<keyof BotShareSnapshot, "version">, string>;
+export const PREPAID_BOT_EXPORT_DETAIL =
+  "Đi theo bot: " +
+  [...new Set(Object.values(PREPAID_EXPORT_FIELDS))].join(", ") +
+  ". File làm việc, trí nhớ, cuộc trò chuyện và kết nối ứng dụng ở lại trên máy cũ.";
+export function prepaidContinuationAvailable(status: BillingStatus) {
+  return Boolean(
+    status.prepaid && (status.state === "canceled" || (status.computerUsagePercent ?? 0) >= 100),
+  );
+}
 
 /** An upgrade refused because the running plan's remaining value covers the new plan's price. */
 export const PREPAID_PLAN_WORTH_MORE = "PREPAID_PLAN_WORTH_MORE";
@@ -269,6 +297,16 @@ export const PREPAID_PLAN_WORTH_MORE = "PREPAID_PLAN_WORTH_MORE";
 export const BillingOrderStatusSchema = z.enum(["pending", "paid", "underpaid", "expired"]);
 export type BillingOrderStatus = z.infer<typeof BillingOrderStatusSchema>;
 
+export const CompanyInvoiceRequestSchema = z.object({
+  companyName: z.string().trim().min(1).max(200),
+  taxId: z
+    .string()
+    .trim()
+    .regex(/^\d{10}(?:-\d{3})?$/, "Nhập 10 chữ số, hoặc 10 chữ số và đuôi chi nhánh -XXX."),
+  address: z.string().trim().min(1).max(500),
+  email: z.email().max(254),
+});
+export type CompanyInvoiceRequest = z.infer<typeof CompanyInvoiceRequestSchema>;
 export const BillingOrderSchema = z.object({
   id: z.string(),
   code: z.string(),
@@ -291,6 +329,7 @@ export const BillingOrderSchema = z.object({
   startsAt: z.string().nullable().optional(),
   /** Paying now ends the free trial that is running. */
   endsTrial: z.boolean().optional(),
+  companyInvoice: z.enum(["requested", "issued"]).optional(),
   payment: z.object({
     bankCode: z.string(),
     bankName: z.string(),

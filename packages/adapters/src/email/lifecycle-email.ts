@@ -14,6 +14,7 @@ import {
   hasBillingAccess,
   isOwnerRole,
   LeaseHeldError,
+  prepaidRetentionEndsAt,
   withLease,
 } from "@rakazo/db";
 import { getLogger } from "@rakazo/logging";
@@ -23,12 +24,9 @@ export const LIFECYCLE_EMAIL_GAP_MS = 24 * 60 * 60 * 1000;
 /** Maximum window before expiry during which a scheduled plan-expiry reminder is still relevant. */
 const PLAN_EXPIRY_WINDOW_MS = 4 * 24 * 60 * 60 * 1000;
 
-type LifecycleEmailJobMessage = Exclude<
-  BackgroundJobPayloads["email.lifecycle"],
-  { orderId: string }
->["message"];
+type LifecycleEmailJobMessage = BackgroundJobPayloads["email.lifecycle"]["message"];
 type LifecycleEmailJob = BackgroundJobPayloads["email.lifecycle" | "email.plan_expiry"];
-type Target = Pick<Exclude<LifecycleEmailJob, { orderId: string }>, "organizationId" | "userId">;
+type Target = Pick<BackgroundJobPayloads["email.lifecycle"], "organizationId" | "userId">;
 
 /**
  * Whether each mail still applies when its job fires; the facts may have changed since it was
@@ -186,28 +184,54 @@ export function createLifecycleEmailSender(deps: {
   jobs: Pick<JobPublisher, "enqueue">;
   renderExpiry?: (
     user: { email: string; name: string },
-    activity: { day: number; replies: number; completed: number },
+    activity: {
+      day: number;
+      replies: number;
+      completed: number;
+      trial?: boolean;
+      retentionEndsAt?: Date;
+    },
   ) => Promise<LifecycleEmailJobMessage>;
   analytics?: ProductAnalytics;
 }): (job: LifecycleEmailJob) => Promise<void> {
   const { prisma } = deps;
   return async (job) => {
-    if ("orderId" in job) {
+    if ("day" in job) {
       if (!deps.kinds.includes(job.kind) || !deps.renderExpiry) return;
       const { organizationId, orderId, day } = job;
-      const order = await prisma.billingOrder.findFirst({
-        where: { id: orderId, organizationId, status: "paid", supersededAt: null },
-        select: { periodEndsAt: true, periodStartsAt: true },
-      });
-      if (!order?.periodEndsAt || !order.periodStartsAt) return;
-      const end = order.periodEndsAt.getTime();
-      const due = end + day * 86400000;
-      if (Date.now() < due || Date.now() >= due + 86400000) return;
+      const order = orderId
+        ? await prisma.billingOrder.findFirst({
+            where: { id: orderId, organizationId, status: "paid", supersededAt: null },
+            select: { periodEndsAt: true, periodStartsAt: true },
+          })
+        : null;
       const billing = await prisma.billingAccount.findUnique({
         where: { organizationId },
-        select: { prepaid: true, currentPeriodEndsAt: true },
+        select: {
+          prepaid: true,
+          status: true,
+          paidAt: true,
+          trialEndsAt: true,
+          currentPeriodStartsAt: true,
+          currentPeriodEndsAt: true,
+          retentionEndsAt: true,
+        },
       });
-      if (!billing?.prepaid || billing.currentPeriodEndsAt?.getTime() !== end) return;
+      if (!billing?.prepaid) return;
+      const trial = Boolean(job.trialEndsAt);
+      if (
+        trial &&
+        (billing.paidAt ||
+          billing.status !== "trialing" ||
+          billing.trialEndsAt?.toISOString() !== job.trialEndsAt)
+      )
+        return;
+      const startsAt = trial ? billing.currentPeriodStartsAt : order?.periodStartsAt;
+      const endsAt = trial ? billing.trialEndsAt : order?.periodEndsAt;
+      if (!endsAt || !startsAt || billing.currentPeriodEndsAt?.getTime() !== +endsAt) return;
+      const end = endsAt.getTime();
+      const due = end + day * 86400000;
+      if (Date.now() < due || Date.now() >= due + 86400000) return;
       const members = await prisma.member.findMany({
         where: { organizationId, role: { contains: "owner" } },
         orderBy: { createdAt: "asc" },
@@ -222,13 +246,13 @@ export function createLifecycleEmailSender(deps: {
         (await prisma.emailSend.findFirst({
           where: {
             userId: owner.userId,
-            kind: `plan-expiry:${order.periodEndsAt.toISOString().slice(0, 10)}`,
+            kind: `plan-expiry:${endsAt.toISOString().slice(0, 10)}`,
           },
           select: { kind: true },
         }))
       )
         return;
-      const window = { gte: order.periodStartsAt, lt: new Date(Math.min(due, end)) };
+      const window = { gte: startsAt, lt: new Date(Math.min(due, end)) };
       const [completed, replies] = await Promise.all([
         prisma.run.count({
           where: { space: { organizationId }, status: "completed", completedAt: window },
@@ -237,9 +261,18 @@ export function createLifecycleEmailSender(deps: {
           where: { thread: { space: { organizationId } }, role: "assistant", createdAt: window },
         }),
       ]);
-      const message = await deps.renderExpiry(user, { day, replies, completed });
+      const retentionDeadline = prepaidRetentionEndsAt(billing);
+      const message = await deps.renderExpiry(user, {
+        day,
+        replies,
+        completed,
+        ...(trial && { trial: true }),
+        ...(retentionDeadline && { retentionEndsAt: retentionDeadline }),
+      });
       // The receipt belongs to the order, even when ownership transfers between attempts.
-      const source = `plan-expiry:${orderId}:${day}`;
+      const source = trial
+        ? `trial-end:${organizationId}:${endsAt.toISOString()}`
+        : `plan-expiry:${orderId}:${day}`;
       try {
         await withLease(prisma, source, { ttlMs: 60000 }, async () => {
           if (
@@ -248,7 +281,12 @@ export function createLifecycleEmailSender(deps: {
             return;
           const record = () =>
             prisma.billingAuditEvent.create({
-              data: { source, organizationId, kind: "prepaid_reminder", details: { orderId, day } },
+              data: {
+                source,
+                organizationId,
+                kind: "prepaid_reminder",
+                details: job.trialEndsAt ? { trialEndsAt: job.trialEndsAt, day } : { orderId, day },
+              },
             });
           const canReplay = deps.email.describe().capabilities.idempotentSend;
           // SMTP has no idempotency protocol. An ambiguous acceptance must never send twice.

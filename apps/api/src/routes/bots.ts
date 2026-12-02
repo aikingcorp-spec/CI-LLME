@@ -85,7 +85,7 @@ import {
 import {
   createBotFromTemplate,
   listBotTemplates,
-  templatePlanTier,
+  templatePermissions,
   updateFromTemplate,
 } from "../bots/bot-templates.js";
 import { botIntroPrompt } from "../bots/hidden-turns.prompt.js";
@@ -414,7 +414,7 @@ export function botsRoutes(ctx: RouterContext) {
         listBotTemplates(
           agentImportServices,
           context.actor,
-          await templatePlanTier(deps.prisma, context.actor, Boolean(deps.billing)),
+          await templatePermissions(deps.prisma, context.actor, Boolean(deps.billing)),
         ),
       ),
       updateFromTemplate: authed.bots.updateFromTemplate.handler(async ({ context, input }) => {
@@ -422,7 +422,7 @@ export function botsRoutes(ctx: RouterContext) {
           agentImportServices,
           context.actor,
           input,
-          await templatePlanTier(deps.prisma, context.actor, Boolean(deps.billing)),
+          await templatePermissions(deps.prisma, context.actor, Boolean(deps.billing)),
         );
         return repos.getBotView(context.actor, input.botId);
       }),
@@ -433,7 +433,7 @@ export function botsRoutes(ctx: RouterContext) {
           () => managedAppCatalog(deps.connectors, context.actor, "bots.createFromTemplate"),
           context.actor,
           input,
-          await templatePlanTier(deps.prisma, context.actor, Boolean(deps.billing)),
+          await templatePermissions(deps.prisma, context.actor, Boolean(deps.billing)),
           context.signal,
         ),
       ),

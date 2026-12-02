@@ -104,7 +104,11 @@ export function SubscriptionGate({
   const setPlansOpen = (open: boolean) =>
     setSearchParams((params) => {
       if (open) params.set("plans", "");
-      else params.delete("plans");
+      else {
+        params.delete("plans");
+        params.delete("plan");
+        params.delete("interval");
+      }
       return params;
     });
 

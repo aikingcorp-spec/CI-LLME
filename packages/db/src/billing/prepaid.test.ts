@@ -1,10 +1,13 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import type { PrismaClient } from "../database/client.js";
 import { effectiveBillingStatus } from "./billing.js";
 import {
   addBillingPeriod,
   effectiveOrderStatus,
   generatePrepaidOrderCode,
   prepaidPlanChange,
+  prepaidRetentionEndsAt,
+  recordPrepaidTransfer,
   runningPrepaidPlan,
 } from "./prepaid.js";
 
@@ -127,4 +130,59 @@ describe("prepaid plan changes", () => {
     expect(runningPrepaidPlan({ ...base, status: "active", prepaid: false }, now)).toBeNull();
     expect(runningPrepaidPlan(null, now)).toBeNull();
   });
+});
+
+it("records a currency mismatch as unmatched even for the right order and recipient", async () => {
+  const tx = {
+    $queryRaw: vi.fn().mockResolvedValue([]),
+    $executeRaw: vi.fn(),
+    billingOrder: {
+      findUnique: vi.fn(async () => ({
+        id: "order",
+        organizationId: "org",
+        currency: "vnd",
+        accountNumber: "123",
+      })),
+    },
+    billingPayment: { findFirst: vi.fn(async () => null), create: vi.fn() },
+  };
+  tx.$queryRaw
+    .mockResolvedValueOnce([])
+    .mockResolvedValueOnce([])
+    .mockResolvedValueOnce([{ id: "order" }]);
+  const db = {
+    $transaction: (work: (tx: unknown) => unknown) => work(tx),
+  } as unknown as PrismaClient;
+  const result = await recordPrepaidTransfer(db, {
+    provider: "test",
+    transfer: {
+      providerEventId: "evt",
+      orderCode: "ORDER",
+      direction: "in",
+      currency: "usd",
+      accountNumber: "123",
+      amountMinor: 200000,
+      content: "ORDER",
+    },
+  });
+  expect(tx.billingOrder.findUnique).toHaveBeenCalled();
+  expect(result).toMatchObject({ outcome: "unmatched", granted: false });
+  expect(tx.billingPayment.create).toHaveBeenCalledWith({
+    data: expect.objectContaining({ orderId: null, outcome: "unmatched", currency: "usd" }),
+  });
+});
+it("computes the trial deadline from its recorded expiry and respects paid retention", () => {
+  const account = {
+    prepaid: true,
+    status: "trialing",
+    paidAt: null,
+    retentionEndsAt: null,
+    trialEndsAt: new Date("2026-12-30T18:00:00Z"),
+  };
+  expect(prepaidRetentionEndsAt(account)?.toISOString()).toBe("2027-01-29T18:00:00.000Z");
+  expect(prepaidRetentionEndsAt({ ...account, status: "active", trialEndsAt: null })).toBeNull();
+  const end = new Date("2027-03-04T12:00:00Z");
+  expect(prepaidRetentionEndsAt({ ...account, paidAt: new Date(), retentionEndsAt: end })).toEqual(
+    end,
+  );
 });

@@ -124,6 +124,24 @@ jobs:
             scanner-version.json
             image-sbom.json
           if-no-files-found: warn
+      - name: Export the verified server for integration staging
+        if: matrix.name == 'app' && github.repository == 'aikingcorp-spec/CI-LLME' && startsWith(github.head_ref, 'ci/head-080-') && github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          IMAGE_ID: ${{ steps.image.outputs.imageid }}
+          STAGING_TAG: vnbot-integration:${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          docker tag "$IMAGE_ID" "$STAGING_TAG"
+          bash infra/compose/check-image.sh "$STAGING_TAG" linux/amd64
+          docker save "$STAGING_TAG" | zstd -T2 -3 -o "$RUNNER_TEMP/vnbot-server-image.tar.zst"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: matrix.name == 'app' && github.repository == 'aikingcorp-spec/CI-LLME' && startsWith(github.head_ref, 'ci/head-080-') && github.event.pull_request.head.repo.full_name == github.repository
+        with:
+          name: vnbot-server-image-${{ github.event.pull_request.head.sha }}
+          path: ${{ runner.temp }}/vnbot-server-image.tar.zst
+          if-no-files-found: error
+          retention-days: 2
+          compression-level: 0
 
   build:
     name: Build ${{ matrix.name }} ${{ matrix.arch }}
@@ -367,3 +385,50 @@ jobs:
           # Only main and release tags publish there, so only they receive the token.
           mirror-image: ${{ github.repository == 'rakazobot/rakazo' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')) && format('ghcr.io/elie222/rakazo/{0}', matrix.name) || '' }}
           mirror-token: ${{ github.repository == 'rakazobot/rakazo' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')) && secrets.LEGACY_GHCR_TOKEN || '' }}
+
+  customer-compose:
+    name: Verify VNBot self-host release
+    needs: [build-depot, publish]
+    if: >-
+      !cancelled() && github.repository_owner == 'aikingcorp-spec' &&
+      startsWith(github.ref, 'refs/tags/v') && !contains(github.ref_name, '-') &&
+      !contains(needs.*.result, 'failure') &&
+      (needs.publish.result == 'success' || needs.build-depot.result == 'success')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-workspace
+        with:
+          filter: "@rakazo/updater..."
+      - name: Package anonymously pullable release images
+        env:
+          REPOSITORY: ${{ github.repository }}
+          VERSION: ${{ github.ref_name }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/vnbot-server"
+          node infra/updater/scripts/package-customer-release.mjs "${REPOSITORY,,}" "$VERSION" "$RUNNER_TEMP/vnbot-server/docker-compose.yml"
+          cp infra/compose/restrict-computer-egress.sh "$RUNNER_TEMP/vnbot-server/computer-network.sh"
+      - name: Start the customer distribution without a source checkout
+        working-directory: ${{ runner.temp }}/vnbot-server
+        env:
+          VNBOT_DOMAIN: vnbot.localhost
+          VNBOT_OWNER_EMAIL: owner@example.test
+          SMTP_URL: smtp://mail.example.test:25
+          EMAIL_FROM: bot@example.test
+        run: |
+          set -euo pipefail
+          sudo bash computer-network.sh
+          docker compose up --detach --wait --wait-timeout 480
+          curl --insecure --fail --retry 12 --retry-connrefused --resolve vnbot.localhost:443:127.0.0.1 https://vnbot.localhost/ -o /tmp/vnbot-page
+          grep -iq vnbot /tmp/vnbot-page
+          docker compose exec -T api node -e "fetch('http://127.0.0.1:3100/health').then(r=>{if(!r.ok)process.exit(1)})"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: vnbot-server-${{ github.ref_name }}
+          path: ${{ runner.temp }}/vnbot-server/
+          if-no-files-found: error

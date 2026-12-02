@@ -87,6 +87,7 @@ export function AppOverlays({
       ) : null}
       {overlay?.kind === "templates" ? (
         <BotTemplatesDialog
+          key={overlay.templateId}
           initialTemplateId={overlay.templateId}
           onPricing={() => {
             if (billing.status) billing.showPlans();

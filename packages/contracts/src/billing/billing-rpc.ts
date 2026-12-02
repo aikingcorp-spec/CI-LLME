@@ -10,8 +10,10 @@ import {
   BillingStatusSchema,
   ByokIntervalSchema,
   ByokTierSchema,
+  CompanyInvoiceRequestSchema,
   ModelCreditAmountSchema,
 } from "./billing.js";
+import { CommerceBenefitsSchema, DemoQuoteInputSchema, DemoQuoteSchema } from "./commerce.js";
 import {
   PaymentWalletStatusSchema,
   SpendingLimitSchema,
@@ -28,6 +30,11 @@ import {
 
 export const billingRpc = {
   billing: {
+    createDemoOrder: oc
+      .input(DemoQuoteInputSchema.extend({ expectedTotalVnd: z.number().int().positive() }))
+      .output(z.object({ code: z.string(), totalVnd: z.number().int().positive() })),
+    demoQuote: oc.input(DemoQuoteInputSchema).output(DemoQuoteSchema),
+    benefits: oc.output(CommerceBenefitsSchema),
     /** Claims an invite code first when one is sent, so the status already reflects it. */
     status: oc
       .input(z.object({ referralCode: z.string().min(1).max(64).optional() }).optional())
@@ -113,6 +120,9 @@ export const billingRpc = {
       .input(z.object({ tier: ByokTierSchema, interval: ByokIntervalSchema }))
       .output(BillingOrderSchema),
     /** Returns a prepaid order belonging to the caller's organization. */
+    requestCompanyInvoice: oc
+      .input(z.object({ orderId: Id, details: CompanyInvoiceRequestSchema }))
+      .output(z.object({ ok: z.literal(true) })),
     getOrder: oc.input(z.object({ orderId: Id })).output(BillingOrderSchema),
     /** Lists prepaid orders/invoices for the caller's organization, newest first. */
     listInvoices: oc.output(z.array(BillingInvoiceSchema)),

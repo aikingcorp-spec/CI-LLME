@@ -1,19 +1,14 @@
 import { expect, test } from "@playwright/test";
 import type { Routine } from "@rakazo/contracts";
-import { captureScreenshot, completeOnboarding, rpc, signup } from "../helpers/helpers";
+import { captureScreenshot, rpc, signup, usePasswordSignIn } from "../helpers/helpers";
 
 test("a bot template previews what it adds, then creates a bot with a paused routine", async ({
   page,
 }, testInfo) => {
   await page.setViewportSize({ width: 1280, height: 900 });
-  await signup(page, `templates-${Date.now()}@rakazo.test`, "password12", "Template Test");
-  await completeOnboarding(page);
-
-  await page.getByRole("button", { name: "Connect apps", exact: true }).click();
-  await page
-    .getByRole("dialog", { name: "Integrations", exact: true })
-    .getByTestId("open-bot-templates")
-    .click();
+  const email = `templates-${Date.now()}@rakazo.test`;
+  await signup(page, email, "password12", "Template Test");
+  await page.getByRole("button", { name: "Thêm nhân viên từ Kho bot", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Kho bot", exact: true });
   const cards = dialog.getByTestId("bot-template-card");
   await expect(cards).toHaveCount(4);
@@ -24,10 +19,22 @@ test("a bot template previews what it adds, then creates a bot with a paused rou
   await expect(briefing.getByText("Hôm nay", { exact: true })).toBeVisible();
   await dialog.getByRole("button", { name: "Đóng Kho bot", exact: true }).focus();
   await page.keyboard.press("Tab");
-  await expect(dialog.getByRole("button", { name: "Tất cả", exact: true })).toBeFocused();
+  await expect(dialog.getByRole("button", { name: "Khám phá", exact: true })).toBeFocused();
   await captureScreenshot(page, testInfo, "bot-templates");
 
-  await briefing.click();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await captureScreenshot(page, testInfo, "bot-templates-narrow");
+  await page.context().clearCookies();
+  await usePasswordSignIn(page);
+  await page.goto("/app?templates=morning-briefing");
+  await expect(page).toHaveURL(/sign-in\?next=%2Fapp%3Ftemplates%3Dmorning-briefing/);
+  const emailChoice = page.getByRole("button", { name: /Continue with email|Tiếp tục với email/i });
+  await expect(page.locator('input[type="email"]').or(emailChoice)).toBeVisible();
+  if (await emailChoice.isVisible()) await emailChoice.click();
+  await page.locator('input[type="email"]').fill(email);
+  await page.getByLabel(/^(Password|Mật khẩu)$/i).fill("password12");
+  await page.getByRole("button", { name: /^(Sign in|Đăng nhập)$/i }).click();
+  await page.setViewportSize({ width: 1280, height: 900 });
   const detail = dialog.getByTestId("bot-template-detail");
   await expect(detail.getByRole("heading", { name: "Bản tin buổi sáng" })).toBeVisible();
   await expect(detail.getByText("Hôm nay", { exact: true })).toBeVisible();

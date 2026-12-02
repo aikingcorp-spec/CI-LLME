@@ -20,6 +20,7 @@ import {
   botTemplateApps,
   buildSkillMd,
   ClientError,
+  catalogBotAvatar,
   findBotTemplate,
   renameRoutineSkillMentions,
   renameSkillMd,
@@ -28,7 +29,7 @@ import {
 import type { PrismaClient } from "@rakazo/db";
 import {
   availableInSpace,
-  effectiveBillingStatus,
+  catalogPermissions,
   JsonColumnMismatchError,
   Prisma,
   readJsonColumn,
@@ -36,61 +37,27 @@ import {
 } from "@rakazo/db";
 import type { AgentImportServices, Built } from "./agent-import.js";
 import { requestDigest, savedTimeZone, writeImportedBot } from "./agent-import.js";
-
+import { readPremiumCatalogContent } from "./premium-catalog-content.js";
 import { readTemplateCatalog } from "./template-catalog.js";
 
-type Plan = CatalogTemplate["requiredPlan"];
-export async function templatePlanTier(
-  prisma: PrismaClient,
-  actor: Actor,
-  billingEnabled: boolean,
-): Promise<Plan> {
-  if (!billingEnabled) return "free";
-  const { organization } = await prisma.space.findUniqueOrThrow({
-    where: { id: actor.spaceId },
-    select: {
-      organization: {
-        select: {
-          billing: {
-            select: {
-              status: true,
-              prepaid: true,
-              currentPeriodEndsAt: true,
-              trialEndsAt: true,
-              byokTier: true,
-            },
-          },
-        },
-      },
-    },
-  });
-  const account = organization.billing;
-  const status = effectiveBillingStatus(account);
-  if (status === "trialing") return "standard";
-  if (status !== "active" || !account) return "free";
-  return account.byokTier === "pro" || account.byokTier === "max" || account.byokTier === "ultra"
-    ? "pro"
-    : "standard";
-}
-function locked(template: CatalogTemplate, plan: Plan) {
-  return (
-    template.requiredPlan !== "free" &&
-    (plan === "free" || (template.requiredPlan === "pro" && plan !== "pro"))
-  );
-}
-async function allowedTemplate(id: string, plan: Plan) {
+export const templatePermissions = (prisma: PrismaClient, actor: Actor, billingEnabled: boolean) =>
+  catalogPermissions(prisma, actor.spaceId, billingEnabled);
+type Permissions = Awaited<ReturnType<typeof templatePermissions>>;
+async function allowedTemplate(
+  id: string,
+  permissions: Permissions,
+  action: "install" | "updates",
+) {
   const template = (await readTemplateCatalog()).find((item) => item.id === id);
   if (!template) throw new ClientError("NOT_FOUND", "Không tìm thấy mẫu bot.");
-  if (locked(template, plan))
-    throw new ClientError("FORBIDDEN", "Gói hiện tại chưa bao gồm mẫu bot này.");
+  if (!permissions(template)[action])
+    throw new ClientError("FORBIDDEN", "Gói hiện tại chưa bao gồm Mẫu bot này.");
+  if (template.premiumPlans)
+    return readPremiumCatalogContent(template, (entry) => permissions(entry)[action]);
   return template;
 }
-function snapshot({
-  requiredPlan: _plan,
-  category: _category,
-  ...template
-}: CatalogTemplate): BotTemplate {
-  return template;
+function snapshot(template: CatalogTemplate): BotTemplate {
+  return BotTemplateSchema.strip().parse(template);
 }
 function installed(id: string, bot: { id: string; templateSnapshot: Prisma.JsonValue }) {
   return bot.templateSnapshot === null
@@ -110,7 +77,7 @@ function importKey(templateId: string): string {
 export async function listBotTemplates(
   services: Pick<AgentImportServices, "prisma">,
   actor: Actor,
-  plan: Plan,
+  permissions: Permissions,
 ): Promise<BotTemplateListing[]> {
   const templates = await readTemplateCatalog();
   const made = await services.prisma.agentImport.findMany({
@@ -127,7 +94,7 @@ export async function listBotTemplates(
     },
   });
   const bots = new Map(made.map((row) => [row.importKey, row.bot]));
-  return templates.map((template) => {
+  return templates.map(({ premiumPlans, ...template }) => {
     const bot = bots.get(importKey(template.id));
     let previous: BotTemplate | undefined;
     try {
@@ -136,12 +103,17 @@ export async function listBotTemplates(
       if (!(error instanceof JsonColumnMismatchError)) throw error;
       reportJsonColumnOnce(error.message, error.row);
     }
+    const access = permissions({ ...template, premiumPlans });
+    const denied = !access.install;
     return {
       ...template,
-      locked: locked(template, plan),
+      ...(denied ? { instructions: template.summary, skills: [], routines: [] } : {}),
+      accessLabel: access.reason === "gift" && access.install ? "Quà" : template.accessLabel,
+      locked: denied,
+      installedVersion: previous?.version,
       botId: bot?.id ?? null,
       previous:
-        bot && previous && previous.version < template.version
+        access.updates && bot && previous && previous.version < template.version
           ? { ...previous, instructions: bot.instructions }
           : null,
     };
@@ -149,7 +121,10 @@ export async function listBotTemplates(
 }
 
 /** The same plan an agent import writes: instructions, skills, and routines that start paused. */
-export function templatePlan(template: BotTemplate, timezone: string): Built {
+export function templatePlan(
+  template: BotTemplate & Pick<BotTemplateListing, "setupKnowledge">,
+  timezone: string,
+): Built {
   const routineInputs = new Map<string, CreateRoutineInputType>();
   const routines = template.routines.map((routine, index) => {
     const id = `routine-${index}`;
@@ -187,7 +162,10 @@ export function templatePlan(template: BotTemplate, timezone: string): Built {
         mentions: [],
       },
     ],
-    memory: [],
+    memory: (template.setupKnowledge ?? []).map(({ title, content }, i) => {
+      const path = `kho-bot/${template.id}/${i + 1}.md`;
+      return { id: `knowledge-${i}`, title, content, path, spacePath: path, stock: false };
+    }),
     skills: template.skills.map((skill) => ({
       id: skill.name,
       title: skill.name,
@@ -232,21 +210,27 @@ export async function createBotFromTemplate<PreparedKey>(
   appCatalog: () => Promise<ConnectionCatalogItem[]>,
   actor: Actor,
   input: { templateId: string; version: number; name?: string },
-  plan: Plan,
+  permissions: Permissions,
   signal?: AbortSignal,
 ) {
-  const template = await allowedTemplate(input.templateId, plan);
+  const template = await allowedTemplate(input.templateId, permissions, "install");
   // Skills the plan reuses instead of adding, checked again when the bot is written.
   let reusedRows: { id: string; name: string; content: string }[] = [];
+  const { color, avatarSet } = catalogBotAvatar(template.id);
   const request: Parameters<typeof writeImportedBot>[2] = {
     importKey: importKey(template.id),
     // The same for every version, so an existing bot is returned whatever changed since.
     digest: requestDigest({ templateId: template.id }),
     name: input.name ?? template.name,
     description: template.description,
+    avatarSet,
+    color,
     selection: {
       instructions: ["instructions"],
-      memory: [],
+      memory: (template.setupKnowledge ?? []).map((_, i) => ({
+        id: `knowledge-${i}`,
+        destination: "bot",
+      })),
       skills: template.skills.map((skill) => skill.name),
       model: false,
       mcpServers: [],
@@ -288,6 +272,8 @@ export async function createBotFromTemplate<PreparedKey>(
           reusedRows.push(row);
         }
       }
+      for (const item of built.plan.instructions)
+        item.content = renameRoutineSkillMentions(item.content, reused);
       built.plan.skills = built.plan.skills.filter((skill) => !reused.has(skill.id));
       request.selection.skills = built.plan.skills.map((skill) => skill.id);
       for (const [id, routine] of built.routineInputs) {
@@ -350,9 +336,9 @@ export async function updateFromTemplate<PreparedKey>(
   services: AgentImportServices<PreparedKey>,
   actor: Actor,
   input: { templateId: string; version: number; botId: string },
-  plan: Plan,
+  permissions: Permissions,
 ) {
-  const template = await allowedTemplate(input.templateId, plan);
+  const template = await allowedTemplate(input.templateId, permissions, "updates");
   if (template.version !== input.version)
     throw new ClientError(
       "CONFLICT",

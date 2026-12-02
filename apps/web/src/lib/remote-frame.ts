@@ -16,7 +16,8 @@ export function machineDestination(value: string | null): string | null {
 
 /** A host may report app navigation, never an external URL, auth endpoint or script. */
 export function remoteFramePage(value: unknown): value is string {
-  if (typeof value !== "string" || value.length > 4096 || !LOCAL_PAGE.test(value)) return false;
+  if (typeof value !== "string" || value.length > 4096 || !LOCAL_PAGE.test(value.split("?")[0]!))
+    return false;
   if (/[\\\r\n]/.test(value)) return false;
   const url = new URL(value, "https://local.invalid");
   return url.origin === "https://local.invalid" && LOCAL_PAGE.test(url.pathname);

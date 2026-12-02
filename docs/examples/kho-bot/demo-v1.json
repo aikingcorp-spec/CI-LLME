@@ -1,0 +1,188 @@
+{
+  "version": 2,
+  "collections": [
+    {
+      "id": "demo-nghien-cuu",
+      "name": "Nghiên cứu",
+      "demo": true,
+      "templates": ["demo-doc-nguon", "demo-doi-chieu"],
+      "skillPacks": ["demo-phieu-nguon"],
+      "version": 1,
+      "changelog": {
+        "1": "Phát hành Bộ bot thử nghiệm."
+      }
+    },
+    {
+      "id": "demo-sang-tao",
+      "name": "Sáng tạo nội dung",
+      "demo": true,
+      "templates": ["demo-anh-bia"],
+      "skillPacks": [],
+      "version": 1,
+      "changelog": {
+        "1": "Phát hành Bộ bot thử nghiệm."
+      }
+    },
+    {
+      "id": "demo-van-phong",
+      "name": "Văn phòng",
+      "demo": true,
+      "templates": ["demo-lich-thu"],
+      "skillPacks": [],
+      "version": 1,
+      "changelog": {
+        "1": "Phát hành Bộ bot thử nghiệm."
+      }
+    }
+  ],
+  "skillPacks": [
+    {
+      "id": "demo-phieu-nguon",
+      "version": 1,
+      "demo": true,
+      "skills": [
+        {
+          "name": "Phieu nguon",
+          "description": "Ghi xuất xứ của một trích dẫn.",
+          "body": "Ghi tên tài liệu, tác giả, ngày công bố, trang hoặc mục chứa trích dẫn. Để trống trường chưa biết và hỏi người gửi thay vì đoán.",
+          "requires": {}
+        }
+      ],
+      "changelog": {
+        "1": "Thêm phiếu ghi xuất xứ của trích dẫn."
+      }
+    }
+  ],
+  "templates": [
+    {
+      "id": "demo-doc-nguon",
+      "version": 1,
+      "demo": true,
+      "category": "Nghiên cứu",
+      "name": "Đọc nguồn cơ bản (Mẫu)",
+      "description": "Ghi lại luận điểm chính và dẫn chứng từ một tài liệu.",
+      "summary": "Ghi lại luận điểm chính và dẫn chứng từ một tài liệu.",
+      "sampleResult": "Luận điểm: lượng nước tưới giảm. Bằng chứng: bảng 2, trang 4. Cần hỏi: hai vụ có cùng lượng mưa không?",
+      "firstTasks": [
+        "Tóm tắt luận điểm chính trong tài liệu tôi gửi.",
+        "Lập phiếu nguồn cho trích đoạn này."
+      ],
+      "apps": [],
+      "changelog": {
+        "1": "Phát hành lần đầu."
+      },
+      "access": "free",
+      "instructions": "Ghi lại luận điểm chính và dẫn chứng từ một tài liệu.",
+      "skills": [
+        {
+          "name": "Doc nguon",
+          "description": "Ghi lại luận điểm chính và dẫn chứng từ một tài liệu.",
+          "requires": {},
+          "body": "Tách lời tác giả khỏi số liệu được trích. Với mỗi luận điểm ghi nguyên câu làm bằng chứng và số trang, đánh dấu chỗ chưa có dẫn chứng."
+        }
+      ],
+      "routines": []
+    },
+    {
+      "id": "demo-doi-chieu",
+      "version": 1,
+      "demo": true,
+      "category": "Nghiên cứu",
+      "name": "Đối chiếu chuyên sâu (Mẫu)",
+      "description": "Đối chiếu hai nguồn đang đưa ra kết luận khác nhau.",
+      "summary": "Đối chiếu hai nguồn đang đưa ra kết luận khác nhau.",
+      "sampleResult": "Báo cáo A tính theo số lượt, B tính theo số người. Chưa thể kết luận nhu cầu tăng trước khi quy về cùng mẫu số.",
+      "firstTasks": [
+        "Hai báo cáo này khác nhau ở mẫu khảo sát nào?",
+        "Đối chiếu kết luận và đánh dấu phần chưa đủ bằng chứng."
+      ],
+      "apps": [],
+      "changelog": {
+        "1": "Phát hành lần đầu."
+      },
+      "access": {
+        "plans": ["standard", "pro"]
+      },
+      "basicEdition": "demo-doc-nguon",
+      "skills": [
+        {
+          "name": "Doi chieu",
+          "description": "Đối chiếu hai nguồn đang đưa ra kết luận khác nhau.",
+          "requires": {}
+        }
+      ],
+      "routines": []
+    },
+    {
+      "id": "demo-anh-bia",
+      "version": 1,
+      "demo": true,
+      "category": "Sáng tạo nội dung",
+      "name": "Ảnh bìa bài viết (Mẫu)",
+      "description": "Tạo ảnh bìa có khoảng trống đặt tiêu đề.",
+      "summary": "Tạo ảnh bìa có khoảng trống đặt tiêu đề.",
+      "sampleResult": "Ảnh bìa mẫu: bàn tay đang nặn chiếc bình đất đỏ ở nửa phải khung hình; nền sáng bên trái dành cho tiêu đề.",
+      "firstTasks": [
+        "Tạo ảnh bìa dọc cho bài giới thiệu lớp làm gốm.",
+        "Tạo một bản vuông có chỗ đặt tiêu đề bên trái."
+      ],
+      "apps": [],
+      "changelog": {
+        "1": "Phát hành lần đầu."
+      },
+      "access": "free",
+      "instructions": "Tạo ảnh bìa có khoảng trống đặt tiêu đề.",
+      "skills": [
+        {
+          "name": "Anh bia",
+          "description": "Tạo ảnh bìa có khoảng trống đặt tiêu đề.",
+          "requires": {
+            "modelCapabilities": ["image-generation"]
+          },
+          "body": "Hỏi kênh đăng và tỷ lệ khung hình. Viết mô tả một chủ thể, tông màu và vị trí vùng trống; tạo ảnh không chữ từ mô tả đó."
+        }
+      ],
+      "routines": []
+    },
+    {
+      "id": "demo-lich-thu",
+      "version": 1,
+      "demo": true,
+      "category": "Văn phòng",
+      "name": "Chuẩn bị ngày làm việc (Mẫu)",
+      "description": "Ghép thư có hạn trả lời với lịch họp trong ngày.",
+      "summary": "Ghép thư có hạn trả lời với lịch họp trong ngày.",
+      "sampleResult": "9 giờ họp duyệt mẫu. Trước 8 giờ 45: đọc bản vẽ đính kèm thư “Mẫu tháng này” và ghi lại hai kích thước cần xác nhận.",
+      "firstTasks": [
+        "Ghép lịch họp hôm nay với thư tôi cần trả lời.",
+        "Tôi cần chuẩn bị gì trước cuộc họp đầu tiên?"
+      ],
+      "apps": ["gmail", "googlecalendar"],
+      "changelog": {
+        "1": "Phát hành lần đầu."
+      },
+      "access": "free",
+      "instructions": "Ghép thư có hạn trả lời với lịch họp trong ngày.",
+      "skills": [
+        {
+          "name": "Lich thu",
+          "description": "Ghép thư có hạn trả lời với lịch họp trong ngày.",
+          "requires": {
+            "apps": ["gmail", "googlecalendar"]
+          },
+          "body": "Đọc lịch hôm nay và thư chưa trả lời trong 24 giờ. Ghép theo tiêu đề cuộc họp và người gửi. Ghi việc cần chuẩn bị, hạn chót và liên kết về thư. Không tự gửi thư hay đổi lịch."
+        }
+      ],
+      "routines": [
+        {
+          "name": "Trước giờ làm",
+          "prompt": "Chuẩn bị ngày làm việc bằng @Lich thu.",
+          "crons": ["30 7 * * 1-5"],
+          "requires": {
+            "apps": ["gmail", "googlecalendar"]
+          }
+        }
+      ]
+    }
+  ]
+}

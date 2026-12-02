@@ -768,4 +768,25 @@ test("D06 prepaid plan cards at desktop and phone widths", async ({ page }, test
   await page.getByRole("button", { name: "Năm tặng 2 tháng", exact: true }).click();
   await expect(page.getByText("1.990.000đ", { exact: true })).toBeVisible();
   await expect(page.getByText("≈ 5.500đ mỗi ngày", { exact: true })).toBeVisible();
+  status.state = "canceled";
+  status.trialAvailable = false;
+  status.retentionEndsAt = "2027-01-02T12:00:00Z";
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Cách tiếp tục" })).toBeVisible();
+  await page.getByRole("button", { name: "Đưa bot về máy của bạn" }).click();
+  await captureScreenshot(page, testInfo, "prepaid-continuation");
+});
+
+test("Free members can discover their benefits in Settings", async ({ page }, testInfo) => {
+  await signup(page, `free-benefits-${Date.now()}@example.test`, "password12", "Free Member");
+  await completeOnboarding(page);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const settings = await openUserSettings(page);
+  await settings.getByTestId("settings-nav-benefits").click();
+  await expect(settings.getByRole("heading", { name: "Hệ sinh thái AIKING" })).toBeVisible();
+  await expect(settings.getByRole("link", { name: /Khám phá gói Starter/ })).toBeVisible();
+  await captureScreenshot(page, testInfo, "benefits-desktop");
+  await page.setViewportSize({ width: 375, height: 812 });
+  await expect(settings.getByRole("heading", { name: "Hệ sinh thái AIKING" })).toBeVisible();
+  await captureScreenshot(page, testInfo, "benefits-narrow");
 });

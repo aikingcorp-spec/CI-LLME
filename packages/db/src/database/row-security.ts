@@ -105,6 +105,8 @@ export const ROW_SECURITY_MODELS: ReadonlySet<string> = new Set([
   "AuthEmailAllowlist",
   "BillingAuditEvent",
   "BillingOrder",
+  "CompanyInvoiceRequest",
+  "DemoLaunchOrder",
   "OrganizationStorage",
   "StorageWarning",
   "BillingPayment",

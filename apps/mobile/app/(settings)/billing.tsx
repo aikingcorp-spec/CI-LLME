@@ -11,6 +11,7 @@ import {
   isCancelledTrial,
   MODEL_CREDIT_AMOUNTS,
   ModelCreditAmountSchema,
+  prepaidContinuationAvailable,
 } from "@rakazo/contracts";
 import { ownKeySubscriptionCents, subscribedTier, tierPriceCents } from "@rakazo/core";
 import { writeSaved } from "@rakazo/core/query";
@@ -19,6 +20,7 @@ import { computerUsageDetails, tierComputerDescription } from "@rakazo/i18n/comp
 import { useIsFocused, useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { Alert, ScrollView, Share, StyleSheet } from "react-native";
+import { ContinuePrepaid } from "../../components/billing/continue-prepaid";
 import {
   SettingsGroup,
   SettingsRow,
@@ -103,14 +105,15 @@ export default function BillingScreen() {
   // Owners can always top up, as on web; a top-up is how an own-key plan starts on credits.
   const credits = status.funding === "credits" || (status.balanceUsd ?? 0) > 0 || status.canManage;
   const referral = status.referral;
-  const endTrial = status.canManage && status.state === "trialing" && !status.cancelAtPeriodEnd;
+  const endTrial =
+    !status.prepaid && status.canManage && status.state === "trialing" && !status.cancelAtPeriodEnd;
   const cancelledTrial = isCancelledTrial(status);
   const yearlySavings = byokYearlySwitchSavings(status);
   const annualCents = status.byokAnnualPriceCents;
   const tiers = status.byokTiers ?? [];
   type TierOffer = (typeof tiers)[number];
   const currentTier = ownKeyCents ? subscribedTier(status) : undefined;
-  const tierChange = byokTierChangeOffered(status);
+  const tierChange = !status.prepaid && byokTierChangeOffered(status);
   const interval = status.byokInterval ?? "month";
   const tierCents = (offer: TierOffer) => tierPriceCents(offer, interval);
   /** "$49 / month", at the plan's interval. */
@@ -151,14 +154,26 @@ export default function BillingScreen() {
       contentContainerStyle={[styles.content, stacked && styles.compactContent]}
       contentInsetAdjustmentBehavior="automatic"
     >
+      {prepaidContinuationAvailable(status) && (
+        <ContinuePrepaid
+          status={status}
+          space={space}
+          onPlans={() => openFromSettingsSheet(router, "/paywall?dismissible=1")}
+        />
+      )}
       <SettingsGroup>
+        <SettingsRow
+          title="Xem quyền lợi của gói"
+          chevron="right"
+          onPress={() => router.push("/benefits")}
+        />
         <SettingsRow
           title={t`Plan`}
           detail={
             ownKeyCents
               ? status.byokInterval === "year"
-                ? t`${ph({ price: usd(ownKeyCents) })} / year`
-                : t`${ph({ price: usd(ownKeyCents) })} / month`
+                ? t`${ph({ price: formatBillingAmount(ownKeyCents, status.price?.currency ?? "usd", locale) })} / year`
+                : t`${ph({ price: formatBillingAmount(ownKeyCents, status.price?.currency ?? "usd", locale) })} / month`
               : undefined
           }
           value={
@@ -203,9 +218,12 @@ export default function BillingScreen() {
             value={formatDate(endsAt)}
           />
         ) : status.access && status.currentPeriodEndsAt ? (
-          <SettingsRow title={t`Renews`} value={formatDate(status.currentPeriodEndsAt)} />
+          <SettingsRow
+            title={status.prepaid ? t`Hết hạn` : t`Renews`}
+            value={formatDate(status.currentPeriodEndsAt)}
+          />
         ) : null}
-        {yearlySavings !== null && annualCents ? (
+        {!status.prepaid && yearlySavings !== null && annualCents ? (
           <SettingsRow
             title={t`Switch to yearly`}
             value={`−${yearlySavings}%`}
@@ -271,7 +289,7 @@ export default function BillingScreen() {
                 Alert.alert(
                   t`Start your plan now?`,
                   ownKeyCents
-                    ? t`Your trial ends and your card is charged ${ph({ price: usd(ownKeyCents) })} today.`
+                    ? t`Your trial ends and your card is charged ${ph({ price: formatBillingAmount(ownKeyCents, status.price?.currency ?? "usd", locale) })} today.`
                     : t`Your trial ends and your card is charged today.`,
                   [
                     { text: t`Cancel`, style: "cancel" },

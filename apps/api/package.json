@@ -23,6 +23,7 @@
     "email-allowlist": "tsx src/cli/email-allowlist.ts"
   },
   "dependencies": {
+    "toqr": "0.1.1",
     "@hono/node-server": "2.1.6",
     "@orpc/server": "1.16.2",
     "@rakazo/adapter-kit": "workspace:*",

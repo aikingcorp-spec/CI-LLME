@@ -904,6 +904,7 @@ it.each([false, true])(
         "Messaging",
         "Labs",
         "Spaces",
+        "Quyền lợi",
       ];
       expect(titles).toEqual(["tester@example.test", "Usage", ...links]);
       const artifacts = view.button("Artifacts")!;

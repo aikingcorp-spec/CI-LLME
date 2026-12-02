@@ -5,7 +5,6 @@ import type { Bot, BotTemplateListing } from "@rakazo/contracts";
 import { isBotTemplateChanged } from "@rakazo/contracts";
 import { botTemplateApps, formatCron } from "@rakazo/core";
 import { cronLabels } from "@rakazo/i18n/cron";
-import { useQuery } from "@tanstack/react-query";
 import { useLocalSearchParams, useNavigation, useRouter } from "expo-router";
 import type { ReactNode } from "react";
 import { useState } from "react";
@@ -26,7 +25,9 @@ import {
   useResolvedAppearance,
   useThemedStyles,
 } from "../../lib/native/native";
+import { openExternalUrl } from "../../lib/platform/open-url";
 import { queryClient, rpcQuery, useSave } from "../../lib/query/query";
+import { useScreenQuery } from "../../lib/query/screen-query";
 import type { SearchInboxSession } from "../../lib/search/search-inbox";
 import { addToSearchInbox, searchInboxSession } from "../../lib/search/search-inbox";
 import { openFromSettingsSheet } from "../../lib/settings/settings-sheet";
@@ -38,7 +39,7 @@ export default function BotTemplateScreen() {
   const styles = useThemedStyles(createStyles);
   const tokens = useMobileTokens();
   const { t } = useLingui();
-  const templates = useQuery(rpcQuery("bots/templates"), queryClient);
+  const templates = useScreenQuery(rpcQuery("bots/templates"));
   const template = templates.data?.find((item) => item.id === id);
 
   return (
@@ -89,10 +90,9 @@ function TemplateDetail({
   const { name, summary, sample } = botTemplateCopy(template);
   const { botId } = template;
   const [expanded, setExpanded] = useState<string | null>(null);
-  const catalog = useQuery(
-    { ...rpcQuery("connections/catalog", {}), enabled: template.apps.length > 0 },
-    queryClient,
-  );
+  const catalog = useScreenQuery(rpcQuery("connections/catalog", {}), {
+    enabled: template.apps.length > 0,
+  });
   const apps = botTemplateApps(template, catalog.data ?? []);
   const labels = cronLabels(locale);
   const rows: AddedRow[] = [
@@ -129,27 +129,38 @@ function TemplateDetail({
 
   const open = useSave({
     save: async (
-      { existingId }: { existingId: string | null; askedIn: SearchInboxSession },
+      {
+        existingId,
+        update,
+      }: { update?: boolean; existingId: string | null; askedIn: SearchInboxSession },
       send,
     ) =>
-      existingId
-        ? queryClient.fetchQuery({ ...rpcQuery("bots/get", { botId: existingId }), staleTime: 0 })
-        : (
-            await send("bots/createFromTemplate", {
-              templateId: template.id,
-              version: template.version,
-              name,
-            })
-          ).bot,
+      update && existingId
+        ? send("bots/updateFromTemplate", {
+            templateId: template.id,
+            version: template.version,
+            botId: existingId,
+          })
+        : existingId
+          ? queryClient.fetchQuery({ ...rpcQuery("bots/get", { botId: existingId }), staleTime: 0 })
+          : (
+              await send("bots/createFromTemplate", {
+                templateId: template.id,
+                version: template.version,
+                name,
+              })
+            ).bot,
+    stale: [rpcQuery("bots/templates").queryKey, rpcQuery("bots/list").queryKey],
     onSaved: (bot, { askedIn }) => {
       // An answer that lands once the screen is covered doesn't open its bot from elsewhere.
       if (!navigation.isFocused()) return;
       addToSearchInbox({ kind: "bot", bot }, askedIn);
       openBot(bot);
     },
-    onFailed: (cause, { existingId }) => {
+    onFailed: (cause, { existingId, update }) => {
       if (!navigation.isFocused()) return;
-      if (existingId) Alert.alert(t`Could not load bot`, errorText(cause, t`Try again.`));
+      if (update) Alert.alert(t`Không cập nhật được bot`, errorText(cause, t`Thử lại`));
+      else if (existingId) Alert.alert(t`Could not load bot`, errorText(cause, t`Try again.`));
       else if (isBotTemplateChanged(cause)) {
         Alert.alert(t`This template was just updated. Check it again.`);
         onChanged();
@@ -166,13 +177,52 @@ function TemplateDetail({
             {name}
           </Text>
           <Text style={styles.secondary}>{summary}</Text>
+          {template.accessLabel && <Text style={styles.secondary}>{template.accessLabel}</Text>}
         </View>
       </View>
-      <NativeActionButton
-        label={botId ? t`Open` : t`Create bot`}
-        busy={open.pending}
-        onPress={() => open.run({ existingId: botId, askedIn: searchInboxSession() })}
-      />
+      {Boolean(template.setupKnowledge?.length) && (
+        <SettingsGroup label={t`Kiến thức thiết lập`}>
+          {template.setupKnowledge?.map((note) => (
+            <SettingsRow key={note.title} title={note.title} detail={note.content} />
+          ))}
+        </SettingsGroup>
+      )}
+      {template.setup?.map((step) => (
+        <SettingsRow key={step} title={step} />
+      ))}
+      {template.firstTasks?.[0] && (
+        <SettingsGroup label={t`Việc đầu tiên`}>
+          <SettingsRow title={template.firstTasks[0]} />
+        </SettingsGroup>
+      )}
+      {template.previous && botId && (
+        <NativeActionButton
+          label={t`Cập nhật`}
+          busy={open.pending}
+          onPress={() =>
+            Alert.alert(t`Cập nhật Mẫu bot?`, template.releaseNote ?? template.summary, [
+              { text: t`Để sau`, style: "cancel" },
+              {
+                text: t`Cập nhật`,
+                onPress: () =>
+                  open.run({ update: true, existingId: botId, askedIn: searchInboxSession() }),
+              },
+            ])
+          }
+        />
+      )}
+      {!botId && template.locked ? (
+        <NativeActionButton
+          label={t`Xem gói`}
+          onPress={() => void openExternalUrl("https://vnbot.run/pricing/")}
+        />
+      ) : (
+        <NativeActionButton
+          label={botId ? t`Open` : t`Create bot`}
+          busy={open.pending}
+          onPress={() => open.run({ existingId: botId, askedIn: searchInboxSession() })}
+        />
+      )}
       <View style={styles.sample}>
         <ChatMarkdown palette={tokens} colorScheme={colorScheme}>
           {sample}
@@ -204,12 +254,34 @@ function TemplateDetail({
           ];
         })}
       </SettingsGroup>
+      {template.requirements?.map((r) => (
+        <Text style={styles.secondary} key={r}>
+          {t`Cần có`}:{" "}
+          {r === "image-generation" ? t`Model tạo ảnh` : r === "desktop" ? t`Máy của bạn` : r}
+        </Text>
+      ))}
+      {template.apps
+        .filter((slug) => !botTemplateApps({ apps: [slug] }, catalog.data ?? []).length)
+        .map((slug) => (
+          <SettingsRow
+            key={slug}
+            title={slug}
+            detail={
+              catalog.isPending
+                ? t`Đang kiểm tra kết nối`
+                : catalog.error
+                  ? t`Chưa kiểm tra được kết nối`
+                  : t`Chưa có trong danh mục kết nối`
+            }
+          />
+        ))}
       {apps.length ? (
         <SettingsGroup label={t`Works with`}>
           {apps.map((app) => (
             <SettingsRow
               key={app.slug}
               title={app.name}
+              detail={app.connected ? undefined : t`Chưa kết nối`}
               leading={<ConnectorIcon name={app.name} logo={app.logo} size={28} />}
               trailing={
                 app.connected ? (

@@ -81,6 +81,7 @@ import { liveEndRunError } from "../../lib/thread/thread-window";
 import { RunErrorSheet } from "../cards/run-error-sheet";
 import { ThreadComposer } from "../composer/thread-composer";
 import { SelectTextSheet } from "../messages/select-text-sheet";
+import { NativeActionButton } from "../native/native-action-button";
 import { FailedSendBubble } from "./failed-send-bubble";
 import { createThreadHeaderStyles } from "./header/thread-header-styles";
 import { QuoteSheet } from "./quote-sheet";
@@ -222,6 +223,13 @@ export function Thread({ sessionEpoch, userId }: { sessionEpoch: number; userId:
         : undefined,
     [snap, threadKey],
   );
+  const showTemplateTask =
+    !inGroup &&
+    !readOnly &&
+    Boolean(echoed && echoed.size === 0 && mentionBots.find((b) => b.id === botId)?.fromTemplate);
+  const catalog = useScreenQuery(rpcQuery("bots/templates"), { enabled: showTemplateTask });
+  const firstTask =
+    showTemplateTask && catalog.data?.find((t) => t.botId === botId)?.firstTasks?.[0];
   const feedback = useThreadFeedback(threadKey, newClientId, echoed);
   const { error, setError } = feedback;
   const [selectableText, setSelectableText] = useState<string | null>(null);
@@ -677,6 +685,13 @@ export function Thread({ sessionEpoch, userId }: { sessionEpoch: number; userId:
               )
             }
           >
+            {firstTask && (
+              <NativeActionButton
+                prominence="quiet"
+                label={firstTask}
+                onPress={() => composer.composerRef.current?.insert(firstTask)}
+              />
+            )}
             <ThreadComposer
               key={threadKey}
               ref={composer.composerRef}

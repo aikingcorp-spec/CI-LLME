@@ -7,6 +7,7 @@ import {
   CreditCard,
   FlaskConical,
   Gauge,
+  Gift,
   History,
   KeyRound,
   MessageCircle,
@@ -118,6 +119,7 @@ export function useSettingsNavItems(available: {
     ...(available.billing
       ? [{ id: "billing" as const, group: t`Gói`, label: t`Billing`, icon: CreditCard }]
       : []),
+    { id: "benefits", group: t`Gói`, label: t`Quyền lợi`, icon: Gift },
     { id: "usage", group: t`Gói`, label: t`Usage`, icon: Gauge },
     ...(available.wallet
       ? [

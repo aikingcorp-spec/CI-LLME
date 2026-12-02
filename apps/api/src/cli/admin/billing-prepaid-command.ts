@@ -1,10 +1,17 @@
 import { userInfo } from "node:os";
 import { GraphileJobPublisher, PostgresRealtimeFanout } from "@rakazo/adapters";
-import { findPrepaidOrderByCode, recordAuditEvent, runAsSystem } from "@rakazo/db";
+import {
+  findPrepaidOrderByCode,
+  PREPAID_RETENTION_MS,
+  prepaidRetentionEndsAt,
+  recordAuditEvent,
+  runAsSystem,
+} from "@rakazo/db";
 import { createBillingService } from "../../billing/billing.js";
+import { simulateDemoOrder } from "../../billing/demo-launch.js";
 import type { AdminCommand, AdminContext } from "./admin-command.js";
 import { AdminCommandError } from "./admin-command.js";
-import { adminBillingProvider } from "./billing-provider.js";
+import { adminBillingProvider, publishAdminBillingChange } from "./billing-provider.js";
 
 const ORDER_CODE_PATTERN = /^[A-Za-z0-9_-]{3,64}$/;
 const POSITIVE_INT_PATTERN = /^[1-9]\d{0,11}$/;
@@ -37,6 +44,24 @@ async function simulatePrepaidPayment(
     throw new AdminCommandError(
       "Chỉ được giả lập thanh toán trong môi trường phát triển hoặc kiểm thử.",
     );
+  }
+  if (/^DEMO-[0-9a-f]{24}$/.test(orderCode)) {
+    const { organizationId, ...result } = await simulateDemoOrder(
+      prisma,
+      orderCode,
+      requestedAmountMinor,
+      confirm,
+    );
+    if (confirm && result.paid)
+      await publishAdminBillingChange({ prisma, pool, env }, organizationId);
+    return {
+      text: [
+        result.code,
+        result.totalVnd + " đ",
+        result.paid ? "Đã mô phỏng" : "Đơn mẫu chưa thanh toán",
+      ].join(" · "),
+      json: result,
+    };
   }
   const provider = adminBillingProvider(env);
   if (!provider) throw new AdminCommandError("Billing is not configured");
@@ -237,15 +262,36 @@ export const billingPastRetentionCommand: AdminCommand = {
     args.length
       ? null
       : async ({ prisma }) => {
-          const organizations = await runAsSystem(
-            "list expired prepaid data for operator review",
-            () =>
-              prisma.billingAccount.findMany({
-                where: { retentionEndsAt: { lte: new Date() } },
-                select: { organizationId: true, currentPeriodEndsAt: true, retentionEndsAt: true },
-                orderBy: [{ retentionEndsAt: "asc" }, { organizationId: "asc" }],
-              }),
+          const rows = await runAsSystem("list expired prepaid data for operator review", () =>
+            prisma.billingAccount.findMany({
+              where: {
+                OR: [
+                  { retentionEndsAt: { lte: new Date() } },
+                  {
+                    prepaid: true,
+                    status: "trialing",
+                    paidAt: null,
+                    trialEndsAt: { lte: new Date(Date.now() - PREPAID_RETENTION_MS) },
+                  },
+                ],
+              },
+              select: {
+                organizationId: true,
+                currentPeriodEndsAt: true,
+                prepaid: true,
+                status: true,
+                paidAt: true,
+                trialEndsAt: true,
+                retentionEndsAt: true,
+              },
+              orderBy: [{ retentionEndsAt: "asc" }, { organizationId: "asc" }],
+            }),
           );
+          const organizations = rows.map((row) => ({
+            organizationId: row.organizationId,
+            currentPeriodEndsAt: row.currentPeriodEndsAt,
+            retentionEndsAt: prepaidRetentionEndsAt(row),
+          }));
           return {
             json: { organizations },
             text: organizations

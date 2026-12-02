@@ -1,0 +1,6 @@
+{
+  "apps": ["gmail", "googlecalendar", "github", "slack", "notion", "googledocs", "googledrive"],
+  "plugins": [],
+  "modelCapabilities": ["image-generation"],
+  "computerKind": ["desktop"]
+}

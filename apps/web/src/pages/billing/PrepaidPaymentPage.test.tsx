@@ -11,6 +11,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   getOrder: vi.fn(),
   createOrder: vi.fn(),
+  requestCompanyInvoice: vi.fn(),
   emitFrame: null as ((frame: { type: string }) => void) | null,
 }));
 
@@ -28,6 +29,7 @@ vi.mock("../../lib/query/rpc", () => {
     billing: {
       getOrder: mocks.getOrder,
       createOrder: mocks.createOrder,
+      requestCompanyInvoice: mocks.requestCompanyInvoice,
     },
     notifications: {
       subscribe: vi.fn(),
@@ -220,4 +222,30 @@ it("E02 reloads the same QR after a network interruption", async () => {
     await page.unmount();
   }
   expect(mocks.createOrder).not.toHaveBeenCalled();
+});
+
+it("submits VAT from the current order and shows the server acknowledgment", async () => {
+  mocks.getOrder
+    .mockResolvedValueOnce(pendingOrder)
+    .mockResolvedValue({ ...pendingOrder, companyInvoice: "requested" });
+  mocks.requestCompanyInvoice.mockResolvedValue({ ok: true });
+  const { container, unmount } = await renderPage();
+  await vi.waitFor(() => expect(container.querySelector("form")).not.toBeNull());
+  const form = container.querySelector("form")!;
+  const details = {
+    companyName: "Example",
+    address: "Test address",
+    taxId: "0000000000-001",
+    email: "vat@example.test",
+  };
+  for (const [name, v] of Object.entries(details))
+    (form.elements.namedItem(name) as HTMLInputElement).value = v;
+  await act(async () => form.requestSubmit());
+  await vi.waitFor(() =>
+    expect(mocks.requestCompanyInvoice).toHaveBeenCalledWith({ orderId: pendingOrder.id, details }),
+  );
+  await vi.waitFor(() =>
+    expect(container.textContent).toContain("Đã nhận yêu cầu hóa đơn công ty."),
+  );
+  await unmount();
 });

@@ -31,7 +31,13 @@
       "cache": false,
       "env": ["PUBLIC_CRISP_WEBSITE_ID", "PUBLIC_POSTHOG_HOST", "PUBLIC_POSTHOG_KEY"],
       "persistent": true,
-      "passThroughEnv": ["RAKAZO_HOST", "RAKAZO_DEV_HOST", "RAKAZO_ALLOWED_HOSTS"]
+      "passThroughEnv": [
+        "RAKAZO_HOST",
+        "RAKAZO_DEV_HOST",
+        "RAKAZO_ALLOWED_HOSTS",
+        "COMMERCE_DEMO",
+        "VNBOT_PRIVATE_CATALOG_FILE"
+      ]
     }
   }
 }

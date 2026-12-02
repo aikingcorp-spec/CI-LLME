@@ -38,7 +38,7 @@ import { RemoteMachinePage } from "./components/RemoteMachine";
 import type { AppPlace } from "./lib/app-place";
 import { AppPlaceContext, CHOOSE_PLACE_PATH, useAppPlace } from "./lib/app-place";
 import { authClient } from "./lib/auth/auth";
-import { hasSignedInBefore, rememberSignedIn } from "./lib/auth/returning-user";
+import { rememberSignedIn } from "./lib/auth/returning-user";
 import {
   holdAnonymousGate,
   holdUnreachableGate,
@@ -49,6 +49,7 @@ import {
 import {
   MCP_OAUTH_CALLBACK_PATH,
   newAccountDestination,
+  planDestination,
   remoteEnterDestination,
   SLACK_INSTALL_CALLBACK_PATH,
   signInNext,
@@ -352,7 +353,10 @@ function AppAccessLayout() {
     portal &&
     offer !== false &&
     !choosing &&
-    readRememberedCloud(preferenceStore(), { userId, origin });
+    ((pathname === "/app" &&
+      new URLSearchParams(search).has("plans") &&
+      planDestination(new URLSearchParams(search)) !== null) ||
+      readRememberedCloud(preferenceStore(), { userId, origin }));
   const place: AppPlace = {
     portal,
     inCloud,
@@ -397,7 +401,7 @@ function AppAccessLayout() {
 
 function SessionApp() {
   const [searchParams] = useSearchParams();
-  const next = signInNext(searchParams.get("next"));
+  const next = signInNext(searchParams.get("next")) ?? planDestination(searchParams);
   const webAppIsRefused = useSyncExternalStore(subscribeWebAppRefusal, webAppRefused, () => false);
   const session = authClient.useSession();
   const { pathname, search } = useLocation();
@@ -619,7 +623,10 @@ function SessionApp() {
                   user ? (
                     <AppAccessLayout />
                   ) : (
-                    <Navigate to={`/sign-in?next=${encodeURIComponent(pathname)}`} replace />
+                    <Navigate
+                      to={`/sign-in?next=${encodeURIComponent(signInNext(pathname + search) ?? (pathname === "/app" ? planDestination(searchParams) : null) ?? pathname)}`}
+                      replace
+                    />
                   )
                 }
               >

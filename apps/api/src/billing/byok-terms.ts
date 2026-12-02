@@ -80,6 +80,7 @@ export function byokTierOffers(
   catalog?: BillingByokCatalog | null,
   prepaid = false,
 ) {
+  if (prepaid && !catalog) return [];
   return ByokTierSchema.options.flatMap((tier) => {
     const monthlyPriceCents = catalogTierPrice(tier, "month", catalog);
     if (monthlyPriceCents === null) return [];

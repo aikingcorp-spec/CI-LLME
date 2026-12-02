@@ -642,5 +642,5 @@ function validatedSepayEnv(source: NodeJS.ProcessEnv) {
 }
 
 export function templateCatalogUrl(source = process.env) {
-  return source.VNBOT_BOT_CATALOG_URL ?? "https://vnbot.run/kho-bot/catalog.json";
+  return source.VNBOT_BOT_CATALOG_URL ?? "https://vnbot.run/kho-bot/catalog-v2.json";
 }

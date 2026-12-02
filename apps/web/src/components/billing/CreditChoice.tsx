@@ -6,11 +6,20 @@ import {
   ModelCreditAmountSchema,
   PLAN_CURRENCY,
   PREPAID_PLAN_WORTH_MORE,
+  prepaidContinuationAvailable,
 } from "@rakazo/contracts";
 import { subscribedTier } from "@rakazo/core";
 import { formatBillingAmount, formatMonthlyPrice } from "@rakazo/i18n/billing";
 import { bestEffort } from "@rakazo/logging/best-effort";
-import { Badge, Button, Card, CardContent, CardFooter, CardHeader } from "@rakazo/ui-web";
+import {
+  Badge,
+  Button,
+  Card,
+  CardContent,
+  CardFooter,
+  CardHeader,
+  SectionHeading,
+} from "@rakazo/ui-web";
 import { Disclosure } from "@rakazo/ui-web/components/ui/disclosure";
 import { cn } from "@rakazo/ui-web/lib/utils";
 import { Check } from "lucide-react";
@@ -26,6 +35,9 @@ import { VNBOT_CATALOG_URL, VNBOT_CONTACT_URL, VNBOT_DOWNLOAD_URL } from "../../
 import { AccountMenu } from "../account/AccountMenu";
 import { InfoTooltip } from "../InfoTooltip";
 import { VnbotWordmark } from "../VnbotWordmark";
+import { PlanGifts, useCommerceBenefits } from "./Benefits";
+import { ContinuePrepaid } from "./ContinuePrepaid";
+import { DemoCheckout } from "./DemoCheckout";
 import { PhoneTrialDialog } from "./PhoneTrialDialog";
 import type { CreditAmount } from "./PlanControls";
 import { ByokIntervalToggle, CreditAmountSelect } from "./PlanControls";
@@ -41,6 +53,7 @@ function PlanCard({
   detail,
   features,
   action,
+  commerce,
   highlighted = false,
 }: {
   title: ReactNode;
@@ -48,6 +61,7 @@ function PlanCard({
   detail?: ReactNode;
   features: PlanFeature[];
   action: ReactNode;
+  commerce?: ReactNode;
   highlighted?: boolean;
 }) {
   return (
@@ -64,6 +78,7 @@ function PlanCard({
       <CardContent className="flex flex-1 flex-col gap-4">
         {price}
         {detail ? <p className="text-body text-muted-foreground">{detail}</p> : null}
+        {commerce !== undefined && <SectionHeading variant="label">Gói có gì</SectionHeading>}
         <ul className="space-y-3 text-body">
           {features.map((feature) => {
             const text = typeof feature === "string" ? feature : feature.text;
@@ -78,6 +93,7 @@ function PlanCard({
             );
           })}
         </ul>
+        {commerce}
       </CardContent>
       <CardFooter className="border-t-0 bg-transparent">{action}</CardFooter>
     </Card>
@@ -119,9 +135,16 @@ export function CreditChoice({
   const trialDays = status.trialDays;
   // A deployment that sells no model credits offers only the own-key plan, so it shows one card
   // per tier instead of the own-key and credits pair.
-  const tierChoice = !status.creditPurchasesEnabled && (status.byokTiers?.length ?? 0) > 1;
+  const tierChoice =
+    !status.creditPurchasesEnabled && (status.byokTiers?.length ?? 0) >= (status.prepaid ? 1 : 2);
   const [amount, setAmount] = useState<CreditAmount>(DEFAULT_MONTHLY_CREDIT_AMOUNT);
-  const [interval, setByokInterval] = useState<ByokInterval>("month");
+  const [interval, setByokInterval] = useState<ByokInterval>(() =>
+    (new URLSearchParams(window.location.search).get("interval") ??
+      (status.prepaid && status.state === "active" ? status.byokInterval : "month")) === "year" &&
+    status.byokTiers?.some((tier) => tier.annualPriceCents != null)
+      ? "year"
+      : "month",
+  );
   const credit = formatBillingAmount(amount, "usd", i18n.locale);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -199,13 +222,28 @@ export function CreditChoice({
       {dismissible ? null : (
         <AccountMenu disabled={pending} signingOut={signingOut} onLogOut={() => void logOut()} />
       )}
-      {tierChoice ? (
+      {prepaidContinuationAvailable(status) && (
+        <ContinuePrepaid
+          status={status}
+          onPlans={() =>
+            document.getElementById("prepaid-plan-options")?.scrollIntoView({ block: "start" })
+          }
+        />
+      )}
+      {status.prepaid && !tierChoice ? (
+        <p>Bảng giá thanh toán hiện chưa khả dụng.</p>
+      ) : tierChoice ? (
         <TierChoice
+          client={client}
           status={status}
           interval={interval}
           onInterval={setByokInterval}
           pending={pending}
-          current={dismissible && status.access ? subscribedTier(status)?.tier : undefined}
+          current={
+            dismissible && status.access && (!status.prepaid || status.state === "active")
+              ? subscribedTier(status)?.tier
+              : undefined
+          }
           onChoose={(tier) => void choose(true, tier)}
           onStartPhoneTrial={() => setPhoneTrialOpen(true)}
         />
@@ -322,6 +360,7 @@ const RECOMMENDED_TIER: ByokTier = "pro";
  * computer and allowance); what every tier includes is listed once under the cards.
  */
 function TierChoice({
+  client,
   status,
   interval,
   onInterval,
@@ -332,6 +371,7 @@ function TierChoice({
 }: {
   status: BillingStatus;
   interval: ByokInterval;
+  client: RpcClient;
   onInterval: (interval: ByokInterval) => void;
   pending: boolean;
   /** The organization's tier when it already has the plan and opened this from the app. */
@@ -340,10 +380,13 @@ function TierChoice({
   onStartPhoneTrial: () => void;
 }) {
   const { t, i18n } = useLingui();
+  const commerce = useCommerceBenefits(client, Boolean(status.prepaid));
+  const offers = commerce.data?.offers ?? [];
+  const selectedPlan = new URLSearchParams(window.location.search).get("plan");
+  const partners = offers.filter((item) => item.group === "partner");
   const tiers = status.byokTiers ?? [];
   const currency = status.price?.currency ?? PLAN_CURRENCY;
-  const base = tiers[0]!;
-  const yearly = tiers.every((offer) => offer.annualPriceCents !== null);
+  const base = tiers.find((offer) => offer.annualPriceCents != null) ?? tiers[0]!;
   const trialDays = status.trialDays;
   const showPhoneTrial =
     Boolean(status.prepaid) &&
@@ -360,20 +403,22 @@ function TierChoice({
           </div>
           <h1 className="text-heading1 font-medium">
             {status.prepaid ? (
-              planText(t`Chọn gói để bot làm việc thay bạn`)
+              planText(t`Chọn cách đội AI của bạn làm việc`)
             ) : (
               <Trans>Choose your VNBot plan</Trans>
             )}
           </h1>
           {status.prepaid && (
             <p className="flex flex-wrap gap-x-4 text-body text-muted-foreground">
+              <span>
+                Bắt đầu miễn phí trên máy bạn. Lên VNBot Cloud khi muốn bot làm cả lúc bạn tắt máy.
+              </span>
               <span>{planText(t`Trả bằng chuyển khoản QR`)}</span>
               <span>{t`Không tự trừ tiền`}</span>
-              <span>{planText(t`Có hóa đơn`)}</span>
             </p>
           )}
         </div>
-        {yearly && base.monthlyPriceCents && base.annualPriceCents ? (
+        {base.monthlyPriceCents && base.annualPriceCents ? (
           <ByokIntervalToggle
             prepaid={status.prepaid}
             monthlyCents={base.monthlyPriceCents}
@@ -383,6 +428,17 @@ function TierChoice({
           />
         ) : null}
       </div>
+      {commerce.data?.demoPercent && (
+        <p>
+          Ưu đãi ra mắt <Badge variant="outline">Mẫu</Badge>
+          <span className="block">
+            Giảm {commerce.data.demoPercent}% kỳ thanh toán đầu. Trả năm bằng 10 tháng.
+          </span>{" "}
+          {commerce.data.demoEndsAt && (
+            <>Đến {new Date(commerce.data.demoEndsAt).toLocaleString("vi-VN")}.</>
+          )}
+        </p>
+      )}
       {showPhoneTrial ? (
         <div
           data-testid="phone-trial-banner"
@@ -410,37 +466,51 @@ function TierChoice({
       ) : null}
       {status.prepaid ? (
         <>
-          <div className="grid gap-3 min-[480px]:grid-cols-2 lg:grid-cols-4">
+          <div
+            id="prepaid-plan-options"
+            className="grid gap-3 min-[480px]:grid-cols-2 lg:grid-cols-4"
+          >
             <PlanCard
+              commerce={<PlanGifts offers={offers} plan="free" />}
               title={t`Free`}
               detail={planText(t`Tự dùng trên máy`)}
               price={<strong className="text-display">0đ</strong>}
               features={[
-                t`Bot làm việc ngay trên máy của bạn`,
-                t`Dùng luôn tài khoản AI bạn đã trả phí`,
-                t`Mẫu bot miễn phí`,
+                t`Bot chạy trên máy bạn`,
+                t`Dùng tài khoản AI bạn đã trả phí`,
+                t`Kho bot cộng đồng`,
               ]}
               action={
                 <Button
                   variant="outline"
                   render={<a href={VNBOT_DOWNLOAD_URL} />}
-                >{t`Tải app`}</Button>
+                >{t`Tải bản miễn phí`}</Button>
               }
             />
             {tiers.map((offer) => {
               const team = offer.tier === "pro";
-              const price = interval === "year" ? offer.annualPriceCents : offer.monthlyPriceCents;
+              const sample = commerce.data?.demoMonthlyVnd?.[team ? "team" : "starter"];
+              const price = sample
+                ? sample * (interval === "year" ? 10 : 1)
+                : interval === "year"
+                  ? offer.annualPriceCents
+                  : offer.monthlyPriceCents;
               if (price === null) return null;
               const daily = Math.round(price / (interval === "year" ? 365 : 30) / 100) * 100;
               const members = offer.memberLimit;
               return (
                 <PlanCard
                   key={offer.tier}
-                  highlighted={team}
+                  commerce={<PlanGifts offers={offers} plan={team ? "team" : "starter"} />}
+                  highlighted={selectedPlan === "starter" ? !team : team}
                   title={
                     <span className="flex flex-wrap items-center gap-2">
                       {offer.name}
-                      {team && <Badge>{t`Khuyên dùng`}</Badge>}
+                      {selectedPlan === (team ? "team" : "starter") ? (
+                        <Badge>Đã chọn</Badge>
+                      ) : (
+                        team && <Badge>{t`Khuyên dùng`}</Badge>
+                      )}
                     </span>
                   }
                   detail={planText(team ? t`Đội bán hàng, marketing` : t`Cá nhân, nhóm nhỏ`)}
@@ -449,7 +519,8 @@ function TierChoice({
                       <strong className="text-heading2" data-plan-price>
                         {price.toLocaleString("vi-VN")}đ
                       </strong>{" "}
-                      {interval === "year" ? t`/ năm` : t`/ tháng`}
+                      {interval === "year" ? t`/ năm` : t`/ tháng`}{" "}
+                      {sample && <Badge variant="outline">Mẫu</Badge>}
                       <p className="text-muted-foreground">
                         {planText(t`≈ ${daily.toLocaleString("vi-VN")}đ mỗi ngày`)}
                       </p>
@@ -458,37 +529,57 @@ function TierChoice({
                   features={[
                     ...(team
                       ? [
-                          t`Bot làm việc nhiều gấp 3 gói Starter`,
-                          t`Chạy mượt việc nặng: dựng video, mở nhiều trang web cùng lúc`,
+                          t`Máy bot đám mây lớn`,
+                          t`Mọi Bộ bot đặc quyền`,
                           t`Mỗi phòng ban một không gian riêng`,
                         ]
                       : [
-                          t`Bot làm 24/7, kể cả khi bạn tắt máy`,
-                          t`Dùng mọi nơi: điện thoại, laptop, máy công ty`,
+                          t`Máy bot đám mây, chạy cả khi bạn tắt máy`,
+                          t`Bộ bot đặc quyền và cập nhật chính thức`,
                           t`Chia sẻ bot cho đồng nghiệp, học viên bằng link`,
                         ]),
+                    ...(offer.storageLimitBytes != null
+                      ? [t`Hạn mức lưu trữ ${offer.storageLimitBytes / 1e9} GB`]
+                      : []),
                     ...(members ? [t`Tối đa ${members} người cùng dùng`] : []),
                   ]}
                   action={
-                    <Button
-                      variant={team ? "default" : "outline"}
-                      disabled={
-                        pending || !(status.canPay ?? status.canManage) || offer.tier === current
-                      }
-                      onClick={() => onChoose(offer.tier)}
-                    >
-                      {offer.tier === current ? t`Gói hiện tại` : t`Chọn gói ${offer.name}`}
-                    </Button>
+                    commerce.data?.demoCoupon ? (
+                      <DemoCheckout
+                        client={client}
+                        plan={team ? "team" : "starter"}
+                        interval={interval}
+                        coupon={commerce.data.demoCoupon}
+                        enabled={Boolean(status.canPay ?? status.canManage)}
+                      />
+                    ) : (
+                      <Button
+                        variant={team ? "default" : "outline"}
+                        disabled={
+                          pending ||
+                          commerce.isPending ||
+                          commerce.isError ||
+                          !(status.canPay ?? status.canManage)
+                        }
+                        onClick={() => onChoose(offer.tier)}
+                      >
+                        {offer.tier === current && interval === status.byokInterval
+                          ? t`Gia hạn gói ${offer.name}`
+                          : t`Chọn gói ${offer.name}`}
+                      </Button>
+                    )
                   }
                 />
               );
             })}
             <PlanCard
+              commerce={<PlanGifts offers={offers} plan="business" />}
               title={status.contactPlan?.name ?? t`Business`}
               detail={planText(t`Doanh nghiệp`)}
               price={<strong className="text-heading2">{t`Liên hệ`}</strong>}
               features={[
-                t`Bot mẫu làm riêng theo quy trình công ty`,
+                t`Máy Team trên hạ tầng của bạn`,
+                t`Bộ bot theo quy trình riêng`,
                 t`Số người, hạn mức theo nhu cầu`,
                 t`AIKING hỗ trợ triển khai`,
               ]}
@@ -496,15 +587,57 @@ function TierChoice({
                 <Button
                   variant="outline"
                   render={<a href={VNBOT_CONTACT_URL} />}
-                >{t`Liên hệ`}</Button>
+                >{t`Liên hệ AIKING`}</Button>
               }
             />
           </div>
           <footer className="space-y-2 text-body-sm text-muted-foreground">
-            <p>
-              {t`Gói nào cũng có Kho bot mẫu của AIKING, mở thêm theo gói.`}{" "}
-              <a href={VNBOT_CATALOG_URL} className="underline">{t`Xem Kho bot →`}</a>
-            </p>
+            <SectionHeading>Gói nào cũng có</SectionHeading>
+            <div className="grid gap-4 sm:grid-cols-3">
+              <div>
+                <strong>Ai cũng có</strong>
+                <ul>
+                  <li>Bản miễn phí</li>
+                  <li>
+                    <a className="underline" href={VNBOT_CATALOG_URL}>
+                      Kho bot cộng đồng
+                    </a>
+                  </li>
+                  <li>Cộng đồng AIKING</li>
+                  <li>Tài liệu tiếng Việt</li>
+                </ul>
+              </div>
+              <div>
+                <strong>Gói trả phí có thêm</strong>
+                <ul>
+                  <li>VNBot Cloud</li>
+                  <li>Bộ bot đặc quyền và bản cập nhật chính thức</li>
+                  <li>Bộ bot mới sớm hơn khi AIKING phát hành</li>
+                </ul>
+              </div>
+              <div>
+                <strong>Ưu đãi đối tác, có điều kiện</strong>
+                {partners.length ? (
+                  partners.map((item) => (
+                    <Disclosure
+                      key={item.title}
+                      summary={
+                        <>
+                          <span>
+                            {item.title} {item.demo && <Badge variant="outline">Mẫu</Badge>}
+                          </span>
+                          <span className="block text-muted-foreground">Xem điều kiện</span>
+                        </>
+                      }
+                    >
+                      {item.conditions}
+                    </Disclosure>
+                  ))
+                ) : (
+                  <p>Chưa có ưu đãi.</p>
+                )}
+              </div>
+            </div>
             {status.hostedMedia?.status === "coming_soon" && (
               <p>
                 <Trans>Giọng nói, tạo ảnh, video bằng key của VNBot: Sắp có</Trans>

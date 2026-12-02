@@ -1,10 +1,12 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { BillingEmulator, ComposioConnector, FakeComposioClient } from "@rakazo/adapters";
 import type { Bot, BotTemplateListing, MessageBlock } from "@rakazo/contracts";
 import { BOT_TEMPLATE_CHANGED } from "@rakazo/contracts";
 import { buildSkillMd, findBotTemplate } from "@rakazo/core";
+import bundled from "@rakazo/core/bot-template-catalog.json" with { type: "json" };
 import type { PrismaClient } from "@rakazo/db";
 import { createDb } from "@rakazo/db";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -29,6 +31,7 @@ describeIntegration("bot templates", () => {
   const dataDir = mkdtempSync(path.join(tmpdir(), "rakazo-bot-templates-"));
 
   beforeAll(async () => {
+    vi.stubEnv("COMMERCE_DEMO", "1");
     const { createApp } = await import("@rakazo/api/app");
     const handles = await createApp({
       databaseUrl: process.env.DATABASE_URL!,
@@ -62,6 +65,55 @@ describeIntegration("bot templates", () => {
         : nativeFetch(url, options),
     );
   });
+  it("imports an employee from its catalog id through confirmation RPC and gates premium content", async () => {
+    const cookie = await signup(app, `employee-${stamp}@example.test`);
+    const owner = await ownerOf(cookie);
+    const localFetch = fetch;
+    vi.stubGlobal("fetch", (url: RequestInfo | URL, init?: RequestInit) =>
+      String(url).startsWith("https://catalog.invalid/")
+        ? Promise.resolve(Response.json(bundled))
+        : localFetch(url, init),
+    );
+    const listings = await rpc<BotTemplateListing[]>(app, cookie, "bots/templates");
+    const role = listings.find((t) => t.id === "demo-lich-thu")!;
+    const input = { templateId: role.id, version: role.version };
+    const { bot } = await rpc<Created>(app, cookie, "bots/createFromTemplate", input);
+    expect(bot.name).toBe(role.name);
+    expect(bot.avatarSet).toBe("vnbot");
+    expect((await rpc<Created>(app, cookie, "bots/createFromTemplate", input)).bot.id).toBe(bot.id);
+    expect(
+      (await rpc<BotTemplateListing[]>(app, cookie, "bots/templates")).find((t) => t.id === role.id)
+        ?.botId,
+    ).toBe(bot.id);
+    expect(await db.agentSkill.count({ where: owner })).toBe(role.skills.length);
+    expect(await db.memoryDocument.findMany({ where: { botId: bot.id, scope: "bot" } })).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ content: role.setupKnowledge![0]!.content }),
+      ]),
+    );
+    expect(await db.routine.findMany({ where: { botId: bot.id } })).toEqual([
+      expect.objectContaining({ active: false }),
+    ]);
+    const locked = listings.find((t) => t.id === "demo-doi-chieu")!;
+    const premiumInput = { templateId: locked.id, version: locked.version };
+    expect(locked.locked).toBe(true);
+    expect((await raw(app, cookie, "bots/createFromTemplate", premiumInput)).status).toBe(403);
+    const space = await db.space.findUniqueOrThrow({ where: { id: owner.spaceId } });
+    await db.$executeRaw`INSERT INTO catalog_content_gifts ("organizationId","packageRef",owns,updates) VALUES (${space.organizationId},${locked.id},true,'forever')`;
+    vi.stubEnv("COMMERCE_DEMO", "1");
+    vi.stubEnv(
+      "VNBOT_PRIVATE_CATALOG_FILE",
+      fileURLToPath(
+        new URL("../../../../docs/examples/kho-bot/demo-content.json", import.meta.url),
+      ),
+    );
+    const gift = await rpc<Created>(app, cookie, "bots/createFromTemplate", premiumInput);
+    expect(gift.bot.name).toBe(locked.name);
+    expect(await db.routine.findFirst({ where: { botId: gift.bot.id } })).toMatchObject({
+      active: false,
+    });
+  });
+
   it("C02 refuses a locked import even through direct RPC", async () => {
     entries[0]!.requiredPlan = "pro";
     const cookie = await signup(app, `lock-${stamp}@example.test`);
@@ -309,6 +361,7 @@ describeIntegration("bot templates", () => {
 
   it("renames its skill on a clash and points the routine at the new name", async () => {
     const cookie = await signup(app, `template-clash-${stamp}@rakazo.test`);
+    entries[1] = { ...entries[1]!, instructions: "Use @Inbox triage." };
     const existing = buildSkillMd({ name: "Inbox triage", description: "Mine", body: "Mine." });
     await rpc(app, cookie, "agentSkills/create", { content: existing });
     // The name the preview showed in the user's language is the one the bot gets.
@@ -317,6 +370,9 @@ describeIntegration("bot templates", () => {
       version: triage.version,
       name: "Posteingang sortieren",
     });
+    expect((await db.bot.findUniqueOrThrow({ where: { id: bot.id } })).instructions).toBe(
+      "Use @Inbox triage-2.",
+    );
     expect(bot.name).toBe("Posteingang sortieren");
     const owner = await ownerOf(cookie);
     const skills = await db.agentSkill.findMany({ where: owner, orderBy: { name: "asc" } });
@@ -331,6 +387,9 @@ describeIntegration("bot templates", () => {
       templateId: triage.id,
       version: triage.version,
     });
+    expect((await db.bot.findUniqueOrThrow({ where: { id: again.bot.id } })).instructions).toBe(
+      "Use @Inbox triage-2.",
+    );
     const after = await db.agentSkill.findMany({ where: owner, orderBy: { name: "asc" } });
     expect(after.map((row) => row.name)).toEqual(["Inbox triage", "Inbox triage-2"]);
     const next = await db.routine.findFirstOrThrow({ where: { botId: again.bot.id } });

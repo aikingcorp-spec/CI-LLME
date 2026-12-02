@@ -2,12 +2,16 @@
 
 import { i18n } from "@lingui/core";
 import { flush } from "@rakazo/core/test-async";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ComponentProps, ReactNode } from "react";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 const billing = vi.hoisted(() => ({
+  benefits: vi.fn(async () => ({ offers: [] })),
+  demoQuote: vi.fn(),
+  createDemoOrder: vi.fn(),
   checkout: vi.fn(),
   createOrder: vi.fn(),
   selectFunding: vi.fn(),
@@ -55,11 +59,13 @@ vi.mock("@rakazo/ui-web", async () => {
   return {
     Button,
     Badge: Container,
+    Input: (props: ComponentProps<"input">) => <input {...props} />,
     Skeleton: (props: ComponentProps<"div">) => <div {...props} />,
     Card: Container,
     CardContent: Container,
     CardFooter: Container,
     CardHeader: Container,
+    SectionHeading: Container,
     AlertDialog: Container,
     AlertDialogAction: Button,
     AlertDialogCancel: Button,
@@ -112,7 +118,11 @@ async function renderChoice(choice: object = status) {
   document.body.append(container);
   const root = createRoot(container);
   await act(async () => {
-    root.render(<CreditChoice status={choice as never} client={{ billing } as never} />);
+    root.render(
+      <QueryClientProvider client={new QueryClient()}>
+        <CreditChoice status={choice as never} client={{ billing } as never} />
+      </QueryClientProvider>,
+    );
     await flush();
   });
   return { container, root };
@@ -249,6 +259,7 @@ it.each([true, false])(
     });
     expect(container.textContent).toContain("Giọng nói, tạo ảnh, video bằng key của VNBot: Sắp có");
     expect(container.querySelectorAll("h2")).toHaveLength(4);
+    expect(container.textContent).not.toContain("Quà khi tham gia");
     expect(container.textContent).toContain("599.000đ");
     expect(container.textContent).toContain("6.600đ");
     const click = (label: string) =>
@@ -266,7 +277,7 @@ it.each([true, false])(
       expect(billing.createOrder).toHaveBeenCalledWith({ tier: "pro", interval: "year" });
       expect(assign).toHaveBeenCalledWith("/billing/pay/order-team");
     }
-    expect(container.querySelector('a[href*="lien-he"]')?.textContent).toBe("Liên hệ");
+    expect(container.querySelector('a[href*="lien-he"]')?.textContent).toBe("Liên hệ AIKING");
     expect(Boolean(container.querySelector('[data-testid="phone-trial-banner"]'))).toBe(
       trialAvailable,
     );
@@ -279,3 +290,83 @@ it.each([true, false])(
     container.remove();
   },
 );
+
+it("opens the selected Team yearly demo quote without creating a payable order", async () => {
+  vi.stubGlobal("location", { assign, search: "?plans&plan=team&interval=year" });
+  billing.benefits.mockResolvedValueOnce({
+    offers: [],
+    demoCoupon: "VNBOT20",
+    demoPercent: 20,
+  } as Awaited<ReturnType<typeof billing.benefits>>);
+  billing.demoQuote.mockResolvedValue({
+    demo: true,
+    plan: "team",
+    interval: "year",
+    coupon: "VNBOT20",
+    originalVnd: 5990000,
+    discountVnd: 1198000,
+    totalVnd: 4792000,
+    renewalVnd: 5990000,
+    gifts: ["Bộ bot cho phòng ban"],
+    qr: { size: 21, path: "M0 0h1v1h-1z" },
+  });
+  const { container, root } = await renderChoice({
+    prepaid: true,
+    canPay: true,
+    creditPurchasesEnabled: false,
+    byokTiers: [
+      {
+        tier: "standard",
+        computerSize: "standard",
+        name: "Starter",
+        monthlyPriceCents: 199000,
+        annualPriceCents: 1990000,
+      },
+      {
+        tier: "pro",
+        computerSize: "large",
+        name: "Team",
+        monthlyPriceCents: 599000,
+        annualPriceCents: 5990000,
+      },
+    ],
+  });
+  await vi.waitFor(async () => {
+    await act(async () => {
+      await flush();
+    });
+    expect(container.querySelectorAll("input")).toHaveLength(2);
+  });
+  expect(container.textContent).toContain("TeamĐã chọn");
+  await settle(() =>
+    Array.from(container.querySelectorAll("button"))
+      .filter((b) => b.textContent === "Xem đơn mẫu")[1]!
+      .click(),
+  );
+  await act(async () => {
+    await flush();
+  });
+  expect(billing.demoQuote).toHaveBeenCalledWith({
+    plan: "team",
+    interval: "year",
+    coupon: "VNBOT20",
+  });
+  expect(container.textContent).toContain("4.792.000 đ");
+  billing.createDemoOrder.mockResolvedValue({ code: "DEMO-test", totalVnd: 4792000 });
+  await settle(() =>
+    Array.from(container.querySelectorAll("button"))
+      .find((b) => b.textContent === "Tạo đơn mô phỏng")!
+      .click(),
+  );
+  expect(billing.createDemoOrder).toHaveBeenCalledWith({
+    plan: "team",
+    interval: "year",
+    coupon: "VNBOT20",
+    expectedTotalVnd: 4792000,
+  });
+  expect(container.textContent).toContain("DEMO-test");
+  expect(billing.createOrder).not.toHaveBeenCalled();
+  expect(billing.checkout).not.toHaveBeenCalled();
+  act(() => root.unmount());
+  container.remove();
+});

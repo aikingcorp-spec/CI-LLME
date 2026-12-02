@@ -1,9 +1,10 @@
 import { useLingui } from "@lingui/react/macro";
 import { useEffect, useId, useRef, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { AccountMenu } from "../../components/account/AccountMenu";
 import { SignupSurvey } from "../../components/account/SignupSurvey";
 import { PageLoading } from "../../components/PageLoading";
+import { catalogDestination } from "../../lib/auth/sign-in-next";
 import { useSignOut } from "../../lib/auth/sign-out";
 import { getActiveUiLocale } from "../../lib/locale/i18n";
 import type { ModelCatalogEntry } from "../../lib/models/model-auth";
@@ -15,6 +16,8 @@ import { useOnboardingModel } from "./use-onboarding-model";
 
 export function OnboardingPage() {
   const { t } = useLingui();
+  const [params] = useSearchParams();
+  const catalogNext = catalogDestination(params.get("next") ?? "");
   const navigate = useNavigate();
   const fieldId = useId();
   // The URL holds the survey and model steps, so /onboarding/survey and /onboarding/model open directly.
@@ -70,7 +73,10 @@ export function OnboardingPage() {
 
   function goTo(next: "survey" | "model" | "bot") {
     if (next === "bot") setCreatingBot(true);
-    navigate(next === "bot" ? "/onboarding" : `/onboarding/${next}`, { replace: true });
+    const path = next === "bot" ? "/onboarding" : `/onboarding/${next}`;
+    navigate(catalogNext ? path + "?next=" + encodeURIComponent(catalogNext) : path, {
+      replace: true,
+    });
   }
 
   async function createFirstBot() {
@@ -89,7 +95,7 @@ export function OnboardingPage() {
       // The server creates and greets Chief only in a Space that never held a chat; otherwise
       // the app shows the Space as it is.
       const { botId } = await rpc.onboarding.firstBot();
-      navigate(botId ? `/app/${botId}` : "/app");
+      navigate(catalogNext ?? (botId ? `/app/${botId}` : "/app"));
     } catch (err) {
       createStartedRef.current = false;
       setError(errorText(err, t`Could not create your bot`));

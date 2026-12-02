@@ -255,6 +255,9 @@ importers:
 
   apps/api:
     dependencies:
+      toqr:
+        specifier: 0.1.1
+        version: 0.1.1
       '@hono/node-server':
         specifier: 2.1.6
         version: 2.1.6(hono@4.13.17)
