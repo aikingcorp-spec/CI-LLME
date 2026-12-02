@@ -4,10 +4,12 @@ import { createHash } from "node:crypto";
 import { copyFileSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
-import { demoCatalog, catalogShelf, catalog, catalogV2, packages, market, botPages } from "./catalog.mjs";
+import { demoCatalog, catalogShelf, catalog, catalogV2, packages, avatarAssets, market, botPages } from "./catalog.mjs";
 import { discovery, discoveryFooter } from "./discovery.mjs";
 import { campaign, guidePages, guidesRoot } from "./guides.mjs";
+import {productShowcase} from "./product-showcase.mjs";
 import { downloadOptions } from "./distribution.mjs";
+import {lucide,DEMO_ICON_MAP} from "./icons.mjs";
 import { esc } from "./html.mjs";
 import { en, vi } from "./content.mjs";
 import { enPages, viPages } from "./pages.mjs";
@@ -24,18 +26,10 @@ const demoDir = join(here, "demo");
 const dist = join(here, "dist");
 
 const revision = (name) => createHash("sha256").update(readFileSync(join(here, name))).digest("hex").slice(0, 12);
-const stylesheet = ["styles.css", "market.css", "guides.css"].map(f => readFileSync(join(here, f),"utf8")).join("\n");
+const stylesheet = ["styles.css", "market.css", "guides.css", "compare.css"].map(f => readFileSync(join(here, f),"utf8")).join("\n");
 const styleRevision = createHash("sha256").update(stylesheet).digest("hex").slice(0,12);
 const scriptRevision = revision("app.js");
 
-const DEMO_ICONS = [
-  "search", "bell", "panel-left-close", "plus", "settings", "chevron-down", "chevron-right",
-  "phone", "arrow-up", "more-horizontal", "x", "maximize-2", "clock", "message-square",
-  "check", "shopping-bag", "headphones", "pen-line", "calculator",
-  // Kho bot (same icons as the app's dialog) and page icons
-  "sun", "inbox", "git-pull-request", "telescope", "layout-template", "lock",
-  "users", "monitor", "book-open", "shield-check",
-];
 const DEMO_SHAPES = ["sen", "aodai", "chung", "ran"];
 // --preview builds the reviewer copy for the preview Worker: items still waiting on a ticket
 // (`pending` in content.mjs) are shown with a "Mẫu" tag. The vnbot.run build leaves them out.
@@ -44,39 +38,13 @@ const PREVIEW = process.argv.includes("--preview");
 // walk the trial; the address never lives in the repository.
 if (PREVIEW && process.env.LANDING_PREVIEW_START_URL) vi.links.start = process.env.LANDING_PREVIEW_START_URL; // vi and en share one links object
 
-function loadDemoIcons() {
-  const pnpmDir = join(repoRoot, "node_modules/.pnpm");
-  const pkg = readdirSync(pnpmDir).find((d) => d.startsWith("lucide-react@"));
-  if (!pkg) throw new Error("lucide-react not found in node_modules/.pnpm");
-  const dir = join(pnpmDir, pkg, "node_modules/lucide-react/dist/esm/icons");
-  const out = {};
-  for (const name of DEMO_ICONS) {
-    let src = readFileSync(join(dir, `${name}.mjs`), "utf8");
-    const alias = src.match(/from\s+['"]\.\/([^'"]+\.mjs)['"]/);
-    if (alias && !src.includes("__iconData")) src = readFileSync(join(dir, alias[1]), "utf8");
-    const match = src.match(/const __iconData = (\{[\s\S]*?\r?\n\});/);
-    if (!match) throw new Error(`Failed to parse lucide icon: ${name}`);
-    const { node: nodes } = new Function(`return (${match[1]})`)();
-    out[name] = nodes
-      .map(([tag, attrs]) => {
-        const a = Object.entries(attrs)
-          .filter(([k]) => k !== "key")
-          .map(([k, v]) => `${k}="${esc(v)}"`)
-          .join(" ");
-        return `<${tag}${a ? " " + a : ""}/>`;
-      })
-      .join("");
-  }
-  return out;
-}
-
 function loadDemoAvatars() {
   return Object.fromEntries(
     DEMO_SHAPES.map((shape) => [shape, readFileSync(join(avatarsDir, `${shape}.svg`), "utf8").trim()]),
   );
 }
 
-const DEMO_ICON_MAP = loadDemoIcons();
+
 const DEMO_AVATAR_MAP = loadDemoAvatars();
 const APP_CSS_FILES = [
   "index-CFT4Okwx.css",
@@ -120,17 +88,6 @@ const logoPath = (name) =>
 const chip = ([name, label, color], extra = "") =>
   `<span class="chip"><svg viewBox="0 0 24 24" aria-hidden="true" fill="${color ?? "currentColor"}"><path d="${logoPath(name)}"/></svg>${esc(label)}${extra}</span>`;
 
-const ICON = {
-  sun: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>',
-  moon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>',
-  menu: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>',
-  download: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>',
-  arrow: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>',
-  lock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>',
-  hand: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 12l2 2 4-4"/><path d="M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7z"/></svg>',
-  file: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M12 12v6M9 15l3 3 3-3"/></svg>',
-  plug: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 2v6M15 2v6M6 8h12v4a6 6 0 0 1-12 0zM12 18v4"/></svg>',
-};
 const zaloChip = (t) =>
   `<span class="chip"><svg viewBox="0 0 24 24" aria-hidden="true" fill="#0068FF"><path d="${logoPath("zalo")}"/></svg>${esc(t.integrations.zalo)}</span>`;
 
@@ -195,9 +152,6 @@ html,body,#root{height:100%;margin:0;overflow:hidden}
 `;
 }
 
-const lucide = (name, size = 20) =>
-  `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${DEMO_ICON_MAP[name] ?? ""}</svg>`;
-
 // ---- Page shell ----
 const pageOn = (page) => Boolean(page) && (!page.pending || PREVIEW);
 const routes = [
@@ -214,19 +168,28 @@ const tag = (t, item) => (item?.pending && PREVIEW ? ` <span class="tag-sample">
 const visible = (item) => !item?.pending || PREVIEW;
 
 function downloads(t) {
-  const vi=t.lang==="vi";
-  return `<details name="navigation" data-flyout class="download-menu"><summary>${vi?"Tải VNBot":"Download VNBot"} <span aria-hidden="true">⌄</span></summary><div class="flyout download-options">${downloadOptions(t.lang).map(item=>item.href?`<a href="${esc(item.href)}"${item.id==="hostinger"?' rel="sponsored noopener"':""}>${esc(item.label)} <span aria-hidden="true">↗</span></a>`:`<span class="unavailable">${esc(item.label)}<small>${vi?"Chưa có bản Docker công khai":"Public Docker release pending"}</small></span>`).join("")}<a href="${t.path}hostinger/install/">${vi?"Hướng dẫn cài trên VPS":"VPS installation guide"} →</a></div></details>`;
+  const vi = t.lang === "vi";
+  const options = downloadOptions(t.lang);
+  const symbols = { windows: "monitor", mac: "laptop", linux: "terminal", docker: "container", hostinger: "server" };
+  const links = options.map(({ id, label, href }) => {
+    const content = `${lucide(symbols[id], 19)}<span>${esc(label)}</span>`;
+    return href
+      ? `<a href="${esc(href)}"${id === "hostinger" ? ' rel="sponsored noopener"' : ""}>${content}${lucide("arrow-up-right", 15)}</a>`
+      : `<span class="unavailable">${content}<small>${vi ? "Chờ phát hành" : "Awaiting release"}</small></span>`;
+  });
+  return `<details name="navigation" data-flyout class="download-menu"><summary>${vi ? "Tải VNBot" : "Download VNBot"}${lucide("chevron-down", 15)}</summary><div class="flyout download-options">${links.join("")}
+    <a class="download-guide" href="${t.path}hostinger/install/">${lucide("book-open", 19)}<span>${vi ? "Hướng dẫn cài trên VPS" : "VPS installation guide"}</span>${lucide("arrow-right", 15)}</a></div></details>`;
 }
 function navLinks(t, slug) {
-  const vi=t.lang==="vi", pages=pageBySlug(t);
-  const destination=n=>pageOn(pages[n.slug])?href(t,n.slug):n.fallback?t.path+n.fallback:null;
-  const link=(label,url)=>url?`<a href="${esc(url)}"${url===href(t,slug)?' aria-current="page"':""}>${esc(label)}</a>`:"";
-  const product=t.pages.nav.filter(n=>n.slug!=="bang-gia/").map(n=>link(n.label,destination(n))).join("");
-  const resource=[[vi?"Hướng dẫn VPS":"VPS guides",href(t,guidesRoot)],[vi?"Nhà cung cấp AI":"AI providers",href(t,"nha-cung-cap/")],[vi?"So sánh":"Compare",href(t,"so-sanh/")],[t.nav.help,t.links.help]];
-  const pricing=t.pages.nav.find(n=>n.slug==="bang-gia/");
-  return `<details class="nav-mega" name="navigation" data-flyout><summary>${vi?"Khám phá":"Explore"} <span aria-hidden="true">⌄</span></summary><div class="flyout mega-panel">
-    <div><strong>${vi?"Sản phẩm":"Product"}</strong>${product}</div><div><strong>${vi?"Tài nguyên":"Resources"}</strong>${resource.map(([label,url])=>link(label,url)).join("")}</div>
-    <a class="mega-feature" href="${t.path}kho-bot/"><img src="/img/mascots/sen/prop-256.webp" alt="" width="70" height="70"><b>${vi?"Tìm bot cho đội của bạn":"Find your next teammate"} →</b></a></div></details>${link(vi?"Kho bot":"Marketplace",href(t,"kho-bot/"))}${link(pricing.label,destination(pricing))}${downloads(t)}`;
+  const vi = t.lang === "vi", pages = pageBySlug(t);
+  const destination = n => pageOn(pages[n.slug]) ? href(t,n.slug) : n.fallback ? t.path+n.fallback : null;
+  const link = (label,url,icon) => url ? `<a href="${esc(url)}"${url === href(t,slug) ? ' aria-current="page"' : ""}>${icon ? lucide(icon,18) : ""}<span>${esc(label)}</span></a>` : "";
+  const icons = {"kho-bot/":"users","doanh-nghiep/":"building-2","tu-van-hanh/":"server","co-gi-moi/":"newspaper"};
+  const product = t.pages.nav.filter(n=>n.slug!=="bang-gia/").map(n=>link(n.label,destination(n),icons[n.slug])).join("");
+  const resource = [[vi?"Hướng dẫn VPS":"VPS guides",href(t,guidesRoot),"terminal"],[vi?"Nhà cung cấp AI":"AI providers",href(t,"nha-cung-cap/"),"layers"],[vi?"So sánh":"Compare",href(t,"so-sanh/"),"list-filter"],[t.nav.help,t.links.help,"book-open"]];
+  const pricing = t.pages.nav.find(n=>n.slug==="bang-gia/");
+  return `<details class="nav-mega" name="navigation" data-flyout><summary>${vi?"Khám phá":"Explore"}${lucide("chevron-down",15)}</summary><div class="flyout mega-panel">
+    <div><strong>${vi?"Sản phẩm":"Product"}</strong>${product}</div><div><strong>${vi?"Tài nguyên":"Resources"}</strong>${resource.map(args=>link(...args)).join("")}</div></div></details>${link(vi?"Kho bot":"Marketplace",href(t,"kho-bot/"))}${link(pricing.label,destination(pricing))}${downloads(t)}`;
 }
 function footerLinks(t, group) {
   const pages = pageBySlug(t);
@@ -242,7 +205,7 @@ function footerLinks(t, group) {
 
 function startButtons(t) {
   return `<div class="cta">
-      <div class="cta-col"><a class="btn btn-primary" href="${t.links.start}">${esc(t.hero.start)} ${ICON.arrow}</a><span class="note">${esc(t.hero.startNote)}</span></div>
+      <div class="cta-col"><a class="btn btn-primary" href="${t.links.start}">${esc(t.hero.start)} ${lucide("arrow-up-right",18)}</a><span class="note">${esc(t.hero.startNote)}</span></div>
       <div class="cta-col cta-download">${downloads(t)}</div>
     </div>`;
 }
@@ -289,9 +252,9 @@ ${PREVIEW ? '<meta name="robots" content="noindex">' : ""}
   <nav class="nav" aria-label="${t.lang === "vi" ? "Chính" : "Main"}">${navLinks(t, slug)}</nav>
   <div class="hdr-actions">
     <a class="lang" href="${otherHref}" hreflang="${t.lang === "vi" ? "en" : "vi"}">${esc(t.other.label)}</a>
-    <button class="icon-btn" type="button" data-theme-toggle aria-label="${esc(t.nav.theme)}"><span class="theme-light-only">${ICON.moon}</span><span class="theme-dark-only">${ICON.sun}</span></button>
+    <button class="icon-btn" type="button" data-theme-toggle aria-label="${esc(t.nav.theme)}"><span class="theme-light-only">${lucide("moon",18)}</span><span class="theme-dark-only">${lucide("sun",18)}</span></button>
     <a class="btn btn-primary btn-sm" href="${t.links.start}">${esc(t.hero.start)}</a>
-    <details class="menu" data-flyout><summary class="icon-btn" aria-label="${esc(t.nav.menu)}">${ICON.menu}</summary>
+    <details class="menu" data-flyout><summary class="icon-btn" aria-label="${esc(t.nav.menu)}">${lucide("menu",18)}</summary>
       <div class="menu-panel">${navLinks(t, slug)}<a href="${otherHref}">${esc(t.other.label)}</a><a href="${t.links.start}">${esc(t.hero.start)}</a></div>
     </details>
   </div>
@@ -341,7 +304,7 @@ function planCta(t, p) {
   const url = new URL(t.links.start);
   url.searchParams.set("plan", p.key);
   url.searchParams.set("interval", "month");
-  return `<a data-plan-cta class="btn ${p.highlight ? "btn-primary" : "btn-ghost"}" href="${esc(url.href)}">${esc(p.ctaLabel)} ${ICON.arrow}</a>`;
+  return `<a data-plan-cta class="btn ${p.highlight ? "btn-primary" : "btn-ghost"}" href="${esc(url.href)}">${esc(p.ctaLabel)} ${lucide("arrow-up-right",18)}</a>`;
 }
 
 function priceCard(t, p, showPrice = true) {
@@ -385,14 +348,14 @@ function ecosystem(t) {
       <h3>${esc(store.title)}</h3><p>${esc(store.text)}</p>
       <a class="store-cover" href="${t.links.store}?view=store&amp;resource=AIK-DOC-001">
         <img src="/img/store-banner-guide.webp" width="800" height="274" alt="" loading="lazy">
-        <span>${esc(resource)} ${ICON.arrow}</span></a>
-      <a class="eco-link" href="${t.links.store}">${esc(store.cta)} ${ICON.arrow}</a>
+        <span>${esc(resource)} ${lucide("arrow-up-right",18)}</span></a>
+      <a class="eco-link" href="${t.links.store}">${esc(store.cta)} ${lucide("arrow-up-right",18)}</a>
     </article>
     <div class="eco-index"><a class="workshop" href="${t.links.workshop}">
       <img src="/img/aiking-workshop.webp" width="900" height="507" loading="lazy" alt="${esc(workshopAlt)}">
-      <span>${esc(workshop)} ${ICON.arrow}</span></a>
+      <span>${esc(workshop)} ${lucide("arrow-up-right",18)}</span></a>
       ${items.filter((item) => item !== store && item.key !== "hostinger" && visible(item)).map((item) => `<a class="eco-item" href="${destinations[item.key]}">
-        <h3>${esc(item.title)}${tag(t, item)}</h3><p>${esc(item.text)}</p><span class="eco-link">${esc(item.cta)} ${ICON.arrow}</span></a>`).join("")}
+        <h3>${esc(item.title)}${tag(t, item)}</h3><p>${esc(item.text)}</p><span class="eco-link">${esc(item.cta)} ${lucide("arrow-up-right",18)}</span></a>`).join("")}
     </div></div>
   </div></section>`;
 }
@@ -426,16 +389,7 @@ function home(t) {
 
 <section id="ai"><div class="w">
   <div class="sec-head rv"><span class="kicker">${esc(a.eyebrow)}</span><h2>${esc(a.title)}</h2></div>
-  <div class="product-bento">
-    <div class="brain rv"><div class="brain-portrait" aria-hidden="true"><img src="/img/mascots/non/prop-256.webp" width="110" height="110" alt=""></div>
-      <span class="brain-label">${esc(a.brain.label)}</span>
-      <div class="brain-chips">${aiRows}</div>
-      <p>${esc(a.brain.text)}</p>
-    </div>
-    <article class="showcase-collab rv"><div><h3>${esc(a.caps[0].title)}</h3><p>${esc(a.caps[0].text)}</p></div><a href="/img/group-${t.lang}.webp" aria-label="${esc(t.features.zoom)}"><img src="/img/group-${t.lang}.webp" width="960" height="496" loading="lazy" alt="${esc(t.features.figure)}"></a></article>
-    <article class="showcase-routine rv"><div class="routine-face"><img src="/img/mascots/chung/prop-256.webp" alt="" width="60" height="60"><time datetime="07:30">07:30</time></div><h3>${esc(a.caps[2].title)}</h3><p>${esc(a.caps[2].text)}</p></article>
-    <div class="bento-index">${[1,3,4,5].map(i=>a.caps[i]).map(c=>`<div><span class="cap-icon">${lucide(c.icon,19)}</span><div><h3>${esc(c.title)}</h3><p>${esc(c.text)}</p></div></div>`).join("")}</div>
-  </div>
+  ${productShowcase(t, aiRows)}
   <p class="aiplus-foot rv">${esc(a.foot)}</p>
 </div></section>
 
@@ -450,7 +404,7 @@ function home(t) {
 <section id="kho"><div class="w">
   <div class="sec-head rv"><span class="kicker">${esc(t.kho.eyebrow)}</span><h2>${esc(t.kho.title)}</h2><p>${esc(t.kho.sub)}</p></div>
   ${catalogShelf(t, PREVIEW)}
-  <p class="center"><a class="btn btn-ghost" href="${href(t, "kho-bot/")}">${esc(t.kho.more)} ${ICON.arrow}</a></p>
+  <p class="center"><a class="btn btn-ghost" href="${href(t, "kho-bot/")}">${esc(t.kho.more)} ${lucide("arrow-right",18)}</a></p>
 </div></section>
 
 <section id="team" class="alt"><div class="w split">
@@ -459,14 +413,14 @@ function home(t) {
     <h2>${esc(t.team.title)}</h2>
     <p class="lead">${esc(t.team.sub)}</p>
     <ul class="checks">${t.team.items.filter(visible).map((it) => `<li><b>${esc(it.title)}${tag(t, it)}</b><span>${esc(it.text)}</span></li>`).join("")}</ul>
-    <div class="split-actions"><a class="btn btn-ghost" href="${teamHref(t)}">${esc(t.team.cta)}</a><a class="btn btn-ghost" href="${href(t, "doanh-nghiep/")}">${esc(t.team.more)} ${ICON.arrow}</a></div>
+    <div class="split-actions"><a class="btn btn-ghost" href="${teamHref(t)}">${esc(t.team.cta)}</a><a class="btn btn-ghost" href="${href(t, "doanh-nghiep/")}">${esc(t.team.more)} ${lucide("arrow-right",18)}</a></div>
   </div>
   ${orgMock(t.team)}
 </div></section>
 
 <section id="trust"><div class="w editorial">
   <div class="sec-head rv"><span class="kicker">${esc(t.trust.eyebrow)}</span><h2>${esc(t.trust.title)}</h2></div>
-  <div class="trust-list">${t.trust.items.map((it, i) => `<div class="trust-item rv"><span class="cap-icon">${[ICON.lock, ICON.hand, ICON.plug, ICON.file][i]}</span><div><h3>${esc(it.title)}</h3><p>${esc(it.text)}</p></div></div>`).join("")}</div>
+  <div class="trust-list">${t.trust.items.map((it, i) => `<div class="trust-item rv"><span class="cap-icon">${[lucide("lock",18), lucide("shield-check",18), lucide("plug",18), lucide("file-input",18)][i]}</span><div><h3>${esc(it.title)}</h3><p>${esc(it.text)}</p></div></div>`).join("")}</div>
 </div></section>
 
 <section id="plans" class="alt"><div class="w">
@@ -479,13 +433,13 @@ function home(t) {
         k === "local"
           ? downloads(t)
           : k === "cloud"
-            ? `<a class="btn btn-primary" href="${t.links.start}">${esc(t.hero.start)} ${ICON.arrow}</a>`
-            : `<a class="btn btn-ghost" href="${href(t, p.slug)}">${esc(p.cta)} ${ICON.arrow}</a>`;
+            ? `<a class="btn btn-primary" href="${t.links.start}">${esc(t.hero.start)} ${lucide("arrow-up-right",18)}</a>`
+            : `<a class="btn btn-ghost" href="${href(t, p.slug)}">${esc(p.cta)} ${lucide("arrow-right",18)}</a>`;
       return `<div class="plan${hl ? " cloud" : ""} rv"><h3>${esc(p.name)}${tag(t, p)}</h3><div class="price">${esc(price)}${p.pricePending ? tag(t, { pending: p.pricePending }) : ""}</div><p>${esc(p.text)}</p><ul>${p.points.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>${action}</div>`;
     })
     .join("")}
   </div>
-  ${pageOn(t.pages.pricing) ? `<p class="center"><a href="${href(t, "bang-gia/")}">${esc(t.plans.full)} ${ICON.arrow}</a></p>` : ""}
+  ${pageOn(t.pages.pricing) ? `<p class="center"><a href="${href(t, "bang-gia/")}">${esc(t.plans.full)} ${lucide("arrow-right",18)}</a></p>` : ""}
 </div></section>
 
 ${ecosystem(t)}
@@ -526,7 +480,7 @@ function khoPage(t) {
   const body = `<section class="market-hero"><div class="w"><h1>${t.lang === "vi" ? "Kho bot" : "Bot catalog"}</h1><p>${esc(k.description)}</p></div></section>
 <section class="tight"><div class="w">
   ${market(t, PREVIEW)}
-  <p class="center"><a href="${t.links.store}" rel="noopener">${esc(k.storeLine)} ${ICON.arrow}</a></p>
+  <p class="center"><a href="${t.links.store}" rel="noopener">${esc(k.storeLine)} ${lucide("arrow-up-right",18)}</a></p>
 </div></section>
 ${closingBand(t, k.install, k.installHelp)}`;
   return shell(t, { slug: "kho-bot/", title: k.title, description: k.description, body });
@@ -538,7 +492,7 @@ function businessPage(t) {
   const teamPlans = pr.plans.filter((p) => p.key === "team" || p.key === "business");
   const body = `<section><div class="w split business-intro">
   <div><span class="kicker">${esc(b.eyebrow)}</span><h1>${esc(b.h1)}</h1><p class="lead">${esc(b.sub)}</p>
-  <div class="split-actions"><a class="btn btn-primary" href="#team-plans">${esc(b.plansTitle)} ${ICON.arrow}</a>
+  <div class="split-actions"><a class="btn btn-primary" href="#team-plans">${esc(b.plansTitle)} ${lucide("arrow-right",18)}</a>
   <a class="btn btn-ghost" href="${t.links.aiking}">${esc(b.cta)}</a></div></div>
   ${orgMock(t.team)}
 </div></section>
@@ -562,8 +516,8 @@ function selfHostPage(t) {
   <div class="sec-head rv"><h2>${esc(s.ways.title)}</h2></div>
   <dl class="ways">${s.ways.rows.map((r) => `<div class="way rv"><dt>${esc(r.name)}</dt><dd>${esc(r.text)}</dd></div>`).join("")}</dl>
 </div></section>
-<section class="alt"><div class="w"><a class="btn btn-ghost" href="${href(t,guidesRoot)}">${t.lang === "vi" ? "Đọc hướng dẫn VPS Hostinger" : "Read the Hostinger VPS guides"} ${ICON.arrow}</a>${campaign(t)}</div></section>
-<section><div class="w"><p class="center"><a href="${t.links.aiking}" rel="noopener">${esc(s.help)} ${ICON.arrow}</a></p></div></section>
+<section class="alt"><div class="w"><a class="btn btn-ghost" href="${href(t,guidesRoot)}">${t.lang === "vi" ? "Đọc hướng dẫn VPS Hostinger" : "Read the Hostinger VPS guides"} ${lucide("arrow-right",18)}</a>${campaign(t)}</div></section>
+<section><div class="w"><p class="center"><a href="${t.links.aiking}" rel="noopener">${esc(s.help)} ${lucide("arrow-up-right",18)}</a></p></div></section>
 ${closingBand(t, t.pages.ctaBand.title, t.pages.ctaBand.sub)}`;
   return shell(t, { slug: "tu-van-hanh/", title: s.title, description: s.description, body });
 }
@@ -583,7 +537,7 @@ function sitePages(t) {
   for (const [slug, key, render] of routes) {
     if (pageOn(t.pages[key])) pages.push([slug, render(t)]);
   }
-  return [...pages,...botPages(t,PREVIEW,shell),...discovery(t,shell),...guidePages(t,shell)];
+  return [...pages,...botPages(t,PREVIEW,shell),...discovery(t,shell,pageOn(t.pages.pricing) ? "bang-gia/" : "#plans"),...guidePages(t,shell)];
 }
 
 rmSync(dist, { recursive: true, force: true });
@@ -607,16 +561,9 @@ write("robots.txt",PREVIEW?"User-agent: *\nDisallow: /\n":"User-agent: *\nDisall
 write("kho-bot/catalog.json", JSON.stringify(catalog));
 write("kho-bot/catalog-v2.json", JSON.stringify(catalogV2));
 write("kho-bot/packages.json", JSON.stringify(packages));
-for (const tpl of packages.templates) {
-  // The app's fixed SVG anatomy is drawn with its registry's body colour.
-  const {shape,body,imagePath} = tpl.avatar;
-  if(!/^(sen|non|chung|ran|aodai)$/.test(shape) || !/^#[0-9A-F]{6}$/i.test(body)) throw Error("Invalid catalog avatar");
-  const vector=readFileSync(join(avatarsDir,shape+".svg"),"utf8").replace("<svg ",`<svg style="--body:${body}" `);
-  write("img/bot-avatar/"+tpl.id+".svg",vector);
-  if (!/^\/landing\/img\/mascots\/[a-z]+\/[a-z]+-\d+\.webp$/.test(imagePath)) throw Error("Invalid portrait path");
-  copy(join(pub,imagePath.slice("/landing/".length)),imagePath.slice(1));
-}
+for (const [path, svg] of avatarAssets) write(path.slice(1), svg);
 for (const name of readdirSync(join(here,"assets/logos"))) copy(join(here,"assets/logos",name),"img/connectors/"+name);
+for (const name of readdirSync(join(here,"assets/compare"))) copy(join(here,"assets/compare",name),"img/compare/"+name);
 for (const name of readdirSync(join(here,"assets/hostinger"))) copy(join(here,"assets/hostinger",name),"img/hostinger/"+name);
 write("demo/index.html", demoPage(vi));
 write("demo/en/index.html", demoPage(en));

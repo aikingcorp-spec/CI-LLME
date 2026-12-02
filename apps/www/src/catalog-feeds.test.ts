@@ -1,8 +1,9 @@
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import type { PublicCatalogPackages } from "@rakazo/contracts";
 import { PrivateTemplateContentSchema, parseTemplateCatalog } from "@rakazo/contracts";
 import bundled from "@rakazo/core/bot-template-catalog.json" with { type: "json" };
 import { expect, it, vi } from "vitest";
+import { GET as avatarAsset } from "./pages/kho-bot/avatars/[id].svg.js";
 import { GET } from "./pages/kho-bot/catalog.json.js";
 import { GET as releaseFeed } from "./pages/kho-bot/catalog-v2.json.js";
 import { GET as packagesFeed } from "./pages/kho-bot/packages.json.js";
@@ -84,6 +85,10 @@ it("publishes reviewed setup for 32 roles and no executable or account data in m
   expect((await packagesFeed().json()).templates).toHaveLength(4);
   vi.stubEnv("COMMERCE_DEMO", "1");
   const feed = (await packagesFeed().json()) as PublicCatalogPackages;
+  const librarian = feed.templates.find((entry) => entry.id === "demo-doc-nguon");
+  expect(librarian?.skills).toContainEqual(
+    expect.objectContaining({ name: "Lap chi muc tai lieu", displayName: "Lập chỉ mục tài liệu" }),
+  );
   const demos = feed.templates.filter((t) => t.demo);
   expect(demos).toHaveLength(32);
   expect(new Set(demos.map((t) => t.category)).size).toBe(7);
@@ -95,9 +100,10 @@ it("publishes reviewed setup for 32 roles and no executable or account data in m
     expect(t.setupKnowledge.length).toBeGreaterThan(0);
     expect(t.skills.length).toBeGreaterThanOrEqual(3);
     expect(t.routines.every((r) => r.paused)).toBe(true);
-    expect(existsSync(new URL("../public" + t.avatar.imagePath, import.meta.url))).toBe(true);
+    expect(t.avatar.imagePath).toBe(`/kho-bot/avatars/${t.id}.svg`);
+    expect(await avatarAsset({ params: { id: t.id } }).text()).toContain(t.avatar.body);
     for (const s of t.skills)
-      expect(Object.keys(s).sort()).toEqual(["description", "name", "requires"]);
+      expect(Object.keys(s).sort()).toEqual(["description", "displayName", "name", "requires"]);
     expect(t).not.toHaveProperty("instructions");
     for (const r of t.routines) expect(r).not.toHaveProperty("prompt");
   }

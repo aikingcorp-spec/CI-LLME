@@ -11,6 +11,10 @@ const scannerText = readFileSync(
   path.resolve(workflowsDir, "../actions/setup-trivy/action.yml"),
   "utf8",
 );
+const workspaceSetupText = readFileSync(
+  path.resolve(workflowsDir, "../actions/setup-workspace/action.yml"),
+  "utf8",
+);
 interface WorkflowStep {
   id?: string;
   if?: string;
@@ -204,10 +208,14 @@ describe("server image publish workflow", () => {
     const cacheScope = "scope=pr-${{ github.event.pull_request.number }}-${{ matrix.name }}";
     expect(build?.with?.["cache-from"]).toContain(cacheScope);
     expect(build?.with?.["cache-to"]).toContain(cacheScope);
-    for (const text of [workflowText, publisherText, scannerText]) {
+    const checkedLocalActions = new Set([
+      publicationAction,
+      "./.github/actions/setup-trivy",
+      "./.github/actions/setup-workspace",
+    ]);
+    for (const text of [workflowText, publisherText, scannerText, workspaceSetupText]) {
       for (const match of text.matchAll(/uses:\s+([^\s#]+)/g)) {
-        if (match[1] === publicationAction || match[1] === "./.github/actions/setup-trivy")
-          continue;
+        if (match[1] && checkedLocalActions.has(match[1])) continue;
         expect(match[1], match[1]).toMatch(/@[0-9a-f]{40}$/);
       }
     }

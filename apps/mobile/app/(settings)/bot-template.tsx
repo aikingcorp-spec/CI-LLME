@@ -3,7 +3,7 @@ import { useLingui } from "@lingui/react/macro";
 import { ChatMarkdown } from "@rakazo/chat-ui/native";
 import type { Bot, BotTemplateListing } from "@rakazo/contracts";
 import { isBotTemplateChanged } from "@rakazo/contracts";
-import { botTemplateApps, formatCron } from "@rakazo/core";
+import { botTemplateApps, catalogSkillLabel, formatCron } from "@rakazo/core";
 import { cronLabels } from "@rakazo/i18n/cron";
 import { useLocalSearchParams, useNavigation, useRouter } from "expo-router";
 import type { ReactNode } from "react";
@@ -105,7 +105,7 @@ function TemplateDetail({
     },
     ...template.skills.map((skill) => ({
       key: `skill:${skill.name}`,
-      title: skill.name,
+      title: catalogSkillLabel(skill.name),
       detail: t`Skill`,
       body: skill.body,
       icon: <SkillSymbol size={16} />,

@@ -79,7 +79,7 @@
   const tabs = [...document.querySelectorAll("[data-tab]")];
   const shell = demoFrame.closest(".demo-shell");
   const setActiveTab = (index) => {
-    tabs.forEach((tab, i) => tab.setAttribute("aria-selected", String(i === index)));
+    for (const [i, tab] of tabs.entries()) tab.setAttribute("aria-selected", String(i === index));
   };
 
   demoFrame.addEventListener("load", () => {
@@ -222,6 +222,55 @@ for (const market of document.querySelectorAll("[data-market]")) {
   tools.addEventListener("input", filter);
 }
 
+function activateBotSheet(sheet) {
+  const list = sheet.querySelector("[data-sheet-tabs]");
+  const buttons = [...list.querySelectorAll("button")];
+  const panels = [...sheet.querySelectorAll("[data-bot-panel]")];
+  const mobile = matchMedia("(max-width:700px)");
+  const orientation = () =>
+    list.setAttribute("aria-orientation", mobile.matches ? "horizontal" : "vertical");
+  function select(index, focus = false) {
+    buttons.forEach((button, i) => {
+      button.setAttribute("aria-selected", String(i === index));
+      button.tabIndex = i === index ? 0 : -1;
+      panels[i].hidden = i !== index;
+    });
+    sheet.querySelector(".sheet-scroll").scrollTop = 0;
+    if (focus) buttons[index].focus({ preventScroll: true });
+    if (mobile.matches) list.scrollLeft = buttons[index].offsetLeft - list.offsetLeft - 12;
+  }
+  list.setAttribute("role", "tablist");
+  orientation();
+  list.addEventListener("focusin", orientation);
+  buttons.forEach((button, i) => {
+    button.setAttribute("role", "tab");
+    const panel = panels[i];
+    panel.setAttribute("role", "tabpanel");
+    panel.setAttribute("aria-labelledby", button.id);
+    panel.tabIndex = 0;
+    button.addEventListener("click", () => select(i));
+    button.addEventListener("keydown", (event) => {
+      const keys = mobile.matches ? ["ArrowLeft", "ArrowRight"] : ["ArrowUp", "ArrowDown"];
+      const next =
+        event.key === keys[0]
+          ? i - 1
+          : event.key === keys[1]
+            ? i + 1
+            : event.key === "Home"
+              ? 0
+              : event.key === "End"
+                ? buttons.length - 1
+                : null;
+      if (next === null) return;
+      event.preventDefault();
+      select((next + buttons.length) % buttons.length, true);
+    });
+  });
+  list.hidden = false;
+  select(0);
+}
+for (const sheet of document.querySelectorAll("[data-bot-sheet]")) activateBotSheet(sheet);
+
 const dialog = document.querySelector(".bot-dialog");
 if (dialog && typeof dialog.showModal === "function") {
   let load;
@@ -247,11 +296,7 @@ if (dialog && typeof dialog.showModal === "function") {
       if (!fromHistory) history.pushState({ botPath: new URL(url).pathname }, "", url);
       if (!dialog.open) dialog.showModal();
       button.focus({ preventScroll: true });
-      for (const link of sheet.querySelectorAll("nav a"))
-        link.addEventListener("click", (e) => {
-          e.preventDefault();
-          sheet.querySelector(link.hash)?.scrollIntoView({ block: "start" });
-        });
+      activateBotSheet(sheet);
     } catch (error) {
       if (error.name !== "AbortError") location.assign(url);
     }
@@ -282,7 +327,8 @@ document.addEventListener("click", async (event) => {
   const url = new URL(location.pathname, location.origin).href;
   try {
     await navigator.clipboard.writeText(url);
-    button.textContent = document.documentElement.lang === "vi" ? "Đã sao chép" : "Copied";
+    button.querySelector("span").textContent =
+      document.documentElement.lang === "vi" ? "Đã sao chép" : "Copied";
   } catch {
     const field = document.createElement("input");
     field.readOnly = true;

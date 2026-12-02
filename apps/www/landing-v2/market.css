@@ -25,8 +25,9 @@
 .bot-row img{flex:none}.bot-row a>span{min-width:0}
 .bot-row b{display:block;font-size:16px;line-height:1.35;text-wrap:pretty}
 .bot-summary{display:block;margin-top:1px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px;color:var(--muted)}
-.row-add{flex:none;background:var(--bg-2);border-color:transparent}.row-add:is(:hover,:focus-visible){background:var(--accent-soft)}
-.market-back{display:inline-block;margin:22px 0;color:var(--muted);font-size:14px;text-underline-offset:3px}
+.row-add{display:inline-flex;gap:4px;align-items:center;justify-content:center;min-height:36px;flex:none;background:var(--bg-2);border-color:transparent}.row-add:is(:hover,:focus-visible){background:var(--accent-soft)}
+.market-back,.collection-link,.specimen-link{display:inline-flex;gap:6px;align-items:center}
+.market-back{margin:22px 0;color:var(--muted);font-size:14px;text-underline-offset:3px}
 .bot-dialog{padding:0;width:min(930px,calc(100vw - 64px));max-height:85dvh;max-width:none;border:var(--rule);border-radius:22px;background:var(--surface);color:var(--ink);box-shadow:var(--shadow)}
 .bot-dialog::backdrop{background:rgb(0 0 0/.52);backdrop-filter:blur(4px)}
 html:has(.bot-dialog[open]){overflow:hidden}
@@ -38,12 +39,16 @@ html:has(.bot-dialog[open]){overflow:hidden}
 .sheet-close{font-size:23px;line-height:1;background:none;border:0}
 .sheet-layout{display:grid;grid-template-columns:minmax(145px,.9fr) minmax(0,3.7fr)}
 .sheet-layout nav{display:flex;flex-direction:column;align-items:flex-start;gap:4px;padding:18px 10px;border-right:var(--rule)}
-.sheet-layout nav a{padding:7px 12px;border-radius:8px;font-size:14px;text-decoration:none;font-weight:600}
-.sheet-layout nav a:hover,.sheet-layout nav a:focus-visible{background:var(--bg-2)}
+.sheet-layout nav button{display:flex;align-items:center;gap:10px;width:100%;min-height:42px;background:none;border:0;color:var(--muted);cursor:pointer;font:inherit;text-align:start;padding:7px 12px;border-radius:8px;font-size:14px;text-decoration:none;font-weight:600}
+.sheet-layout nav button:is(:hover,:focus-visible){color:var(--ink)}
+.sheet-layout nav button[aria-selected=true]{background:var(--bg-2);color:var(--ink)}
+.sheet-layout nav svg{flex:none}
+.sheet-layout:has(nav[hidden]){display:block}
+.bot-dialog .sheet-layout{min-height:min(48dvh,450px)}
 .sheet-scroll{padding:0 clamp(18px,3vw,36px)}
-.bot-dialog .sheet-scroll{max-height:min(62dvh,590px);overflow-y:auto;overscroll-behavior:contain}
+.bot-dialog .sheet-scroll{height:min(55dvh,510px);max-height:min(62dvh,590px);overflow-y:auto;overscroll-behavior:contain}
 .sheet-scroll section{padding:26px 0;border-bottom:var(--rule);scroll-margin:16px}
-.sheet-scroll section:last-child{border:0}.sheet-scroll h2{font-size:22px}
+.sheet-scroll section[role=tabpanel],.sheet-scroll section:last-child{border:0}.sheet-scroll section:focus-visible{outline-offset:-3px}.sheet-scroll h2{font-size:22px}
 .sheet-scroll h3,.sheet-scroll dt{font-size:16px;font-weight:700;margin:14px 0 4px}
 .sheet-scroll p,.sheet-scroll dd{margin:4px 0 12px;font-size:15px}
 .sheet-scroll dd{color:var(--muted)}.sheet-scroll ul{margin:8px 0;padding-left:1.3em}
@@ -64,7 +69,14 @@ html:has(.bot-dialog[open]){overflow:hidden}
   .bot-sheet header>div:not(.sheet-actions){flex:1}.sheet-actions{width:100%;margin:4px 0 0}.sheet-close{margin-left:auto}
   .sheet-layout{display:flex;flex-direction:column;min-height:0;flex:1}
   .sheet-layout nav{flex-direction:row;align-items:center;flex:none;overflow:auto;border:0;border-bottom:var(--rule);padding:8px}
-  .sheet-layout nav a{white-space:nowrap;padding:6px 10px}
+  .sheet-layout nav button{width:auto;flex:none;white-space:nowrap;padding:6px 10px}
   .bot-dialog .sheet-scroll{max-height:none;flex:1}
   .detail-page .bot-sheet{border-radius:12px}.detail-page{padding-inline:10px}
 }
+.skill-method,.skill-summary{border-top:var(--rule);padding-block:12px}
+.skill-method summary{display:flex;align-items:center;justify-content:space-between;gap:12px;list-style:none}
+.skill-method summary>span>span,.skill-summary>span{display:block;color:var(--muted);font-size:14px;margin-top:3px}
+.skill-method strong,.skill-summary strong{font-size:16px;font-weight:600}
+.skill-method summary svg{color:var(--muted);flex:none}.skill-method[open] summary svg{transform:rotate(180deg)}
+.skill-method>div{border-inline-start:2px solid var(--accent-ink);padding-inline-start:12px;margin:12px 0 3px}
+.skill-method small{font-size:12px;color:var(--accent-ink);font-weight:600}.skill-method>div p{font-size:14px;margin:2px 0}

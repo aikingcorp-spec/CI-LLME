@@ -231,6 +231,7 @@ export function templateCatalogListing(catalog: TemplateCatalog, t: CatalogEntry
 /** Display fields for the public detail modal. Pick every field, including nested items. */
 export function publicCatalogPackages(
   catalog: TemplateCatalog,
+  skillLabel: (name: string) => string,
   avatarFor: (id: string) => {
     avatarSet: "vnbot";
     shape: string;
@@ -249,7 +250,12 @@ export function publicCatalogPackages(
     })),
     templates: catalog.templates.map((t) => {
       const skills = [...sharedCatalogSkills(catalog, t.id), ...t.skills].map(
-        ({ name, description, requires }) => ({ name, description, requires }),
+        ({ name, description, requires }) => ({
+          name,
+          displayName: skillLabel(name),
+          description,
+          requires,
+        }),
       );
       const routines = t.routines.map((r) => ({
         name: r.name,

@@ -1,3 +1,4 @@
+import {lucide} from "./icons.mjs";
 import { downloadOptions } from "./distribution.mjs";
 import { esc } from "./html.mjs";
 
@@ -431,7 +432,7 @@ export function guidePages(t, shell) {
   const firewall = docker?.href ? new URL("computer-network.sh", docker.href).href : null;
   const installActions =
     host?.href && new URL(host.href, "https://vnbot.run").searchParams.has("compose_url")
-      ? `<div class="guide-actions"><a class="btn btn-primary" rel="sponsored noopener" href="${esc(host.href)}">Deploy on Hostinger ↗</a>${docker?.href ? `<a href="${esc(docker.href)}">Docker Compose ↓</a>` : ""}</div>`
+      ? `<div class="guide-actions"><a class="btn btn-primary" rel="sponsored noopener" href="${esc(host.href)}">Deploy on Hostinger ${lucide("arrow-up-right",15)}</a>${docker?.href ? `<a href="${esc(docker.href)}">Docker Compose ${lucide("download",15)}</a>` : ""}</div>`
       : `<p class="release-notice">${langCopy(t, "Bản Docker dành cho VPS đang được chuẩn bị. Hãy chờ liên kết phát hành ở mục Tải VNBot trước khi thuê máy để cài.", "The Docker release for VPS is being prepared. Check Download VNBot for the release link before renting a server to install it.")}</p>`;
   const crumbs = (title) =>
     `<nav class="crumbs" aria-label="Breadcrumb"><a href="${t.path}">VNBot</a> / <a href="${base}">${label}</a>${title ? ` / <span>${esc(title)}</span>` : ""}</nav>`;
@@ -455,21 +456,20 @@ export function guidePages(t, shell) {
         .join("");
       const toc = `<nav class="guide-toc" aria-label="${langCopy(t, "Trong bài", "On this page")}"><strong>${langCopy(t, "Trong bài", "On this page")}</strong>${sections.map(([head], j) => `<a href="#step-${j + 1}">${esc(head)}</a>`).join("")}</nav>`;
       const body = `<div class="w docs">${guideSidebar(t, id)}<article class="guide">${crumbs(title)}<h1>${esc(title)}</h1><p class="guide-lead">${esc(description)}</p>${id === "install" ? installActions : ""}<details class="mobile-toc"><summary>${langCopy(t, "Trong bài", "On this page")}</summary>${toc}</details>${steps}
-    <aside class="guide-related"><h2>${langCopy(t, "Đọc tiếp", "Related guides")}</h2>${related[id].map(link).join("")}${sources[id].map((url) => `<a href="${url}">${url === referral ? langCopy(t, "Chương trình giới thiệu Hostinger", "Hostinger referral program") : id === "remote" ? langCopy(t, "Mở Cổng điều khiển từ xa", "Open the remote access portal") : url === deploy ? "Deploy on Hostinger" : url === manager ? "Hostinger Docker Manager" : langCopy(t, "Tài liệu Hostinger", "Hostinger documentation")} ↗</a>`).join("")}</aside>
-    <nav class="guide-pager">${i ? `<a rel="prev" href="${base}${ids[i - 1]}/">← ${esc(tx[ids[i - 1]][0])}</a>` : ""}${i < ids.length - 1 ? `<a rel="next" href="${base}${ids[i + 1]}/">${esc(tx[ids[i + 1]][0])} →</a>` : ""}</nav>${id === "vps" ? campaign(t) : `<a class="guide-partner" href="${affiliate}" rel="sponsored noopener">${langCopy(t, "Xem ưu đãi VPS tại Hostinger", "View VPS offers at Hostinger")} ↗</a>`}</article>${toc}</div>`;
+    <aside class="guide-related"><h2>${langCopy(t, "Đọc tiếp", "Related guides")}</h2>${related[id].map(link).join("")}${sources[id].map((url) => `<a href="${url}">${url === referral ? langCopy(t, "Chương trình giới thiệu Hostinger", "Hostinger referral program") : id === "remote" ? langCopy(t, "Mở Cổng điều khiển từ xa", "Open the remote access portal") : url === deploy ? "Deploy on Hostinger" : url === manager ? "Hostinger Docker Manager" : langCopy(t, "Tài liệu Hostinger", "Hostinger documentation")} ${lucide("arrow-up-right",15)}</a>`).join("")}</aside>
+    <nav class="guide-pager">${i ? `<a rel="prev" href="${base}${ids[i - 1]}/">${lucide("arrow-left",15)} ${esc(tx[ids[i - 1]][0])}</a>` : ""}${i < ids.length - 1 ? `<a rel="next" href="${base}${ids[i + 1]}/">${esc(tx[ids[i + 1]][0])} ${lucide("arrow-right",15)}</a>` : ""}</nav>${id === "vps" ? campaign(t) : `<a class="guide-partner" href="${affiliate}" rel="sponsored noopener">${langCopy(t, "Xem ưu đãi VPS tại Hostinger", "View VPS offers at Hostinger")} ${lucide("arrow-up-right",15)}</a>`}</article>${toc}</div>`;
       return [slug, shell(t, { slug, title, description, body })];
     }),
   ];
 }
 
-// Rack photograph: Taylor Vick, https://unsplash.com/photos/aWslrFhs1w4 (Unsplash License).
 export function campaign(t) {
   const vi = t.lang === "vi";
   return `<aside class="partner-campaign" id="aiking-hostinger"><div class="campaign-copy">
     <div class="campaign-brands"><img src="/brand/aiking-group.webp" alt="AIKING" width="52" height="50"><span aria-hidden="true">×</span><img src="/brand/hostinger-logo.svg" alt="Hostinger" width="123" height="25"></div>
     <h2>${vi ? "Giảm " : ""}<strong>20<span>%</span></strong> ${vi ? "khi thuê VPS lần đầu" : "off your first VPS purchase"}</h2>
-    <p>${vi ? "Dành cho khách mới đủ điều kiện khi thuê VPS từ 12 tháng. Ưu đãi áp dụng cho giao dịch đầu. Xem số tiền phải trả và giá gia hạn ngay tại Hostinger." : "For eligible new customers on VPS terms of 12 months or more. The discount applies to the first purchase. Check your total and renewal price at Hostinger."}</p>
-    <div class="campaign-actions"><a class="btn btn-primary" rel="sponsored noopener" href="${affiliate}">${vi ? "Xem ưu đãi tại Hostinger" : "See my VPS offer"} ↗</a><a href="${t.path}${guidesRoot}install/">${vi ? "Xem cách cài VNBot" : "See how to install VNBot"} →</a></div>
+    <p>${vi ? "Dành cho khách mới chọn VPS từ 12 tháng qua liên kết giới thiệu. Kiểm tra mức giảm và giá gia hạn trên đơn của bạn trước khi thanh toán." : "For eligible new customers on VPS terms of 12 months or more. The discount applies to the first purchase. Check your total and renewal price at Hostinger."}</p>
+    <div class="campaign-actions"><a class="btn btn-primary" rel="sponsored noopener" href="${affiliate}">${vi ? "Xem ưu đãi tại Hostinger" : "See my VPS offer"} ${lucide("arrow-up-right",15)}</a><a href="${t.path}${guidesRoot}install/">${vi ? "Xem cách cài VNBot" : "See how to install VNBot"} ${lucide("arrow-right",15)}</a></div>
     <small>${vi ? "Liên kết giới thiệu" : "Referral link"} · <a href="${terms}">${vi ? "Điều kiện áp dụng" : "Offer terms"}</a></small></div>
-    <img class="rack-photo" src="/img/hostinger/server-racks.webp" width="1080" height="720" decoding="async" alt=""></aside>`;
+    <img class="server-illustration" src="/img/hostinger/server-studio.webp" width="1050" height="788" decoding="async" alt=""></aside>`;
 }

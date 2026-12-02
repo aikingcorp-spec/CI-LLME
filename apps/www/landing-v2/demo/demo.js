@@ -506,7 +506,7 @@
         (item, i) => `<button type="button" data-template-card="${i}" tabindex="-1"
           class="flex min-w-0 flex-col gap-2.5 overflow-hidden rounded-2xl border border-border/70 p-3 text-start transition-all hover:bg-accent/60">
           <span class="flex min-w-0 items-center gap-2.5">
-            <span aria-hidden="true" class="grid shrink-0 place-items-center border border-border/60 bg-muted text-foreground h-9 w-9 rounded-xl">${icon(item.icon, { size: 17, sw: 1.8 })}</span>
+            <img class="h-9 w-9 shrink-0" src="${esc(item.avatar)}" alt="">
             <span class="min-w-0 flex-1">
               <span class="block truncate text-body font-medium text-foreground">${esc(item.name)}</span>
               <span class="line-clamp-2 text-body-sm text-muted-foreground">${esc(item.text)}</span>

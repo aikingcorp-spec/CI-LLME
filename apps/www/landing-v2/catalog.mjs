@@ -1,16 +1,17 @@
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
+import {lucide} from "./icons.mjs";
 import { esc } from "./html.mjs";
 
 // Render the public route used by the app, with the same parser and release filter.
 const source = fileURLToPath(new URL("../../../", import.meta.url));
-export const { catalog, packages, catalogV2 } = JSON.parse(
+export const { catalog, packages, catalogV2, avatarAssets } = JSON.parse(
   execFileSync(
     join(source, "node_modules/.bin/tsx"),
     [
       "-e",
-      'import {GET as legacy} from "./apps/www/src/pages/kho-bot/catalog.json.ts"; import {GET as current} from "./apps/www/src/pages/kho-bot/catalog-v2.json.ts"; import {GET as metadata} from "./apps/www/src/pages/kho-bot/packages.json.ts"; Promise.all([legacy(),current(),metadata()].map(r=>r.json())).then(([catalog,catalogV2,packages])=>process.stdout.write(JSON.stringify({catalog,catalogV2,packages})))',
+      'import {GET as avatar} from "./apps/www/src/pages/kho-bot/avatars/[id].svg.ts";import {GET as legacy} from "./apps/www/src/pages/kho-bot/catalog.json.ts"; import {GET as current} from "./apps/www/src/pages/kho-bot/catalog-v2.json.ts"; import {GET as metadata} from "./apps/www/src/pages/kho-bot/packages.json.ts"; Promise.all([legacy(),current(),metadata()].map(r=>r.json())).then(async ([catalog,catalogV2,packages])=>{const avatarAssets=await Promise.all(packages.templates.map(async t=>[t.avatar.imagePath,await avatar({params:{id:t.id}}).text()]));process.stdout.write(JSON.stringify({catalog,catalogV2,packages,avatarAssets}))})',
     ],
     {
       cwd: source,
@@ -34,13 +35,6 @@ function templates(t, preview) {
         : { ...tpl, sample };
     });
 }
-// Same icon per template as apps/web/src/components/bot-templates/bot-templates-dialog.tsx.
-const TEMPLATE_ICON = {
-  "morning-briefing": "sun",
-  "inbox-triage": "inbox",
-  "pr-reviewer": "git-pull-request",
-  "topic-watch": "telescope",
-};
 const APP_NAMES = {
   gmail: "Gmail",
   googlecalendar: "Google Calendar",
@@ -112,7 +106,7 @@ export function demoCatalog(t, preview) {
   const c = t.demo.catalog;
   const items = entries.map((tpl) => ({
     id: tpl.id,
-    icon: TEMPLATE_ICON[tpl.id] ?? "layout-template",
+    avatar: portraitPath(tpl),
     name: tpl.name,
     text: tpl.description || tpl.summary,
     sampleHtml: mdLite(tpl.sample),
@@ -134,8 +128,7 @@ function portraitPath(tpl) {
   return tpl.avatar.imagePath;
 }
 function portrait(tpl, size) {
-  const path =
-    size < 100 ? "/img/bot-avatar/" + encodeURIComponent(tpl.id) + ".svg" : portraitPath(tpl);
+  const path = portraitPath(tpl);
   return `<img class="bot-portrait" src="${esc(path)}" width="${size}" height="${size}" alt="" loading="lazy">`;
 }
 export function catalogShelf(t, preview) {
@@ -144,7 +137,7 @@ export function catalogShelf(t, preview) {
   const index = items
     .map(
       (tpl) =>
-        `<a href="#${esc(tpl.id)}" data-category="${esc(tpl.category ?? "")}">${portrait(tpl, 52)}<span>${esc(tpl.name)}</span></a>`,
+        `<a href="#${esc(tpl.id)}" data-category="${esc(tpl.category ?? "")}">${portrait(tpl, 52)}<span>${esc(displayName(tpl))}</span></a>`,
     )
     .join("");
   const panels = items
@@ -153,11 +146,11 @@ export function catalogShelf(t, preview) {
       const apps = (tpl.integrations ?? []).map((app) => APP_NAMES[app] ?? app);
       return `<article class="specimen" id="${esc(tpl.id)}">
       <header><div><span class="specimen-label">${esc(access(t, tpl))}</span>
-      <h3>${esc(tpl.name)}</h3><p>${esc(tpl.description || tpl.summary)}</p></div>${portrait(tpl, 148)}</header>
+      <h3>${esc(displayName(tpl))}</h3><p>${esc(tpl.description || tpl.summary)}</p></div>${portrait(tpl, 148)}</header>
       <div class="specimen-sheet"><strong class="kicker">${esc(copy.sample)}</strong>${mdLite(tpl.sample)}</div>
       <dl class="specimen-meta">${apps.length ? `<div><dt>${esc(copy.needs)}</dt><dd>${esc(apps.join(", "))}</dd></div>` : ""}
       ${schedule ? `<div><dt>${esc(copy.schedule)}</dt><dd>${esc(schedule)}</dd></div>` : ""}</dl>
-      <a class="specimen-link" href="${t.path}kho-bot/${esc(tpl.id)}/">${esc(copy.view)} →</a></article>`;
+      <a class="specimen-link" href="${t.path}kho-bot/${esc(tpl.id)}/">${esc(copy.view)} ${lucide("arrow-right",16)}</a></article>`;
     })
     .join("");
   return `<div class="catalog" data-catalog><div class="cabinet"><nav class="cabinet-index" aria-label="${esc(copy.eyebrow)}">${index}</nav>
@@ -177,7 +170,7 @@ const detail = (t, tpl) => t.path + tpl.detailPath.slice(1);
 function add(t, tpl, compact = false) {
   const url = new URL(tpl.addPath, t.links.start);
   const label = t.lang === "vi" ? "Thêm bot" : "Add bot";
-  return `<a class="${compact ? "row-add" : "btn btn-primary btn-sm"}" aria-label="${esc(label + " · " + tpl.name)}" href="${esc(url.href)}"><span aria-hidden="true">+</span> ${label}</a>`;
+  return `<a class="${compact ? "row-add" : "btn btn-primary btn-sm"}" aria-label="${esc(label + " · " + tpl.name)}" href="${esc(url.href)}">${lucide("plus",16)} ${label}</a>`;
 }
 
 const professions = [
@@ -257,6 +250,26 @@ const logos = new Set([
   "tiktok",
   "zalo",
 ]);
+// Only the public release is available here. Privileged skill bodies never enter the website build.
+function skillPanel(tpl, skills, vi) {
+  const entry = catalogV2.templates.find((item) => item.id === tpl.id);
+  const packIds = new Set(catalogV2.collections.filter((c) => c.templates.includes(tpl.id)).flatMap((c) => c.skillPacks));
+  const bodies = new Map([
+    ...catalogV2.skillPacks.filter((pack) => packIds.has(pack.id)).flatMap((pack) => pack.skills),
+    ...(entry?.access === "free" ? entry.skills : []),
+  ].map((skill) => [skill.name, skill.body]));
+  return skills.map((skill, i) => {
+    const body = bodies.get(skill.name);
+    const apps = (skill.requires.apps ?? []).map((id) => APP_NAMES[id] ?? id);
+    const connections = apps.length
+      ? `<p class="skill-connections">${vi ? "Kết nối" : "Connections"} · ${esc(apps.join(", "))}</p>`
+      : "";
+    const heading = `<strong>${esc(skill.displayName)}</strong><span>${esc(skill.description)}</span>`;
+    if (!body) return `<div class="skill-summary">${heading}${connections}</div>`;
+    return `<details class="skill-method"${i === 0 ? " open" : ""}><summary><span>${heading}</span>${lucide("chevron-down",16)}</summary>
+      <div><small>${vi ? "Cách bot thực hiện" : "How the bot works"}</small>${mdLite(body)}${connections}</div></details>`;
+  }).join("");
+}
 function botSheet(t, tpl) {
   const vi = t.lang === "vi",
     sections = [];
@@ -279,7 +292,7 @@ function botSheet(t, tpl) {
   addSection(
     "overview",
     label("Tổng quan", "Overview"),
-    `<p class="sheet-intro">${esc(tpl.description)}</p>${tpl.sample ? `<div class="bot-output"><strong>${esc(t.pages.kho.sample)}</strong>${mdLite(tpl.sample)}</div>` : ""}${groups.map((g) => `<a class="collection-link" href="${t.path}kho-bot/bo/${esc(g.id)}/">${label("Bộ bot", "Collection")} · ${esc(g.name)} ↗</a>`).join("")}`,
+    `<p class="sheet-intro">${esc(tpl.description)}</p>${tpl.sample ? `<div class="bot-output"><strong>${esc(t.pages.kho.sample)}</strong>${mdLite(tpl.sample)}</div>` : ""}${groups.map((g) => `<a class="collection-link" href="${t.path}kho-bot/bo/${esc(g.id)}/">${label("Bộ bot", "Collection")} · ${esc(g.name)} ${lucide("arrow-right",16)}</a>`).join("")}`,
   );
   const tasks = tpl.firstTasks ?? [];
   if (tpl.setup.length || tpl.setupKnowledge.length || tasks.length || requirements.length)
@@ -292,28 +305,27 @@ function botSheet(t, tpl) {
     addSection(
       "skills",
       label("Kỹ năng", "Skills"),
-      `<dl>${skills.map((s) => `<div><dt>${esc(s.name)}</dt><dd>${esc(s.description)}</dd></div>`).join("")}</dl>`,
+      skillPanel(tpl, skills, vi),
     );
   if (routines.length)
     addSection(
       "routines",
       label("Lịch tự động", "Routines"),
-      `<p>${esc(t.pages.kho.paused)}</p><dl>${routines.map((r) => `<div><dt>${esc(r.name)}</dt><dd>${esc(r.description ?? r.prompt ?? "")}</dd><dd>${esc(scheduleText({ routines: [r] }, t.lang) ?? "")}</dd></div>`).join("")}</dl>`,
+      `<p>${esc(t.pages.kho.paused)}</p><dl>${routines.map((r) => `<div><dt>${esc(r.name)}</dt><dd>${esc(r.description !== r.name ? r.description ?? "" : "")}</dd><dd>${esc(scheduleText({ routines: [r] }, t.lang) ?? "")}</dd></div>`).join("")}</dl>`,
     );
-  if (apps.length)
-    addSection(
+  addSection(
       "connections",
       label("Kết nối", "Connections"),
-      `<div class="connection-list">${apps.map((a) => `<span>${logos.has(a) ? `<img width="18" height="18" src="/img/connectors/${a}.svg" alt="">` : ""}${esc(APP_NAMES[a] ?? a)}</span>`).join("")}</div>`,
+      apps.length ? `<div class="connection-list">${apps.map((a) => `<span>${logos.has(a) ? `<img width="18" height="18" src="/img/connectors/${a}.svg" alt="">` : ""}${esc(APP_NAMES[a] ?? a)}</span>`).join("")}</div>` : `<p>${label("Bạn có thể giao việc cho bot này mà chưa cần kết nối ứng dụng.", "You can use this bot without connecting an app.")}</p>`,
     );
   return `<article class="bot-sheet" data-bot-sheet><header>${portrait(tpl, 90)}<div><h1 id="bot-title">${esc(displayName(tpl))}</h1><p>${esc(publisher(tpl))}${tpl.demo ? " · " + label("Mẫu", "Demo") : ""} · v${esc(tpl.version)} · ${skills.length} ${label("kỹ năng", "skills")} · ${routines.length} ${label("lịch", "routines")} · ${esc(access(t, tpl))}</p></div>
-    <div class="sheet-actions"><button type="button" data-share-bot class="btn btn-ghost btn-sm">${label("Sao chép liên kết", "Copy link")}</button>${add(t, tpl)}<button class="sheet-close icon-btn" data-close-bot aria-label="${label("Đóng", "Close")}" hidden>×</button></div></header>
-    <div class="sheet-layout"><nav aria-label="${label("Nội dung bot", "Bot details")}">${sections.map((s) => `<a href="#bot-${s.id}">${s.title}</a>`).join("")}</nav>
-    <div class="sheet-scroll">${sections.map((s) => `<section id="bot-${s.id}"><h2>${s.title}</h2>${s.body}</section>`).join("")}</div></div></article>`;
+    <div class="sheet-actions"><button type="button" data-share-bot class="btn btn-ghost btn-sm">${lucide("copy",16)}<span>${label("Sao chép liên kết", "Copy link")}</span></button>${add(t, tpl)}<button class="sheet-close icon-btn" data-close-bot aria-label="${label("Đóng", "Close")}" hidden>${lucide("x",18)}</button></div></header>
+    <div class="sheet-layout"><nav data-sheet-tabs aria-label="${label("Nội dung bot", "Bot details")}" hidden>${sections.map((s) => `<button type="button" id="tab-${s.id}" aria-controls="bot-${s.id}">${lucide(({overview:"layout-template",setup:"book-open",skills:"layers",routines:"clock",connections:"network"})[s.id],16)}<span>${s.title}</span></button>`).join("")}</nav>
+    <div class="sheet-scroll">${sections.map((s) => `<section data-bot-panel id="bot-${s.id}"><h2>${s.title}</h2>${s.body}</section>`).join("")}</div></div></article>`;
 }
 export function botPages(t, preview, shell) {
   const entries = templates(t, preview);
-  const back = `<a class="market-back" href="${t.path}kho-bot/">← ${t.lang === "vi" ? "Kho bot" : "Bot marketplace"}</a>`;
+  const back = `<a class="market-back" href="${t.path}kho-bot/">${lucide("arrow-left",16)} ${t.lang === "vi" ? "Kho bot" : "Bot marketplace"}</a>`;
   const details = entries.map((tpl) => {
     const slug = "kho-bot/" + tpl.id + "/";
     return [

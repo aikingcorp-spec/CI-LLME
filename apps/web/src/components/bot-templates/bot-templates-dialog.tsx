@@ -2,7 +2,7 @@ import { Trans, useLingui } from "@lingui/react/macro";
 import { ChatMarkdown } from "@rakazo/chat-ui/web";
 import type { Bot, BotTemplateListing, ConnectionCatalogItem } from "@rakazo/contracts";
 import { isBotTemplateChanged } from "@rakazo/contracts";
-import { botTemplateApps, catalogBotAvatar, formatCron } from "@rakazo/core";
+import { botTemplateApps, catalogBotAvatar, catalogSkillLabel, formatCron } from "@rakazo/core";
 import { cronLabels } from "@rakazo/i18n/cron";
 import {
   BotAvatar,
@@ -23,12 +23,8 @@ import {
   ChevronDown,
   ChevronLeft,
   Clock,
-  GitPullRequest,
-  Inbox,
   Lock,
   ScrollText,
-  Sun,
-  Telescope,
   X,
 } from "lucide-react";
 import { useId, useState } from "react";
@@ -37,26 +33,8 @@ import { errorDetails } from "../../lib/query/user-error";
 import { ErrorNotice } from "../ErrorNotice";
 import { PluginLogo, ROW_HOVER } from "../integrations/plugin-marketplace";
 
-const ICONS: Record<string, LucideIcon> = {
-  "morning-briefing": Sun,
-  "inbox-triage": Inbox,
-  "pr-reviewer": GitPullRequest,
-  "topic-watch": Telescope,
-};
-
 function TemplateIcon({ id, large = false }: { id: string; large?: boolean }) {
-  const Icon = ICONS[id];
-  if (!Icon) return <BotAvatar {...catalogBotAvatar(id)} identity={id} size={large ? 56 : 40} />;
-  return (
-    <span
-      aria-hidden
-      className={`grid shrink-0 place-items-center border border-border/60 bg-muted text-foreground ${
-        large ? "h-14 w-14 rounded-2xl" : "h-10 w-10 rounded-xl"
-      }`}
-    >
-      <Icon size={large ? 24 : 18} />
-    </span>
-  );
+  return <BotAvatar {...catalogBotAvatar(id)} identity={id} size={large ? 56 : 40} />;
 }
 
 function Sample({ text }: { text: string }) {
@@ -380,7 +358,7 @@ function TemplateDetail({
     ...template.skills.map((skill) => ({
       key: `skill:${skill.name}`,
       icon: ScrollText,
-      title: skill.name,
+      title: catalogSkillLabel(skill.name),
       detail: t`Kỹ năng`,
       body: skill.body,
     })),
@@ -483,7 +461,7 @@ function TemplateDetail({
             return (
               <details key={skill.name}>
                 <summary>
-                  {before ? t`Sửa kỹ năng` : t`Thêm kỹ năng`}: {skill.name}
+                  {before ? t`Sửa kỹ năng` : t`Thêm kỹ năng`}: {catalogSkillLabel(skill.name)}
                 </summary>
                 {before && (
                   <p className="whitespace-pre-wrap text-muted-foreground">
@@ -504,7 +482,7 @@ function TemplateDetail({
             .filter((skill) => !template.skills.some((item) => skill.name === item.name))
             .map((skill) => (
               <p key={skill.name}>
-                {t`Bỏ khỏi mẫu`}: {skill.name}
+                {t`Bỏ khỏi mẫu`}: {catalogSkillLabel(skill.name)}
               </p>
             ))}
           {template.routines

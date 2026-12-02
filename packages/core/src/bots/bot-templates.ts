@@ -248,6 +248,6 @@ export function catalogBotAvatar(id: string) {
     shape,
     body,
     color: body + "::shape_" + VNBOT_SHAPES.indexOf(shape),
-    imagePath: "/landing/img/mascots/" + shape + "/jump-128.webp",
+    imagePath: `/kho-bot/avatars/${encodeURIComponent(id)}.svg`,
   };
 }
