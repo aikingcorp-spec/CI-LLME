@@ -29,6 +29,7 @@ const revision = (name) => createHash("sha256").update(readFileSync(join(here, n
 const stylesheet = ["styles.css", "market.css", "guides.css", "compare.css"].map(f => readFileSync(join(here, f),"utf8")).join("\n");
 const styleRevision = createHash("sha256").update(stylesheet).digest("hex").slice(0,12);
 const scriptRevision = revision("app.js");
+const demoPlayerPath = `demo/player-${revision("demo/demo.js")}.js`;
 
 const DEMO_SHAPES = ["sen", "aodai", "chung", "ran"];
 // --preview builds the reviewer copy for the preview Worker: items still waiting on a ticket
@@ -92,15 +93,19 @@ const zaloChip = (t) =>
   `<span class="chip"><svg viewBox="0 0 24 24" aria-hidden="true" fill="#0068FF"><path d="${logoPath("zalo")}"/></svg>${esc(t.integrations.zalo)}</span>`;
 
 
-function demoPage(t) {
+function writeDemo(t, directory) {
   const payload = {
     ...t.demo,
     catalog: demoCatalog(t, PREVIEW),
     avatars: DEMO_AVATAR_MAP,
     icons: DEMO_ICON_MAP,
   };
+  const sceneModule = `import { mountDemo } from "/${demoPlayerPath}";\nmountDemo(${JSON.stringify(payload)});\n`;
+  const sceneRevision = createHash("sha256").update(sceneModule).digest("hex").slice(0, 12);
+  const scenePath = `${directory}/scene-${sceneRevision}.js`;
+  write(scenePath, sceneModule);
   const cssLinks = APP_CSS_FILES.map((f) => `<link rel="stylesheet" href="/demo/app-css/${f}">`).join("\n");
-  return `<!doctype html>
+  write(`${directory}/index.html`, `<!doctype html>
 <html lang="${t.lang}">
 <head>
 <meta charset="utf-8">
@@ -145,11 +150,10 @@ html,body,#root{height:100%;margin:0;overflow:hidden}
 </head>
 <body>
 <div id="root"></div>
-<script type="application/json" id="demo-data">${JSON.stringify(payload).replace(/</g, "\\u003c")}</script>
-<script src="/demo/demo.js" defer></script>
+<script type="module" src="/${scenePath}"></script>
 </body>
 </html>
-`;
+`);
 }
 
 // ---- Page shell ----
@@ -565,11 +569,11 @@ for (const [path, svg] of avatarAssets) write(path.slice(1), svg);
 for (const name of readdirSync(join(here,"assets/logos"))) copy(join(here,"assets/logos",name),"img/connectors/"+name);
 for (const name of readdirSync(join(here,"assets/compare"))) copy(join(here,"assets/compare",name),"img/compare/"+name);
 for (const name of readdirSync(join(here,"assets/hostinger"))) copy(join(here,"assets/hostinger",name),"img/hostinger/"+name);
-write("demo/index.html", demoPage(vi));
-write("demo/en/index.html", demoPage(en));
+writeDemo(vi, "demo");
+writeDemo(en, "demo/en");
 write("styles.css",stylesheet);
 copy(join(here, "app.js"), "app.js");
-copy(join(demoDir, "demo.js"), "demo/demo.js");
+copy(join(demoDir, "demo.js"), demoPlayerPath);
 for (const f of APP_CSS_FILES) copy(join(demoDir, "app-css", f), `demo/app-css/${f}`);
 for (const f of readdirSync(join(pub, "fonts")).filter((f) => f.endsWith(".woff2"))) copy(join(pub, "fonts", f), `fonts/${f}`);
 const mascots = new Set([...Object.values(MASCOT_CARD), ..."ran sen longden non chung tre suong aodai".split(" ").map((m) => `${m}/jump-128.webp`)]);

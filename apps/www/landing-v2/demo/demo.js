@@ -1,9 +1,7 @@
-(() => {
-  const dataEl = document.getElementById("demo-data");
+export function mountDemo(data) {
   const rootEl = document.getElementById("root");
-  if (!dataEl || !rootEl) return;
+  if (!rootEl) return;
 
-  const data = JSON.parse(dataEl.textContent);
   const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const esc = (s) =>
     String(s)
@@ -82,7 +80,6 @@
     { key: "content", label: data.sections.content, first: false, bots: ["post", "report"] },
     { key: "sales", label: data.sections.sales, first: false, bots: ["sales"] },
   ];
-  const BOT_TO_SCENE = { cskh: 0, post: 1, report: 2, sales: 3 };
 
   function renderSidebarRow(botKey, activeKey, isWorking) {
     const bot = data.bots[botKey];
@@ -309,8 +306,8 @@
 
     for (const btn of rosterEl.querySelectorAll("[data-roster-bot-id]")) {
       btn.addEventListener("click", () => {
-        const idx = BOT_TO_SCENE[btn.dataset.rosterBotId];
-        if (typeof idx === "number") {
+        const idx = data.scenes.findIndex((scene) => scene.bot === btn.dataset.rosterBotId);
+        if (idx >= 0) {
           play(idx);
           notifyParent(idx);
         }
@@ -694,4 +691,4 @@
   });
 
   play(0);
-})();
+}
