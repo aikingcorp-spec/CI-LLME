@@ -44,6 +44,7 @@ import { NativeInboxList } from "../components/inbox/native-inbox-list";
 import { OrganizationTitleMenu } from "../components/inbox/organization-menu";
 import { PickChatPane } from "../components/inbox/pick-chat-pane";
 import { useUnreadJumpPills } from "../components/inbox/unread-jump-overlay";
+import { NativeActionButton } from "../components/native/native-action-button";
 import { currentApiBase } from "../lib/api/api";
 import { selectSpace } from "../lib/api/api-server";
 import type { MobileBot, MobileGroup } from "../lib/api/mobile-types";
@@ -839,14 +840,23 @@ function Home({ embedded, onSelectSpace, onShareSelect }: InboxPaneProps & { emb
       <InboxNewBot onPress={() => newBot()} />
     );
   const listFooter = activityView ? undefined : (
-    <InboxListFooter
-      onNewBot={
-        !onShareSelect && !showLoadFailure && !creatingFirstBot && inboxNeedsCreateHint(listData)
-          ? () => newBot()
-          : undefined
-      }
-      archivedCount={onShareSelect ? 0 : archivedCount}
-    />
+    <>
+      {me && !onShareSelect && !creatingFirstBot && !showLoadFailure && bots.length <= 1 && (
+        <NativeActionButton
+          label={t`Thêm nhân viên từ Kho bot`}
+          prominence="quiet"
+          onPress={() => router.push("/bot-templates")}
+        />
+      )}
+      <InboxListFooter
+        onNewBot={
+          !onShareSelect && !showLoadFailure && !creatingFirstBot && inboxNeedsCreateHint(listData)
+            ? () => newBot()
+            : undefined
+        }
+        archivedCount={onShareSelect ? 0 : archivedCount}
+      />
+    </>
   );
   const refreshInbox = async () => {
     await Promise.all([refreshBots(), loadActivity()]);

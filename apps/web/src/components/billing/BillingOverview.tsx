@@ -6,6 +6,7 @@ import {
   byokYearlySwitchSavings,
   COMPUTER_SIZE_SPECS,
   PLAN_CURRENCY,
+  prepaidContinuationAvailable,
 } from "@rakazo/contracts";
 import { ownKeySubscriptionCents, subscribedTier, tierPriceCents } from "@rakazo/core";
 import {
@@ -36,6 +37,7 @@ import { useState } from "react";
 import { useSave, useSpaceQueries } from "../../lib/query/query";
 import type { RpcClient } from "../../lib/query/rpc";
 import { useOrganizations } from "../../lib/spaces/organizations";
+import { ContinuePrepaid } from "./ContinuePrepaid";
 import { ByokTierSelect } from "./ModelCredits";
 import { useBilling } from "./SubscriptionGate";
 
@@ -71,8 +73,12 @@ export function BillingOverview({
   invoices: readonly BillingInvoice[] | null;
   refresh: () => Promise<void>;
 }) {
+  const { showPlans } = useBilling();
   return (
     <div data-testid="billing-overview" className="space-y-4">
+      {prepaidContinuationAvailable(status) && (
+        <ContinuePrepaid status={status} onPlans={showPlans} />
+      )}
       <PlanSummary status={status} refresh={refresh} />
       {status.prepaid ? (
         <PrepaidUsage status={status} />

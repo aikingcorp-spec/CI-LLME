@@ -12,10 +12,19 @@ export function createNativeProcess(input: {
   env: NodeJS.ProcessEnv;
   ready(signal: AbortSignal): Promise<void>;
   onMessage?: (value: unknown) => void;
+  onUnexpectedExit?: () => void;
   startupTimeoutMs?: number;
   stopTimeoutMs?: number;
 }): NativeRuntimeService {
-  let owned: { child: ChildProcess; exited: Promise<void>; done: boolean } | undefined;
+  let owned:
+    | {
+        child: ChildProcess;
+        exited: Promise<void>;
+        done: boolean;
+        ready: boolean;
+        stopping: boolean;
+      }
+    | undefined;
   return {
     async start(signal) {
       if (owned) throw new Error("Native process already exists.");
@@ -30,18 +39,21 @@ export function createNativeProcess(input: {
           ? [...(output === "ignore" ? (["ignore", "ignore", "ignore"] as const) : output), "ipc"]
           : output,
       });
+      if (output !== "ignore") closeSync(output[1]);
       if (input.onMessage) child.on("message", input.onMessage);
       let resolveExit: () => void = () => {};
       const exited = new Promise<void>((resolve) => {
         resolveExit = resolve;
       });
-      const current = { child, exited, done: false };
+      const current = { child, exited, done: false, ready: false, stopping: false };
       owned = current;
       const startup = new AbortController();
       const finish = () => {
+        if (current.done) return;
         current.done = true;
         startup.abort();
         resolveExit();
+        if (current.ready && !current.stopping) input.onUnexpectedExit?.();
       };
       child.once("error", () => {
         startup.abort();
@@ -59,6 +71,7 @@ export function createNativeProcess(input: {
         await input.ready(combined);
         combined.throwIfAborted();
         if (current.done) throw new Error("Native process exited.");
+        current.ready = true;
       } catch {
         throw new Error("Native process did not become ready.");
       }
@@ -66,6 +79,7 @@ export function createNativeProcess(input: {
     async stop() {
       const current = owned;
       if (!current) return;
+      current.stopping = true;
       const timeout = input.stopTimeoutMs ?? 5_000;
       const wait = async () => {
         let timer: ReturnType<typeof setTimeout> | undefined;

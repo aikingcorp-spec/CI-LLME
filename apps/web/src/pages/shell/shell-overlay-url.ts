@@ -16,6 +16,7 @@ const SETTINGS_SECTIONS = [
   "computer",
   "labs",
   "billing",
+  "benefits",
   "updates",
 ] as const;
 

@@ -1,5 +1,27 @@
 export type InboundRoutine = { name: string; prompt: string };
 
+const PUBLIC_EMAIL_DOMAINS = new Set([
+  "gmail.com",
+  "googlemail.com",
+  "yahoo.com",
+  "yahoo.com.vn",
+  "outlook.com",
+  "hotmail.com",
+  "live.com",
+  "icloud.com",
+  "me.com",
+  "proton.me",
+  "protonmail.com",
+]);
+
+/** Consumer email providers where anyone can register, so domain-wide triggers are unsafe. */
+export function isPublicEmailDomain(emailOrDomain: string): boolean {
+  const trimmed = emailOrDomain.trim().toLowerCase();
+  const at = trimmed.lastIndexOf("@");
+  const domain = at >= 0 ? trimmed.slice(at + 1) : trimmed;
+  return domain.length > 0 && PUBLIC_EMAIL_DOMAINS.has(domain);
+}
+
 /** How an inbound delivery (webhook, GitHub, messaging) quotes a routine it runs. */
 export function inboundRoutineBlock(routine: InboundRoutine): string {
   return `Run routine "${routine.name}":\n${routine.prompt.trim()}`;

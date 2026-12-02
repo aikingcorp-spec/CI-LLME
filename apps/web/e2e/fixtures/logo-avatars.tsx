@@ -17,7 +17,10 @@ import "../../src/styles.css";
 const params = new URLSearchParams(location.search);
 const theme = params.get("theme") === "light" ? "light" : "dark";
 document.documentElement.dataset.theme = theme;
-const officialMark = new URL("../../../www/public/landing/img/vnbot-app-icon-128.png", import.meta.url).href;
+const officialMark = new URL(
+  "../../../www/public/landing/img/vnbot-app-icon-128.png",
+  import.meta.url,
+).href;
 const team = [
   { id: "inbox-01", name: "Inbox", color: "orange" },
   { id: "scout-02", name: "Scout", color: "green" },

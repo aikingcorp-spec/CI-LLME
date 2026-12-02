@@ -3,15 +3,17 @@ import path from "node:path";
 import type { DesktopReachability, DesktopSetup } from "@rakazo/contracts";
 import { parseServerHeaders } from "@rakazo/contracts";
 import type { Session } from "electron";
-import { app, BrowserWindow, screen, shell } from "electron";
+import { app, BrowserWindow, clipboard, net, screen, shell } from "electron";
+import { desktopDiagnostics, setupDiagnosticError } from "../desktop-diagnostics.js";
 import { desktop } from "../desktop-state.js";
-import type { FirstRunCode } from "../first-run-email.js";
+import type { FirstRunCode, FirstRunResult } from "../first-run-email.js";
 import { parseFirstRunCode, parseFirstRunEmail } from "../first-run-email.js";
 import { desktopDirection, desktopLocale, desktopMessages, t } from "../i18n.js";
-import { handleIpc } from "../ipc/ipc.js";
+import { handleIpc, sentFrom } from "../ipc/ipc.js";
 import { PRODUCTION_PORTAL_ORIGIN } from "../public-distribution.js";
 import { dismissSplash } from "../splash.js";
 import { dockerDownloadUrl, isDesktopSetupLink } from "../this-computer/docker-cli.js";
+import { NativeStackController } from "../this-computer/native-stack.js";
 import type { createAppOpener } from "../windows/app-opener.js";
 import { developmentIcon, markOnce } from "../windows/app-window.js";
 import { setupWindowOptions } from "../windows/window-options.js";
@@ -126,12 +128,9 @@ type SetupIpcDeps = {
   settleLocalStack: () => Promise<void>;
   /** Set only when this install has a pinned issuer. Absent keeps setup unchanged. */
   emailGate?: boolean;
-  sendSignInCode?: (email: string) => Promise<"ok" | "unreachable" | "rejected">;
-  proveMailbox?: (staged: FirstRunCode) => Promise<"ok" | "unreachable" | "rejected">;
-  signInLocal?: (
-    origin: string,
-    staged: FirstRunCode,
-  ) => Promise<"ok" | "unreachable" | "rejected">;
+  sendSignInCode?: (email: string) => Promise<FirstRunResult>;
+  proveMailbox?: (staged: FirstRunCode) => Promise<FirstRunResult>;
+  signInLocal?: (origin: string, staged: FirstRunCode) => Promise<FirstRunResult>;
 };
 
 /** The setup window's IPC. The channel map keeps a connected server from calling any of it. */
@@ -153,13 +152,12 @@ export function registerSetupIpc({
 }: SetupIpcDeps) {
   let stagedCode: FirstRunCode | null = null;
   const emailError = (
-    kind: "unreachable" | "rejected" | "invalid-email" | "invalid-code" | "missing",
+    kind: Exclude<FirstRunResult, "ok"> | "invalid-email" | "invalid-code" | "missing",
   ) => {
     if (kind === "invalid-email") return t("Enter a valid email address.");
     if (kind === "invalid-code") return t("Enter the 6-digit code.");
     if (kind === "missing") return t("Enter the email code first.");
-    if (kind === "rejected") return t("That code was not accepted.");
-    return t("Could not reach that address.");
+    return setupDiagnosticError(kind === "unreachable" && !net.isOnline() ? "offline" : kind);
   };
 
   // Synchronous so the setup page has its language before it first paints.
@@ -168,6 +166,16 @@ export function registerSetupIpc({
     dir: desktopDirection(),
     messages: desktopMessages(),
   }));
+  handleIpc("desktop.setup.diagnostics", async (event, copy) => {
+    const stack = desktop.localStack;
+    const report = desktopDiagnostics(
+      stack instanceof NativeStackController ? await stack.diagnostics() : null,
+      stack.state().phase === "failed",
+    );
+    if (!sentFrom("setup", event)) return null;
+    if (copy === true) clipboard.writeText(report.supportText);
+    return report;
+  });
   handleIpc("desktop.setup.state", () => ({
     defaultLocalUrl: desktop.localStack.webUrl(),
     cloudUrl: RAKAZO_CLOUD_URL,
@@ -176,6 +184,7 @@ export function registerSetupIpc({
       : desktop.currentSetup,
     selectCloud,
     firstRun:
+      process.env.RAKAZO_FORCE_SETUP !== "picker" &&
       desktop.currentSetup === null &&
       desktop.currentTargetUrl === null &&
       !existsSync(path.join(userDataDir, SETUP_FILE_NAME)),
@@ -194,7 +203,7 @@ export function registerSetupIpc({
       return { ok: false, error: emailError("invalid-email") };
     }
     const kind = await sendSignInCode(email);
-    return kind === "ok" ? { ok: true } : { ok: false, error: emailError("unreachable") };
+    return kind === "ok" ? { ok: true } : { ok: false, error: emailError(kind) };
   });
 
   handleIpc("desktop.setup.email.stage", (_event, email, code) => {
@@ -243,8 +252,15 @@ export function registerSetupIpc({
       // Only open the exact origin selected and authenticated by the managed stack.
       let openSetup = setup;
       if (setup.mode === "new") {
+        const previousManagedUrl = desktop.localStack?.webUrl();
         await settleLocalStack();
-        const managedUrl = managedLocalOpenUrl(setup.serverUrl, desktop.localStack.webUrl());
+        const currentManagedUrl = desktop.localStack.webUrl();
+        const requestedUrl =
+          desktop.localStack instanceof NativeStackController &&
+          setup.serverUrl === previousManagedUrl
+            ? currentManagedUrl
+            : setup.serverUrl;
+        const managedUrl = managedLocalOpenUrl(requestedUrl, currentManagedUrl);
         if (managedUrl === null || !(await desktop.localStack.matchesDesiredStack())) {
           return {
             ok: false,
@@ -267,7 +283,7 @@ export function registerSetupIpc({
         if (kind !== "ok") {
           return {
             ok: false,
-            error: emailError(kind === "rejected" ? "rejected" : "unreachable"),
+            error: emailError(kind ?? "unreachable"),
           };
         }
       }

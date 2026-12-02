@@ -42,6 +42,7 @@ import {
   PluginSubmissionReviewSchema,
   PluginSubmissionSchema,
   PluginSubmissionStatusSchema,
+  PluginUpdateCheckSchema,
 } from "./plugins.js";
 
 const McpOAuthBeginSchema = z.discriminatedUnion("status", [
@@ -114,6 +115,18 @@ export const integrationsRpc = {
     pluginPreview: oc
       .input(z.object({ source: z.string().min(1).max(2048) }))
       .output(PluginPreviewSchema),
+    checkPluginUpdates: oc.input(z.object({ id: Id })).output(PluginUpdateCheckSchema),
+    updatePlugin: oc
+      .input(
+        z.object({
+          id: Id,
+          source: z.string().min(1).max(2048),
+          digest: PluginPreviewSchema.shape.digest,
+          currentVersion: PluginPreviewSchema.shape.resolvedSha,
+          currentDigest: PluginPreviewSchema.shape.digest,
+        }),
+      )
+      .output(CapabilityInstallSchema),
     remove: oc.input(z.object({ id: Id })).output(z.object({ ok: z.literal(true) })),
   },
   mcp: {

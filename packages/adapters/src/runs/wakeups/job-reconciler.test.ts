@@ -2,9 +2,11 @@ import type { BackgroundJob, JobPublisher } from "@rakazo/adapter-kit";
 import { stuckWorkStatusMessages } from "@rakazo/core";
 import { deferred, flush } from "@rakazo/core/test-async";
 import type { Pool, PrismaClient, ThreadEvents } from "@rakazo/db";
+import { currentDbContext } from "@rakazo/db";
 import { describe, expect, it, vi } from "vitest";
 import { returnBotMessageOutcome } from "../../messaging/bot-messages.js";
 import { returnHelperOutcome } from "../../tasks/background-helpers.js";
+import { delegatedRequestFailedText } from "../lifecycle/run-notifications.js";
 import { loopGuardStopText } from "../turn/tool-loop.js";
 import type { ReconciliationLeadership } from "./job-reconciler.js";
 import { createJobReconciler, createPostgresReconciliationLeadership } from "./job-reconciler.js";
@@ -948,7 +950,13 @@ describe("createJobReconciler", () => {
     );
   });
 
-  it.each(["cancelled", "failed"])("returns a %s peer run as unread status", async (status) => {
+  it.each([
+    ["cancelled", undefined],
+    ["failed", undefined],
+    ["failed", "vi"],
+    ["failed", "en"],
+  ] as const)("returns a %s peer run as unread status (locale: %s)", async (status, locale) => {
+    const dbContexts: Array<ReturnType<typeof currentDbContext>> = [];
     const terminalRun = {
       id: "run-stuck",
       spaceId: "workspace-1",
@@ -961,11 +969,13 @@ describe("createJobReconciler", () => {
       bot: { name: "Researcher" },
     };
     const runFindMany = vi.fn(async (args: { where?: Record<string, unknown> } = {}) => {
+      dbContexts.push(currentDbContext());
       if (args.where?.trigger === "bot_message") return [terminalRun];
       return [];
     });
     const prisma = {
       run: { findMany: runFindMany, updateMany: vi.fn(async () => ({ count: 1 })) },
+      user: { findUnique: vi.fn(async () => (locale ? { locale } : null)) },
       routine: { findMany: vi.fn(async () => []) },
       computer: { findMany: vi.fn(async () => []) },
       message: { findMany: vi.fn(async () => []) },
@@ -976,12 +986,16 @@ describe("createJobReconciler", () => {
 
     await createJobReconciler({ prisma, jobs, events }).reconcileOnce();
 
+    expect(dbContexts.length).toBeGreaterThan(0);
+    for (const ctx of dbContexts) {
+      expect(ctx).toEqual({ kind: "system", reason: "reconcile background jobs" });
+    }
     expect(returnBotMessageOutcome).toHaveBeenCalledWith(
       { prisma, jobs, events },
       terminalRun,
       { id: "bot-1", name: "Researcher" },
       status === "failed"
-        ? `Could not complete the delegated request: ${stuckWorkStatusMessages()[0]}`
+        ? delegatedRequestFailedText(locale, stuckWorkStatusMessages()[0] ?? "")
         : stuckWorkStatusMessages()[0],
       "status",
       { forceUnread: true },

@@ -10,11 +10,17 @@ import type {
   ThreadMessage,
 } from "@rakazo/contracts";
 import type { ChildBotBlock, PeerExchange } from "@rakazo/core";
-import { isPeerReceiptBlocks, isToolActivityBlock, otherAuthor } from "@rakazo/core";
-import { BotAvatar, Button, cn, resolvePersonaColorDef } from "@rakazo/ui-web";
+import {
+  catalogRequirementAction,
+  isPeerReceiptBlocks,
+  isToolActivityBlock,
+  otherAuthor,
+} from "@rakazo/core";
+import { BotAvatar, Button, buttonVariants, cn, resolvePersonaColorDef } from "@rakazo/ui-web";
 import { UserRound } from "lucide-react";
 import { memo, useCallback, useMemo } from "react";
 import { CollaborationMarker } from "../../../components/ai/CollaborationMarker";
+import { BuiCard } from "../../../components/ai/primitives";
 import { ComputerCard } from "../../../components/computers/ComputerCard";
 import { ArtifactFileCard } from "../../../components/messages/ArtifactFileCard";
 import { AskCard } from "../../../components/messages/AskCard";
@@ -53,6 +59,7 @@ import {
   ChartBlockView,
   ChoiceCard,
   McpApprovalCard,
+  SkillSavedCard,
 } from "./message-cards";
 import { MessageHoverActions } from "./message-hover-actions";
 import { RoutineEventRow } from "./routine-event-row";
@@ -487,6 +494,29 @@ export const MessageView = memo(function MessageView({
               </div>
             );
           }
+          if (block.kind === "catalog_requirement") {
+            const { message, action } = catalogRequirementAction(block);
+            const href =
+              block.target === "computer"
+                ? "?settings=computer"
+                : block.target === "model"
+                  ? "?settings=models"
+                  : "?integrations";
+            return (
+              <BuiCard
+                key={i}
+                className="flex max-w-md flex-wrap items-center justify-between gap-3"
+                role="group"
+                aria-label={message}
+              >
+                <p>{message}</p>
+                <a className={buttonVariants({ variant: "outline", size: "sm" })} href={href}>
+                  {action}
+                </a>
+              </BuiCard>
+            );
+          }
+          if (block.kind === "skill_saved") return <SkillSavedCard block={block} key={i} />;
           if (block.kind === "choice") {
             const botId = "botId" in artifactTarget ? artifactTarget.botId : message.botId;
             if (!botId) return null;

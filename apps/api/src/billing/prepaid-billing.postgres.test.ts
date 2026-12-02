@@ -1,3 +1,6 @@
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import type { BackgroundJob } from "@rakazo/adapter-kit";
 import {
   createLifecycleEmailSender,
@@ -10,6 +13,7 @@ import {
 } from "@rakazo/adapters";
 import { planExpiryEmail } from "@rakazo/auth";
 import type { Actor } from "@rakazo/contracts";
+import { readCommerceConfig } from "@rakazo/contracts/commerce-config.server";
 import { ClientError } from "@rakazo/core";
 import type { PrismaClient } from "@rakazo/db";
 import {
@@ -29,7 +33,9 @@ import {
   billingSimulatePrepaidCommand,
 } from "../cli/admin/billing-prepaid-command.js";
 import { parseAdminArgs } from "../cli/admin/commands.js";
+import { companyInvoiceIssued, companyInvoiceList } from "../cli/admin/company-invoice.js";
 import { createBillingService } from "./billing.js";
+import { demoPioneer, simulateDemoOrder } from "./demo-launch.js";
 
 const dbTests = process.env.VERIFY_DATABASE && process.env.DATABASE_URL ? describe : describe.skip;
 
@@ -400,16 +406,152 @@ dbTests("prepaid billing and cardless phone-verified trial", () => {
     });
     expect(await service.status(actor)).toMatchObject({ creditPurchasesEnabled: false });
   });
+  it("settles only demo receipts, enforces caps at settlement, and protects only continuous renewals", async () => {
+    const { actor, organizationId } = await createTenant("pioneer");
+    const other = await createTenant("pioneer-other");
+    const dir = await mkdtemp(join(tmpdir(), "demo-launch-"));
+    const path = join(dir, "commerce.json");
+    vi.stubEnv("COMMERCE_DEMO", "1");
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-03T12:00:00Z"));
+    const config = await readCommerceConfig();
+    const offer = config.launchOffers[0]!;
+    const writeOffer = (price: number) =>
+      writeFile(
+        path,
+        JSON.stringify({
+          ...config,
+          launchOffers: [
+            { ...offer, redemptionLimit: 1, monthlyVnd: { ...offer.monthlyVnd, starter: price } },
+          ],
+        }),
+      );
+    vi.stubEnv("COMMERCE_CONFIG_PATH", path);
+    const input = { plan: "starter", interval: "month", coupon: "VNBOT20" } as const;
+    try {
+      await writeOffer(199000);
+      const first = await service.createDemoOrder(actor, { ...input, expectedTotalVnd: 159200 });
+      const second = await service.createDemoOrder(other.actor, {
+        ...input,
+        expectedTotalVnd: 159200,
+      });
+      expect(await service.createDemoOrder(actor, { ...input, expectedTotalVnd: 159200 })).toEqual(
+        first,
+      );
+      await expect(
+        service.createDemoOrder(actor, { ...input, expectedTotalVnd: 199000 }),
+      ).rejects.toThrow();
+      await expect(simulateDemoOrder(prisma, first.code, 1, true)).rejects.toThrow();
+      expect(await simulateDemoOrder(prisma, first.code, undefined, false)).toMatchObject({
+        paid: false,
+      });
+      const settle = billingSimulatePrepaidCommand.parse([first.code], { confirm: true })!;
+      const context = {
+        prisma,
+        pool: db.pool,
+        env: { nodeEnv: "test", realtimeDatabaseUrl: process.env.DATABASE_URL },
+      } as AdminContext;
+      expect((await settle(context)).json).toMatchObject({ paid: true, demo: true });
+      expect((await settle(context)).json).toMatchObject({ paid: true });
+      await expect(simulateDemoOrder(prisma, second.code, undefined, true)).rejects.toThrow(
+        /hết suất/,
+      );
+      expect(await prisma.billingOrder.count({ where: { organizationId } })).toBe(0);
+      expect(await demoPioneer(prisma, organizationId)).toMatchObject({
+        gifts: [expect.any(String)],
+        protectedUntil: "2027-12-03T12:00:00.000Z",
+      });
+      await writeOffer(249000);
+      vi.setSystemTime(new Date("2027-01-02T12:00:00Z"));
+      expect(await service.demoQuote(actor, input)).toMatchObject({
+        discountVnd: 0,
+        protectedSavingsVnd: 50000,
+        totalVnd: 199000,
+        gifts: [],
+      });
+      const upgrade = await service.demoQuote(actor, { ...input, plan: "team", interval: "year" });
+      expect(upgrade).toMatchObject({
+        plan: "team",
+        interval: "year",
+        creditVnd: 5000,
+        totalVnd: 5985000,
+      });
+      const renewal = await service.createDemoOrder(actor, { ...input, expectedTotalVnd: 199000 });
+      await simulateDemoOrder(prisma, renewal.code, undefined, true);
+      vi.setSystemTime(new Date("2027-02-04T12:00:00Z"));
+      expect(await service.demoQuote(actor, input)).toMatchObject({
+        discountVnd: 0,
+        protectedSavingsVnd: 0,
+        totalVnd: 249000,
+      });
+      expect(await demoPioneer(prisma, organizationId)).toMatchObject({ protectedUntil: null });
+      vi.stubEnv("NODE_ENV", "production");
+      await expect(simulateDemoOrder(prisma, first.code, undefined, true)).rejects.toThrow();
+      expect(await demoPioneer(prisma, organizationId)).toBeUndefined();
+    } finally {
+      vi.useRealTimers();
+      vi.unstubAllEnvs();
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+  it("ties VAT to the paid order and returns only its request status", async () => {
+    const { actor } = await createTenant("vat-buyer");
+    const other = await createTenant("vat-other");
+    const order = await service.createOrder(actor, { tier: "pro", interval: "year" });
+    const details = {
+      companyName: "Example",
+      taxId: "0000000000-123",
+      address: "Test address",
+      email: "vat@example.test",
+    };
+    await expect(
+      service.requestCompanyInvoice(other.actor, { orderId: order.id, details }),
+    ).rejects.toThrow();
+    await service.requestCompanyInvoice(actor, { orderId: order.id, details });
+    await service.requestCompanyInvoice(actor, { orderId: order.id, details });
+    await expect(
+      service.requestCompanyInvoice(actor, {
+        orderId: order.id,
+        details: { ...details, email: "other@example.test" },
+      }),
+    ).rejects.toThrow();
+    expect(await service.getOrder(actor, order.id)).toMatchObject({
+      companyInvoice: "requested",
+      tier: "pro",
+      interval: "year",
+    });
+    expect(JSON.stringify(await service.getOrder(actor, order.id))).not.toContain(details.email);
+    await sendWebhook(order.code, order.amount);
+    const context = {
+      prisma,
+      pool: db.pool,
+      env: { realtimeDatabaseUrl: process.env.DATABASE_URL },
+    } as AdminContext;
+    const list = await companyInvoiceList.parse([], {})!(context);
+    expect(list.text).toContain(order.code);
+    expect(list.text).not.toContain(details.taxId);
+    await companyInvoiceIssued.parse([order.code], { confirm: true })!(context);
+    expect(await service.getOrder(actor, order.id)).toMatchObject({ companyInvoice: "issued" });
+    await expect(
+      service.requestCompanyInvoice(actor, { orderId: order.id, details }),
+    ).rejects.toThrow();
+    expect((await companyInvoiceList.parse([], {})!(context)).text).not.toContain(order.code);
+  });
+
   it("keeps a transfer with a wrong or missing recipient out of the order balance", async () => {
     const { actor } = await createTenant("recipient");
     const order = await service.createOrder(actor, { tier: "standard", interval: "month" });
-    for (const accountNumber of ["999999", null]) {
+    for (const [accountNumber, currency] of [
+      ["999999", "vnd"],
+      [null, "vnd"],
+      ["0123456789", "usd"],
+    ] as const) {
       const result = await service.settlePrepaidTransfer({
         orderCode: order.code,
         providerEventId: order.code + String(accountNumber),
         amountMinor: order.amount,
         direction: "in",
-        currency: "vnd",
+        currency,
         content: order.code,
         accountNumber,
       });
@@ -506,6 +648,35 @@ dbTests("prepaid billing and cardless phone-verified trial", () => {
       true,
     );
 
+    const trialEndJob = queuedJobs.find(
+      (job) =>
+        job.name === "email.plan_expiry" &&
+        job.payload.trialEndsAt &&
+        job.payload.organizationId === first.organizationId,
+    );
+    expect(trialEndJob?.name).toBe("email.plan_expiry");
+    if (trialEndJob?.name === "email.plan_expiry") {
+      const email = new EmailEmulator();
+      const sender = createLifecycleEmailSender({
+        prisma,
+        email,
+        kinds: ["plan-expiry"],
+        jobs: { enqueue: vi.fn() },
+        renderExpiry: (user, activity) =>
+          planExpiryEmail(user, { webOrigin: "https://example.test" }, "vi", { activity }),
+      });
+      vi.useFakeTimers({ toFake: ["Date"] });
+      try {
+        vi.setSystemTime(trialEndJob.availableAt!);
+        await sender(trialEndJob.payload);
+        await sender(trialEndJob.payload);
+        expect(email.sent).toHaveLength(1);
+        expect(email.sent[0]?.subject).toBe("Đội bot của bạn vẫn còn nguyên");
+        expect(email.sent[0]?.text).toContain("VNBot giữ dữ liệu đến ngày");
+      } finally {
+        vi.useRealTimers();
+      }
+    }
     // Expiring the trial immediately removes access without any cron or polling
     await prisma.billingAccount.update({
       where: { organizationId: first.organizationId },

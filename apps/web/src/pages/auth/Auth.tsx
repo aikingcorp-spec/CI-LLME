@@ -20,7 +20,7 @@ import { WindowChrome } from "../../components/WindowChrome";
 import { authClient } from "../../lib/auth/auth";
 import type { AuthCapabilities } from "../../lib/auth/auth-capabilities";
 import { fetchAuthCapabilities } from "../../lib/auth/auth-capabilities";
-import { newAccountDestination, signInNext } from "../../lib/auth/sign-in-next";
+import { newAccountDestination, planDestination, signInNext } from "../../lib/auth/sign-in-next";
 import { runSsoFlow } from "../../lib/auth/sso-flow";
 import { getActiveUiLocale } from "../../lib/locale/i18n";
 import { desktopBridge } from "../../lib/platform/desktop";
@@ -55,7 +55,7 @@ export function AuthPage({ mode }: { mode: AuthMode }) {
   const navigate = useNavigate();
   const chooserPath = mode === "up" ? "/sign-up" : "/sign-in";
   const emailStep = location.pathname === `${chooserPath}/email`;
-  const next = signInNext(searchParams.get("next"));
+  const next = signInNext(searchParams.get("next")) ?? planDestination(searchParams);
   // Switching between sign-in and sign-up keeps where the person was going.
   const nextQuery = next ? `?next=${encodeURIComponent(next)}` : "";
   const [email, setEmail] = useState("");

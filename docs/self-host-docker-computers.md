@@ -38,6 +38,19 @@ browsers otherwise start only when needed. `0`, the default, leaves each to the 
 The supervisor reaches Docker at `/var/run/docker.sock` (or `//./pipe/docker_engine` on Windows). Set
 `DOCKER_SOCKET` for rootless Docker, Colima or another path; `DOCKER_HOST` wins when both are set.
 
+## VNBot release networking
+
+The [VNBot release Compose file](./self-host.md#vnbot-server-release) requires
+restricted bot computer networking. On the Linux Docker host, download
+`computer-network.sh` from the same release as `docker-compose.yml` and run
+`sudo bash computer-network.sh` before starting a bot computer. For a
+Hostinger Docker Manager deployment, run it in the VPS Terminal. The installer
+sets up the host firewall and keeps the rules in place across reboots.
+
+If a bot computer cannot start, inspect the supervisor logs from the deployment
+directory with `docker compose logs supervisor`, or open the project's logs
+in Docker Manager. Keep Docker Engine on the iptables backend.
+
 ## Restricted computer egress
 
 On a cloud VM, explicitly choose `SANDBOX_COMPUTER_EGRESS=restricted` after installing

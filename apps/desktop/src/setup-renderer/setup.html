@@ -130,6 +130,13 @@
           <button id="check" class="button button-secondary" type="button">Check connection</button>
           <button id="continue" class="button button-primary" type="submit">Continue</button>
         </div>
+        <details id="diagnosis" hidden>
+          <summary id="diagnosis-label"></summary>
+          <p id="diagnosis-safety" class="status"></p>
+          <p id="diagnosis-checks" class="status" aria-live="polite"></p>
+          <button id="diagnosis-copy" class="button button-secondary" type="button"></button>
+          <p id="diagnosis-result" class="status" role="status"></p>
+        </details>
       </form>
     </main>
 

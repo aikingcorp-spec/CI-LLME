@@ -1,5 +1,10 @@
 import { expect, it } from "vitest";
-import { newAccountDestination, remoteEnterDestination, signInNext } from "./sign-in-next.js";
+import {
+  newAccountDestination,
+  planDestination,
+  remoteEnterDestination,
+  signInNext,
+} from "./sign-in-next.js";
 
 it("returns to integration setup, plugin admin, MCP sign-in and invite links only", () => {
   expect(signInNext("/integrations/setup")).toBe("/integrations/setup");
@@ -19,6 +24,8 @@ it("returns to integration setup, plugin admin, MCP sign-in and invite links onl
   expect(signInNext("/join/abc/../../app")).toBeNull();
   expect(signInNext(null)).toBeNull();
   expect(signInNext("/app")).toBeNull();
+  expect(signInNext("/app?settings=billing")).toBe("/app?settings=billing");
+  expect(signInNext("/app?settings=billing&next=//example.test")).toBeNull();
   expect(signInNext("https://example.com/invite/abc")).toBeNull();
   expect(signInNext("//example.com/invite/abc")).toBeNull();
   expect(signInNext("/invite/abc/../../app")).toBeNull();
@@ -60,4 +67,21 @@ it("returns to a bot share link after sign-in and new-account sign-up", () => {
   );
   expect(signInNext("/share/bot/")).toBeNull();
   expect(signInNext("/share/bot/abc/../../app")).toBeNull();
+});
+
+it.each(["team", "starter"])("keeps the selected %s plan through signup and sign-in", (plan) => {
+  for (const interval of ["year", "month"]) {
+    const target = planDestination(new URLSearchParams({ plan, interval }));
+    expect(signInNext(target)).toBe("/app?plans&plan=" + plan + "&interval=" + interval);
+    expect(newAccountDestination(target)).toBe(target);
+  }
+  expect(signInNext("/app?plans&plan=" + plan + "&interval=year&next=//example.com")).toBeNull();
+});
+
+it("preserves a catalog confirmation through login and signup", () => {
+  const path = "/app?templates=demo-anh-bia";
+  expect(signInNext(path)).toBe(path);
+  expect(newAccountDestination(path)).toBe(path);
+  for (const value of [path + "&next=evil", "/app?templates=%2Fother", "/app?templates="])
+    expect(signInNext(value)).toBeNull();
 });

@@ -98,9 +98,10 @@ function launch(extraEnv: Record<string, string> = {}) {
   };
   // A stale RAKAZO_WEB_URL from the developer's shell would bypass setup entirely.
   delete env.RAKAZO_WEB_URL;
+  delete env.RAKAZO_FORCE_SETUP;
   // A first launch stays in setup. These specs remain offline.
   if (!extraEnv.RAKAZO_WEB_URL && !existsSync(path.join(userData, "setup.json"))) {
-    env.RAKAZO_FORCE_SETUP = "1";
+    env.RAKAZO_FORCE_SETUP = "picker";
   }
   const executablePath = process.env.RAKAZO_E2E_EXECUTABLE;
   return electron.launch({
@@ -112,11 +113,11 @@ function launch(extraEnv: Record<string, string> = {}) {
 }
 
 test("a first launch prepares this computer without a server picker", async () => {
-  app = await launch();
+  app = await launch({ RAKAZO_FORCE_SETUP: "1" });
   if (process.env.RAKAZO_E2E_EXECUTABLE) {
     expect(await app.evaluate(({ app }) => app.isPackaged)).toBe(true);
   }
-  const setup = await app.firstWindow();
+  const setup = await shownWindow(app);
 
   // A fresh install goes straight to this computer; the server picker is only for reopening setup.
   await expect(setup.getByRole("heading", { name: "Welcome to VNBot" })).toBeVisible();
@@ -160,7 +161,7 @@ test("a first launch prepares this computer without a server picker", async () =
 test("setup opens in the language the app last used", async () => {
   await writeFile(path.join(userData, "ui-locale.txt"), "es\n");
   app = await launch();
-  const setup = await app.firstWindow();
+  const setup = await shownWindow(app);
 
   await expect(setup.locator("html")).toHaveAttribute("lang", "es");
   await expect(
@@ -175,7 +176,7 @@ test("setup opens in the language the app last used", async () => {
 test("setup lays out right to left in Hebrew", async () => {
   await writeFile(path.join(userData, "ui-locale.txt"), "he\n");
   app = await launch();
-  const setup = await app.firstWindow();
+  const setup = await shownWindow(app);
 
   await expect(setup.locator("html")).toHaveAttribute("dir", "rtl");
   await expect(setup.getByRole("heading", { name: "ברוכים הבאים ל-VNBot" })).toBeVisible();
@@ -187,7 +188,7 @@ test("setup lays out right to left in Hebrew", async () => {
 
 test("a saved hosted address restores Existing instance without an unavailable Cloud option", async () => {
   app = await launch();
-  const setup = await app.firstWindow();
+  const setup = await shownWindow(app);
   await expect(setup.locator("#mode-cloud")).toHaveCount(0);
   await expect(setup.getByRole("radio", { name: /This computer/ })).toBeChecked();
 
@@ -215,7 +216,7 @@ test("a saved hosted address restores Existing instance without an unavailable C
 
 test("connecting to an existing instance verifies, saves, and opens it", async () => {
   app = await launch();
-  const setup = await app.firstWindow();
+  const setup = await shownWindow(app);
 
   await setup.getByRole("radio", { name: /Existing instance/ }).check();
   await expect(setup.locator("#panel-new")).toBeHidden();
@@ -253,7 +254,7 @@ test("connecting to an existing instance verifies, saves, and opens it", async (
 
 test("Continue verifies and remembers the instance so setup does not run again", async () => {
   app = await launch();
-  const setup = await app.firstWindow();
+  const setup = await shownWindow(app);
   await setup.getByRole("radio", { name: /Existing instance/ }).check();
   await setup.locator("#server-url").fill(serverUrl);
   const firstRun = await Promise.all([
@@ -282,7 +283,7 @@ test("Continue verifies and remembers the instance so setup does not run again",
 test("an unreachable address is reported instead of being saved", async () => {
   const closedUrl = await reserveClosedPort();
   app = await launch();
-  const setup = await app.firstWindow();
+  const setup = await shownWindow(app);
 
   await setup.getByRole("radio", { name: /Existing instance/ }).check();
   await setup.locator("#server-url").fill(closedUrl);
@@ -298,6 +299,39 @@ test("an unreachable address is reported instead of being saved", async () => {
   await setup.screenshot({
     path: path.join(import.meta.dirname, "screenshots", "04-setup-unreachable.png"),
   });
+});
+
+test("setup explains access denial and copies redacted diagnostics before retrying", async () => {
+  const blocked = createServer((_request, response) => {
+    response.writeHead(403);
+    response.end("Authorization: Bearer fake-support-token");
+  });
+  await new Promise<void>((resolve) => blocked.listen(0, "127.0.0.1", resolve));
+  const address = blocked.address();
+  if (address === null || typeof address === "string") throw new Error("Expected a TCP port");
+  try {
+    const launched = await launch();
+    app = launched;
+    const setup = await shownWindow(launched);
+    await setup.getByRole("radio", { name: /Existing instance/ }).check();
+    await setup.locator("#server-url").fill(`http://127.0.0.1:${address.port}`);
+    await setup.getByRole("button", { name: "Check connection" }).click();
+    await expect(setup.locator("#status")).toContainText("Access denied.");
+    await expect(setup.getByRole("button", { name: "Retry" })).toBeEnabled();
+    await setup.getByText("Self-diagnosis", { exact: true }).click();
+    await expect(setup.getByText("Your existing bot data is kept.")).toBeVisible();
+    await setup.getByRole("button", { name: "Copy support info" }).click();
+    await expect(setup.getByText("Support info copied.")).toBeVisible();
+    await setup.screenshot({
+      path: path.join(import.meta.dirname, "screenshots", "12-setup-self-diagnosis.png"),
+    });
+    const report = await launched.evaluate(({ clipboard }) => clipboard.readText());
+    expect(report).toContain("Last error: access-denied");
+    expect(report).not.toContain("fake-support-token");
+    expect(report).not.toContain(String(address.port));
+  } finally {
+    await new Promise<void>((resolve) => blocked.close(() => resolve()));
+  }
 });
 
 test("an HTTP error document is not accepted after a healthy probe", async () => {
@@ -316,7 +350,7 @@ test("an HTTP error document is not accepted after a healthy probe", async () =>
 
   try {
     app = await launch();
-    const setup = await app.firstWindow();
+    const setup = await shownWindow(app);
     await setup.getByRole("radio", { name: /Existing instance/ }).check();
     await setup.locator("#server-url").fill(`http://127.0.0.1:${address.port}`);
     await setup.getByRole("button", { name: "Continue" }).click();
@@ -351,7 +385,7 @@ test("a session-pending shell skeleton is not accepted as a ready app", async ()
 
   try {
     app = await launch(NOT_READY_MOUNT_ENV);
-    const setup = await app.firstWindow();
+    const setup = await shownWindow(app);
     await setup.getByRole("radio", { name: /Existing instance/ }).check();
     await setup.locator("#server-url").fill(`http://127.0.0.1:${address.port}`);
     await setup.getByRole("button", { name: "Continue" }).click();
@@ -403,7 +437,7 @@ for (const { name, surface } of [
 
     try {
       app = await launch();
-      const setup = await app.firstWindow();
+      const setup = await shownWindow(app);
       await setup.getByRole("radio", { name: /Existing instance/ }).check();
       await setup.locator("#server-url").fill(`http://127.0.0.1:${address.port}`);
       const appWindow = await Promise.all([
@@ -451,7 +485,7 @@ test("a shell mount before workspace bootstrap is not accepted", async () => {
 
   try {
     app = await launch(NOT_READY_MOUNT_ENV);
-    const setup = await app.firstWindow();
+    const setup = await shownWindow(app);
     await setup.getByRole("radio", { name: /Existing instance/ }).check();
     await setup.locator("#server-url").fill(`http://127.0.0.1:${address.port}`);
     await setup.getByRole("button", { name: "Continue" }).click();
@@ -488,7 +522,7 @@ test("a session-ready marker without a route surface is not accepted", async () 
 
   try {
     app = await launch(NOT_READY_MOUNT_ENV);
-    const setup = await app.firstWindow();
+    const setup = await shownWindow(app);
     await setup.getByRole("radio", { name: /Existing instance/ }).check();
     await setup.locator("#server-url").fill(`http://127.0.0.1:${address.port}`);
     await setup.getByRole("button", { name: "Continue" }).click();
@@ -508,7 +542,7 @@ test("a session-ready marker without a route surface is not accepted", async () 
 
 test("a malformed address is rejected before anything is written", async () => {
   app = await launch();
-  const setup = await app.firstWindow();
+  const setup = await shownWindow(app);
 
   await setup.getByRole("radio", { name: /Existing instance/ }).check();
   await setup.locator("#server-url").fill("not a server");
@@ -531,7 +565,7 @@ test("a generic web page is not accepted as a VNBot server", async () => {
 
   try {
     app = await launch();
-    const setup = await app.firstWindow();
+    const setup = await shownWindow(app);
     await setup.getByRole("radio", { name: /Existing instance/ }).check();
     await setup.locator("#server-url").fill(`http://127.0.0.1:${address.port}`);
     await setup.getByRole("button", { name: "Continue" }).click();
@@ -562,7 +596,7 @@ test("the setup probe refuses redirects instead of following them", async () => 
 
   try {
     app = await launch();
-    const setup = await app.firstWindow();
+    const setup = await shownWindow(app);
     await setup.getByRole("radio", { name: /Existing instance/ }).check();
     await setup.locator("#server-url").fill(`http://127.0.0.1:${address.port}`);
     await setup.getByRole("button", { name: "Continue" }).click();
@@ -589,7 +623,7 @@ test("an unreachable saved server falls back to setup with a recovery message", 
   );
 
   app = await launch();
-  const setup = await app.firstWindow();
+  const setup = await shownWindow(app);
 
   await expect(setup.getByRole("heading", { name: "Welcome to VNBot" })).toBeVisible();
   await expect(setup.getByRole("radio", { name: /Existing instance/ })).toBeChecked();

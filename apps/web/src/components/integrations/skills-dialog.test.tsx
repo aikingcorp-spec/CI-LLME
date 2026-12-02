@@ -146,11 +146,11 @@ function type(text: string) {
   });
 }
 
-async function render() {
+async function render(onOpenTemplates?: () => void) {
   await act(async () =>
     root.render(
       <QueryClientProvider client={client}>
-        <SkillsDialog onClose={vi.fn()} />
+        <SkillsDialog onClose={vi.fn()} onOpenTemplates={onOpenTemplates} />
       </QueryClientProvider>,
     ),
   );
@@ -322,4 +322,14 @@ describe("SkillsDialog installed packs", () => {
     expect(api.catalog).toHaveBeenCalledTimes(2);
     expect(container.querySelector('[role="alert"]')).toBeNull();
   });
+});
+
+it("uses the English bot catalog label and opens the catalog", async () => {
+  api.catalog.mockResolvedValue(catalog);
+  const open = vi.fn();
+  await render(open);
+  const button = container.querySelector<HTMLButtonElement>('[data-testid="open-bot-templates"]')!;
+  expect(button.textContent).toBe("Bot catalog");
+  await act(async () => button.click());
+  expect(open).toHaveBeenCalledOnce();
 });

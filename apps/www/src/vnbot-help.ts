@@ -111,9 +111,8 @@ export const VNBOT_HELP_SECTIONS = [
   },
 ] as const satisfies readonly VnbotHelpSection[];
 
-export const VNBOT_HELP_PAGES: readonly VnbotHelpPage[] = VNBOT_HELP_SECTIONS.flatMap<VnbotHelpPage>(
-  (section) => section.pages,
-);
+export const VNBOT_HELP_PAGES: readonly VnbotHelpPage[] =
+  VNBOT_HELP_SECTIONS.flatMap<VnbotHelpPage>((section) => section.pages);
 
 export function vnbotHelpPath(slug?: string): string {
   return slug ? `/help/${slug}/` : VNBOT_HELP_PATH;

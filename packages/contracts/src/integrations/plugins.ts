@@ -40,7 +40,21 @@ export const PluginPreviewSkippedSchema = z.object({
   name: z.string(),
   reason: z.string(),
 });
-export const PluginPreviewSchema = z.object({
+export const PluginRuntimeSchema = z.enum(["cloud", "desktop", "self-host"]);
+export type PluginRuntime = z.infer<typeof PluginRuntimeSchema>;
+export const PluginRuntimePolicySchema = z.object({
+  experimental: z.boolean().optional(),
+  localOnly: z.boolean().optional(),
+  runtimes: z.array(PluginRuntimeSchema).min(1).max(3).optional(),
+});
+export type PluginRuntimePolicy = z.infer<typeof PluginRuntimePolicySchema>;
+
+export const PLUGIN_LOCAL_STATUS = "Thử nghiệm cộng đồng (không chính thức)";
+export const PLUGIN_LOCAL_SCOPE = "Chỉ chạy trên Máy của bạn / Self-host";
+export const PLUGIN_LOCAL_NOTICE = `${PLUGIN_LOCAL_STATUS} · ${PLUGIN_LOCAL_SCOPE}`;
+
+export const PluginPreviewSchema = PluginRuntimePolicySchema.extend({
+  runtimeNotice: z.string().optional(),
   format: z.enum(["agent-plugins", "cursor", "grok"]),
   name: z.string(),
   version: z.string().nullable(),
@@ -64,11 +78,26 @@ export const PluginPreviewSchema = z.object({
 });
 export type PluginPreview = z.infer<typeof PluginPreviewSchema>;
 
+export const PluginUpdateCheckSchema = z.discriminatedUnion("status", [
+  z.object({ status: z.literal("current") }),
+  z.object({
+    status: z.literal("available"),
+    currentVersion: PluginPreviewSchema.shape.resolvedSha,
+    currentDigest: PluginPreviewSchema.shape.digest,
+    preview: PluginPreviewSchema.extend({ pinnedSource: z.string() }),
+  }),
+]);
+export type PluginUpdateCheck = z.infer<typeof PluginUpdateCheckSchema>;
+
 /** A plugin installs as up to two independent parts: its MCP connector and its skills. */
 export const PluginPartSchema = z.enum(["connector", "skills"]);
 export type PluginPart = z.infer<typeof PluginPartSchema>;
 
-export const PluginMarketplaceEntrySchema = z.object({
+export const PluginMarketplaceEntrySchema = PluginRuntimePolicySchema.extend({
+  official: z.boolean().optional(),
+  version: z.string().optional(),
+  runtimeNotice: z.string().optional(),
+  supportedHere: z.boolean().optional(),
   id: z.string(),
   name: z.string(),
   displayName: z.string(),
@@ -99,8 +128,8 @@ export const PLUGIN_SUBMISSIONS_PATH = "/api/v1/plugin-submissions";
 export const INTEGRATION_CLAIMS_PATH = "/api/v1/integration-claims";
 /** Opened from the email that proves a claimant reads mail at the app's domain. */
 export const INTEGRATION_CLAIM_CONFIRM_PATH = "/api/v1/integration-claims/confirm";
-export const SUBMIT_PLUGIN_URL = "https://rakazo.com/plugins/submit/";
-export const integrationPageUrl = (slug: string) => `https://rakazo.com/integrations/${slug}/`;
+export const SUBMIT_PLUGIN_URL = "https://vnbot.run/help/";
+export const integrationPageUrl = (slug: string) => `https://vnbot.run/integrations/${slug}/`;
 
 /** People type a bare domain like `acme.com`, so a URL without a scheme gets `https://`. */
 const HttpsUrlSchema = z

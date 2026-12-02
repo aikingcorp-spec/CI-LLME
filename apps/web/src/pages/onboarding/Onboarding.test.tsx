@@ -211,20 +211,27 @@ it.each([
 });
 
 it.each([
-  ["opens the first bot the server made", "chief-1", "/app/chief-1"],
-  ["opens the Space as it is when the server made none", null, "/app"],
-])("%s", async (_name, botId, path) => {
+  ["opens the first bot the server made", "chief-1", "/app/chief-1", "/onboarding"],
+  ["opens the Space as it is when the server made none", null, "/app", "/onboarding"],
+  [
+    "returns to the linked template after onboarding",
+    "chief-1",
+    "/app?templates=demo-anh-bia",
+    "/onboarding?next=%2Fapp%3Ftemplates%3Ddemo-anh-bia",
+  ],
+])("%s", async (_name, botId, path, entry) => {
   vi.mocked(rpc.onboarding.firstBot).mockResolvedValue({ botId });
   const host = document.body.appendChild(document.createElement("div"));
   const root = mountRoot(host);
   let pathname = "";
   function Location() {
-    pathname = useLocation().pathname;
+    const location = useLocation();
+    pathname = location.pathname + location.search;
     return null;
   }
   await act(async () =>
     root.render(
-      <MemoryRouter initialEntries={["/onboarding"]}>
+      <MemoryRouter initialEntries={[entry!]}>
         <Routes>
           <Route path="/onboarding/:step?" element={<OnboardingPage />} />
           <Route path="/app/*" element={null} />
@@ -327,4 +334,34 @@ it("shows the 0.5.1 error text and skips firstBot when saving the locale fails",
   );
   await vi.waitFor(() => expect(host.textContent).toContain("Could not save that choice"));
   expect(rpc.onboarding.firstBot).not.toHaveBeenCalled();
+});
+
+it("retries model catalog loading without reading the account again", async () => {
+  const models = vi.mocked(rpc.models.list);
+  models.mockRejectedValueOnce(new Error("Offline"));
+  const root = mountRoot();
+  await act(async () =>
+    root.render(
+      <MemoryRouter initialEntries={["/onboarding/model"]}>
+        <Routes>
+          <Route path="/onboarding/:step?" element={<OnboardingPage />} />
+        </Routes>
+      </MemoryRouter>,
+    ),
+  );
+  await act(async () =>
+    account.resolve({ needsModel: true, needsSignupSurvey: false, billingEnabled: false }),
+  );
+  const meReads = vi.mocked(rpc.me).mock.calls.length;
+  expect(document.querySelector('[role="alert"]')?.textContent).toBe("Could not load models");
+  const retry = [...document.querySelectorAll("button")].find(
+    (button) => button.textContent === "Try again",
+  )!;
+  await act(async () => retry.click());
+  expect(vi.mocked(rpc.me).mock.calls).toHaveLength(meReads);
+  expect(document.querySelector('[role="alert"]')).toBeNull();
+  await act(async () => document.querySelector<HTMLElement>('[aria-label="Provider"]')!.click());
+  expect(
+    [...document.querySelectorAll('[role="option"]')].map((option) => option.textContent),
+  ).toContain("OpenAI-compatible");
 });

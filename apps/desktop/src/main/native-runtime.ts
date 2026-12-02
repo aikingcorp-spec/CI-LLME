@@ -1,3 +1,4 @@
+import { abortableDelay } from "@rakazo/core";
 import { smokeLog } from "./native-smoke.js";
 
 /** Desktop composition supplies the existing database and service adapters. */
@@ -16,6 +17,7 @@ export interface NativeRuntimeOptions {
   migrate(signal: AbortSignal): Promise<void>;
   api: NativeRuntimeService;
   worker: NativeRuntimeService;
+  onWorkerState?: (state: WorkerState) => void;
   /** Origin of the existing web server, including its API and websocket routing. */
   origin: string;
 }
@@ -25,7 +27,16 @@ export interface NativeBootResult {
   readiness: "ready";
 }
 
-export type NativeRuntimeStatus = "stopped" | "starting" | "ready" | "stopping" | "failed";
+export type WorkerState = "ready" | "restarting" | "unhealthy";
+export type NativeRuntimeStatus =
+  | "stopped"
+  | "starting"
+  | "ready"
+  | "degraded"
+  | "stopping"
+  | "failed";
+const WORKER_RESTART_BACKOFF_MS = [1000, 2000, 4000];
+const WORKER_STABLE_MS = 60_000;
 
 /** One local host owns this lifecycle; unrelated hosts never share its serialization. */
 export class NativeRuntime {
@@ -36,6 +47,10 @@ export class NativeRuntime {
   private stopping: Promise<void> | undefined;
   private controller: AbortController | undefined;
   private owned: NativeRuntimeService[] = [];
+  private workerRecovery: { controller: AbortController; pending: Promise<void> } | undefined;
+  private workerAttempts = 0;
+  private workerReadyAt = 0;
+  private workerState: WorkerState = "unhealthy";
 
   constructor(options: NativeRuntimeOptions) {
     const url = new URL(options.origin);
@@ -59,10 +74,70 @@ export class NativeRuntime {
     return this.state;
   }
 
+  workerStatus(): WorkerState {
+    return this.workerState;
+  }
+
+  workerExited() {
+    if (this.state !== "ready") return;
+    if (Date.now() - this.workerReadyAt >= WORKER_STABLE_MS) this.workerAttempts = 0;
+    this.beginWorkerRecovery();
+  }
+
+  async retryWorker() {
+    if (this.state !== "degraded") return;
+    if (!this.workerRecovery) {
+      this.workerAttempts = 0;
+      this.beginWorkerRecovery();
+    }
+    await this.workerRecovery?.pending;
+  }
+
+  private beginWorkerRecovery() {
+    this.state = "degraded";
+    const controller = new AbortController();
+    const pending = this.recoverWorker(controller.signal).finally(() => {
+      this.workerRecovery = undefined;
+    });
+    this.workerRecovery = { controller, pending };
+  }
+
+  private async recoverWorker(signal: AbortSignal) {
+    this.publishWorker("restarting");
+    for (const delay of WORKER_RESTART_BACKOFF_MS.slice(this.workerAttempts)) {
+      try {
+        await abortableDelay(delay, signal);
+        await this.options.worker.stop();
+        signal.throwIfAborted();
+        this.workerAttempts++;
+        await this.options.worker.start(signal);
+        signal.throwIfAborted();
+        this.workerReadyAt = Date.now();
+        this.state = "ready";
+        this.publishWorker("ready");
+        return;
+      } catch {
+        if (signal.aborted) return;
+      }
+    }
+    await this.options.worker.stop().catch((error) => {
+      smokeLog(
+        `RAKAZO_DESKTOP_SMOKE worker-stop=${error instanceof Error ? error.name : "unknown"}`,
+      );
+    });
+    if (!signal.aborted) this.publishWorker("unhealthy");
+  }
+
+  private publishWorker(state: WorkerState) {
+    this.workerState = state;
+    this.options.onWorkerState?.(state);
+  }
+
   start(): Promise<NativeBootResult> {
     if (this.stopping) return Promise.reject(new Error("Native runtime is stopping."));
     if (this.pending) return this.pending;
     if (this.state === "ready") return Promise.resolve(this.result());
+    if (this.state === "degraded") return Promise.reject(new Error("Native worker is recovering."));
     const controller = new AbortController();
     this.controller = controller;
     this.state = "starting";
@@ -77,13 +152,17 @@ export class NativeRuntime {
   stop(): Promise<void> {
     if (this.stopping) return this.stopping;
     this.controller?.abort();
+    const recovery = this.workerRecovery;
+    recovery?.controller.abort();
     this.state = "stopping";
     const pending = this.pending;
     const stopping = (async () => {
       await pending?.catch(() => undefined);
+      await recovery?.pending;
       try {
         await this.cleanup();
         this.state = "stopped";
+        this.workerState = "unhealthy";
       } catch {
         this.state = "failed";
         throw new Error("Native runtime cleanup failed.");
@@ -118,6 +197,9 @@ export class NativeRuntime {
       smokeLog("RAKAZO_DESKTOP_SMOKE service=worker");
       await this.startService(this.options.worker, signal);
       this.state = "ready";
+      this.workerAttempts = 0;
+      this.workerReadyAt = Date.now();
+      this.workerState = "ready";
       return this.result();
     } catch (error) {
       smokeLog(

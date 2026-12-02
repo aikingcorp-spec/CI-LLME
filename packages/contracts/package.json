@@ -35,7 +35,9 @@
       "types": "./src/clients/content-security-policy.ts",
       "development": "./src/clients/content-security-policy.ts",
       "default": "./src/clients/content-security-policy.ts"
-    }
+    },
+    "./commerce": "./src/billing/commerce.ts",
+    "./commerce-config.server": "./src/billing/commerce-config.server.ts"
   },
   "scripts": {
     "check": "tsrs --noEmit -p tsconfig.json",

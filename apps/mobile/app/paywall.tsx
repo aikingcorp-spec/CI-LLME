@@ -27,6 +27,7 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { PrepaidPlans } from "../components/billing/prepaid-plans";
 import { BotAvatar } from "../components/bots/bot-avatar";
 import { useOrganizationMenuAction } from "../components/inbox/organization-menu";
 import { GlassIconButton } from "../components/native/glass-icon-button";
@@ -357,6 +358,13 @@ export default function Paywall() {
     );
   }
 
+  if (status.prepaid)
+    return (
+      <View style={[styles.screen, { backgroundColor: tokens.background }]}>
+        {topBar}
+        <PrepaidPlans status={status} />
+      </View>
+    );
   const offer = ownKeyOffer(status);
   // From Billing, the plan already paid for is marked and cannot be bought again.
   const subscribed = dismissible ? subscribedPlan(status) : null;

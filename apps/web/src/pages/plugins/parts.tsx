@@ -6,17 +6,27 @@ import { mcpServerStatusLabel } from "@rakazo/i18n/plugin-catalog";
 import { Button, SectionHeading } from "@rakazo/ui-web";
 import { Check, ChevronLeft, CircleAlert, TriangleAlert } from "lucide-react";
 import type { ReactNode } from "react";
-import { ROW_BUTTON, ROW_HOVER, ROW_SHELL } from "../../components/integrations/plugin-marketplace";
+import { useState } from "react";
+import {
+  ROW_BUTTON,
+  ROW_HOVER,
+  ROW_SHELL,
+  serviceIconFor,
+} from "../../components/integrations/plugin-marketplace";
 import { useCatalogIconVisibility } from "../../components/integrations/use-catalog-icon-visibility";
 import type { PluginConnections } from "./use-plugin-connections";
 
 export function ConnectorIcon({ name, logo }: { name: string; logo?: string | null }) {
   const { ready, placeholderRef } = useCatalogIconVisibility(Boolean(logo));
-  return logo && ready ? (
+  const [failedLogo, setFailedLogo] = useState<string | null>(null);
+  const logoFailed = Boolean(logo) && failedLogo === logo;
+  const ServiceIcon = serviceIconFor(name);
+  return logo && ready && !logoFailed ? (
     <img
       src={logo}
       alt=""
       decoding="async"
+      onError={() => setFailedLogo(logo)}
       className="h-9 w-9 shrink-0 rounded-xl bg-accent object-contain"
     />
   ) : (
@@ -25,7 +35,7 @@ export function ConnectorIcon({ name, logo }: { name: string; logo?: string | nu
       aria-hidden="true"
       className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-accent text-body font-semibold text-foreground"
     >
-      {Array.from(name)[0]}
+      {ServiceIcon ? <ServiceIcon aria-hidden="true" className="size-4" /> : Array.from(name)[0]}
     </div>
   );
 }

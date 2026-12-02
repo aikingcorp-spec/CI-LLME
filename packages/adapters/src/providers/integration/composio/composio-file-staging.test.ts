@@ -221,6 +221,109 @@ describe("composio file staging", () => {
     expect(workspaceFiles.readFile).not.toHaveBeenCalled();
   });
 
+  it("rewrites nested object properties, array of union file_uploadable, and input_parameters schemas", () => {
+    const cache = new ComposioFileFieldCache();
+    const payload = {
+      tools: [
+        {
+          toolSlug: "CUSTOM_UPLOAD_WRAPPER",
+          input_parameters: {
+            type: "object",
+            properties: {
+              wrapper: {
+                type: "object",
+                properties: {
+                  document: {
+                    oneOf: [
+                      {
+                        type: "object",
+                        properties: {
+                          filename: { type: "string" },
+                          mime_type: { type: "string" },
+                          s3key: { type: "string" },
+                        },
+                      },
+                      { type: "null" },
+                    ],
+                  },
+                },
+              },
+              attachments: {
+                type: "array",
+                items: {
+                  anyOf: [
+                    {
+                      type: "object",
+                      file_uploadable: true,
+                      properties: {
+                        name: { type: "string" },
+                        mimetype: { type: "string" },
+                        s3key: { type: "string" },
+                      },
+                    },
+                    { type: "string" },
+                  ],
+                },
+              },
+            },
+          },
+        },
+      ],
+    };
+
+    const rewritten = rewriteDiscoveredToolSchemas(payload, (slug, fields) =>
+      cache.set(slug, fields),
+    ) as typeof payload;
+
+    expect([...(cache.get("CUSTOM_UPLOAD_WRAPPER") ?? [])].sort()).toEqual([
+      "attachments",
+      "wrapper.document",
+    ]);
+    const serialized = JSON.stringify(rewritten);
+    expect(serialized).not.toContain("s3key");
+  });
+
+  it("stages nested dotted file fields and rejects empty s3key responses", async () => {
+    const bytes = new TextEncoder().encode("csv,data\n1,2\n");
+    const { workspaceFiles } = makeWorkspaceFiles({
+      "reports/hoa-don.csv": { bytes, mimeType: "text/csv" },
+    });
+
+    const staged = await stageComposioUploadArgs({
+      toolSlug: "CUSTOM_UPLOAD_WRAPPER",
+      toolkitSlug: "custom",
+      args: { wrapper: { document: { path: "reports/hoa-don.csv" } } },
+      fileFields: new Set(["wrapper.document"]),
+      workspaceFiles,
+      uploadFile: async ({ file }) => ({
+        name: file.name,
+        mimetype: file.type,
+        s3key: "s3/nested/hoa-don.csv",
+      }),
+    });
+
+    expect(staged).toEqual({
+      wrapper: {
+        document: {
+          name: "hoa-don.csv",
+          mimetype: "text/csv",
+          s3key: "s3/nested/hoa-don.csv",
+        },
+      },
+    });
+
+    await expect(
+      stageComposioUploadArgs({
+        toolSlug: "CUSTOM_UPLOAD_WRAPPER",
+        toolkitSlug: "custom",
+        args: { wrapper: { document: "reports/hoa-don.csv" } },
+        fileFields: new Set(["wrapper.document"]),
+        workspaceFiles,
+        uploadFile: async () => ({ name: "hoa-don.csv", mimetype: "text/csv", s3key: "  " }),
+      }),
+    ).rejects.toThrow(/s3key/i);
+  });
+
   it("throws a clear error when workspaceFiles is unavailable for a file upload", async () => {
     await expect(
       stageComposioUploadArgs({

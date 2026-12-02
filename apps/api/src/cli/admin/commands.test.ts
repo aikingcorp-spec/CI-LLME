@@ -64,3 +64,11 @@ describe("formatAdminResult", () => {
     expect(formatAdminResult(result, true).trim().split("\n")).toHaveLength(1);
   });
 });
+
+it("accepts independent gift policies and rejects malformed expiry dates", () => {
+  const args = ["catalog", "gift", "org-example", "demo-doi-chieu"];
+  for (const ownership of ["owns", "no-ownership"])
+    for (const policy of ["none", "while-plan", "forever", "2028-02-29"])
+      expect(parseAdminArgs([...args, ownership, policy])).not.toBeNull();
+  expect(parseAdminArgs([...args, "owns", "2027-02-29"])).toBeNull();
+});

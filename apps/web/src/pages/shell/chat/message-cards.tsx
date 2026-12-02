@@ -9,6 +9,7 @@ import {
   waitForSignIn,
 } from "@rakazo/core";
 import { Button, Dialog, DialogClose, DialogContent, DialogTitle } from "@rakazo/ui-web";
+import { useQuery } from "@tanstack/react-query";
 import { X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { BuiCard, SuccessPop } from "../../../components/ai/primitives";
@@ -20,7 +21,7 @@ import type { ArtifactTarget } from "../../../lib/pages/artifact-open";
 import { chartViewport } from "../../../lib/pages/chart-viewport";
 import { useArtifactImage } from "../../../lib/pages/use-artifact-image";
 import { importChunk } from "../../../lib/platform/preload-recovery";
-import { useSave } from "../../../lib/query/query";
+import { useSave, useSpaceQueries } from "../../../lib/query/query";
 import { rpc } from "../../../lib/query/rpc";
 import type { ErrorDetails } from "../../../lib/query/user-error";
 import { errorDetails, errorText } from "../../../lib/query/user-error";
@@ -609,6 +610,44 @@ export function ArtifactImage({
           onClose={() => setOpen(false)}
         />
       ) : null}
+    </div>
+  );
+}
+
+export function SkillSavedCard({
+  block,
+}: {
+  block: Extract<MessageBlock, { kind: "skill_saved" }>;
+}) {
+  const { t } = useLingui();
+  const queries = useSpaceQueries();
+  const target = { skillId: block.skillId, botId: block.botId };
+  const query = queries.agentSkills.destination.queryOptions({ input: target });
+  const current = useQuery(query);
+  const save = useSave({
+    save: (destination: "bot" | "personal", rpc) =>
+      rpc.agentSkills.setDestination({ ...target, destination }),
+    stale: [query.queryKey],
+  });
+  const forBot = (current.data ?? block.destination) === "bot";
+  return (
+    <div>
+      <p>
+        {forBot
+          ? t`${block.botName} đã học kỹ năng “${block.name}”.`
+          : t`Đã lưu “${block.name}” vào kỹ năng cá nhân.`}
+      </p>
+      {current.data && (
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={save.pending}
+          onClick={() => save.run(forBot ? "personal" : "bot")}
+        >
+          {forBot ? t`Chỉ giữ cho tôi` : t`Dạy cho ${block.botName}`}
+        </Button>
+      )}
+      {save.error && <ErrorNotice error={errorDetails(save.error)} />}
     </div>
   );
 }

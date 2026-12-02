@@ -4,6 +4,7 @@ import { desktop } from "../desktop-state.js";
 import { desktopLocale, t } from "../i18n.js";
 import { showSetupWindow } from "../setup/setup-window.js";
 import type { createLocalComputerChoice } from "../this-computer/local-settings.js";
+import { NativeStackController } from "../this-computer/native-stack.js";
 import { quitAndStopBotsItem } from "../this-computer/stop-local-stack.js";
 import { updaterSupport } from "../updates/auto-update.js";
 import { remoteServerOrigin } from "./app-window.js";
@@ -66,9 +67,39 @@ async function runMenuUpdateCheck() {
     });
   }
 }
-export async function installUpdate() {
-  if (desktop.desktopUpdater.state().phase !== "ready") return desktop.desktopUpdater.state();
+export async function confirmUpdateRestart() {
+  const stack = desktop.localStack;
+  const active =
+    stack instanceof NativeStackController
+      ? await stack.hasActiveRuns()
+      : stack.managedStackRunning()
+        ? null
+        : false;
+  if (active === false) {
+    desktop.quitting = true;
+    return true;
+  }
+  const options = {
+    type: "warning",
+    message: active
+      ? t("Bots are still working. Restarting now may interrupt their tasks.")
+      : t("VNBot could not check whether bots are still working. Restarting may interrupt tasks."),
+    buttons: [t("Later"), t("Restart")],
+    defaultId: 0,
+    cancelId: 0,
+    noLink: true,
+  } satisfies Electron.MessageBoxOptions;
+  const win = desktop.mainWindow;
+  const { response } =
+    win && !win.isDestroyed()
+      ? await dialog.showMessageBox(win, options)
+      : await dialog.showMessageBox(options);
+  if (response !== 1) return false;
   desktop.quitting = true;
+  return true;
+}
+
+export async function installUpdate() {
   const state = await desktop.desktopUpdater.install();
   // A failed install stays ready for retry but reports a message. Restore normal
   // window behavior while the user keeps working after that failure.

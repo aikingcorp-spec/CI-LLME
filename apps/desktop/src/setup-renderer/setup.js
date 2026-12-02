@@ -53,6 +53,11 @@
   const stackProgressFill = document.getElementById("stack-progress-fill");
   const stackHint = document.getElementById("stack-hint");
   const status = document.getElementById("status");
+  const diagnosis = document.getElementById("diagnosis");
+  const diagnosisChecks = document.getElementById("diagnosis-checks");
+  const diagnosisSafety = document.getElementById("diagnosis-safety");
+  const diagnosisCopy = document.getElementById("diagnosis-copy");
+  const diagnosisResult = document.getElementById("diagnosis-result");
   const checkButton = document.getElementById("check");
   const continueButton = document.getElementById("continue");
   const quitButton = document.getElementById("quit");
@@ -122,7 +127,72 @@
     status.textContent = message;
     if (tone === undefined) status.removeAttribute("data-tone");
     else status.setAttribute("data-tone", tone);
+    if (tone === "error" && !fromCheck) continueButton.textContent = t("Retry");
+    if (tone === "error" && fromCheck) checkButton.textContent = t("Retry");
+    else checkButton.textContent = t("Check connection");
+    syncDiagnosis();
   }
+
+  function syncDiagnosis() {
+    diagnosis.hidden =
+      !bridge?.diagnostics ||
+      (status.dataset.tone !== "error" &&
+        !(selectedMode() === "new" && lastStack?.phase === "failed"));
+    if (diagnosis.hidden) {
+      diagnosis.open = false;
+      diagnosisResult.textContent = "";
+      diagnosisChecks.textContent = "";
+    }
+  }
+
+  const checkLabel = (check) => {
+    if (check === "up") return lang === "vi" ? "hoạt động" : "available";
+    if (check === "down") return lang === "vi" ? "gián đoạn" : "unavailable";
+    if (check === "restarting") return lang === "vi" ? "đang khởi động lại" : "restarting";
+    return lang === "vi" ? "chưa xác định" : "unknown";
+  };
+  document.getElementById("diagnosis-label").textContent =
+    lang === "vi" ? "Tự kiểm tra" : "Self-diagnosis";
+  diagnosis.addEventListener("toggle", async () => {
+    if (!diagnosis.open || diagnosis.hidden) return;
+    try {
+      const report = await bridge.diagnostics(false);
+      if (!report || !diagnosis.open) return;
+      const labels =
+        lang === "vi"
+          ? ["Dịch vụ trên máy", "Cơ sở dữ liệu", "Tác vụ nền", "Mạng"]
+          : ["Local service", "Database", "Background worker", "Network"];
+      const checks = [report.api, report.database, report.worker, report.remote];
+      diagnosisChecks.textContent = labels
+        .map((label, index) => `${label}: ${checkLabel(checks[index])}`)
+        .join(" · ");
+    } catch {
+      if (diagnosis.open)
+        diagnosisChecks.textContent =
+          lang === "vi" ? "Chưa kiểm tra được VNBot." : "Could not check VNBot.";
+    }
+  });
+
+  const diagnosisCopyFailed =
+    lang === "vi" ? "Chưa sao chép được thông tin hỗ trợ." : "Could not copy support info.";
+  diagnosisSafety.textContent =
+    lang === "vi" ? "Dữ liệu bot hiện có vẫn được giữ." : "Your existing bot data is kept.";
+  diagnosisCopy.textContent = lang === "vi" ? "Sao chép thông tin hỗ trợ" : "Copy support info";
+  diagnosisCopy.addEventListener("click", async () => {
+    diagnosisCopy.disabled = true;
+    try {
+      const report = await bridge.diagnostics(true);
+      diagnosisResult.textContent = report
+        ? lang === "vi"
+          ? "Đã sao chép thông tin hỗ trợ."
+          : "Support info copied."
+        : diagnosisCopyFailed;
+    } catch {
+      diagnosisResult.textContent = diagnosisCopyFailed;
+    } finally {
+      diagnosisCopy.disabled = false;
+    }
+  });
 
   function setBusy(busy) {
     checkButton.disabled = busy;
@@ -225,6 +295,7 @@
     if (phase === "checking-docker" && dockerRechecking) return;
     dockerRechecking = false;
     lastStack = stack;
+    syncDiagnosis();
     stackSection.hidden = phase === "idle";
     continueButton.hidden = phase === "docker-not-running";
     if (phase === "idle") {

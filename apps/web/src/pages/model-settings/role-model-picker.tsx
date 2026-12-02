@@ -171,7 +171,7 @@ export function RoleModelPicker({
         align="start"
         sideOffset={6}
         initialFocus={showSearch ? searchRef : undefined}
-        className="w-[min(360px,var(--available-width))] gap-0 overflow-hidden p-0 motion-reduce:animate-none"
+        className="max-h-[calc(var(--available-height,100dvh)-0.5rem)] w-[min(360px,var(--available-width))] gap-0 overflow-hidden p-0 motion-reduce:animate-none"
       >
         <Command
           tabIndex={showSearch ? undefined : 0}
@@ -210,7 +210,10 @@ export function RoleModelPicker({
               placeholder={t`Search`}
             />
           ) : null}
-          <CommandList label={t`Model options`} className="rk-scroll max-h-80">
+          <CommandList
+            label={t`Model options`}
+            className="rk-scroll max-h-[min(20rem,calc(var(--available-height,20rem)-3.5rem))] pb-1.5"
+          >
             <CommandEmpty>
               <Trans>No matching models</Trans>
             </CommandEmpty>

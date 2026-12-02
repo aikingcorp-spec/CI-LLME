@@ -77,6 +77,9 @@ function targetArch(target) {
 
 /** A production package is pinned to the production portal and keeps package.json's update feed. */
 export function assertProductionDistribution(env) {
+  if (!env.RAKAZO_IDENTITY_PIN?.trim()) {
+    throw new Error("Production installer requires RAKAZO_IDENTITY_PIN.");
+  }
   const distribution = resolvePublicDistribution(env);
   const pin = readPublicPin(distribution.identityPin);
   if (!pin || distribution.portalOrigin !== PRODUCTION_PORTAL_ORIGIN) {
@@ -85,7 +88,7 @@ export function assertProductionDistribution(env) {
   return distribution;
 }
 
-export function planStagingDesktop(build, runnerLabel, channel = "staging") {
+export function planStagingDesktop(build, runnerLabel, channel) {
   const runner = STAGING_RUNNERS.find((item) => item.runner === runnerLabel);
   if (!runner) throw new Error(`Unsupported staging runner: ${runnerLabel}`);
   const section =
@@ -96,8 +99,9 @@ export function planStagingDesktop(build, runnerLabel, channel = "staging") {
       return arch === undefined || arch === runner.arch;
     })
     .map(targetName)
-    // A trial needs one Windows installer; MSI cannot link a bundle with this many files.
-    .filter((name) => runner.platform !== "win32" || name === "nsis");
+    // An omitted channel keeps the existing single-installer preview. Both artifact workflows
+    // pass a channel and package all configured Windows targets.
+    .filter((name) => channel !== undefined || runner.platform !== "win32" || name === "nsis");
   const extensions = names.map((name) => {
     const extension = EXTENSIONS[name];
     if (!extension) throw new Error(`Unsupported installer target: ${name}`);
@@ -106,7 +110,9 @@ export function planStagingDesktop(build, runnerLabel, channel = "staging") {
   // The staging config is package.json build with publish removed, so no update feed ships.
   // Production keeps package.json build, whose publish entry writes the update feed files.
   const args = [
-    ...runner.targetFlags,
+    ...(runner.platform === "win32" && channel !== undefined
+      ? ["--win", ...names, "--x64"]
+      : runner.targetFlags),
     "--publish",
     "never",
     ...(channel === "production" ? [] : ["--config", STAGING_BUILDER_CONFIG]),
@@ -442,7 +448,7 @@ async function oneInstaller(outDir, extension) {
   return path.join(outDir, names[0]);
 }
 
-export async function packagedSmokePlan({ runner, outDir, profile }) {
+export async function packagedSmokePlan({ runner, outDir, profile, msi = false }) {
   const planned = planStagingDesktop(
     JSON.parse(await readFile(path.join(repoRoot, "apps/desktop/package.json"), "utf8")).build,
     runner,
@@ -452,10 +458,23 @@ export async function packagedSmokePlan({ runner, outDir, profile }) {
   const existing = await readdir(resolvedProfile);
   if (existing.length > 0) throw new Error("Smoke profile must start empty.");
   const extension =
-    planned.platform === "linux" ? ".AppImage" : planned.platform === "win32" ? ".exe" : ".dmg";
+    planned.platform === "linux"
+      ? ".AppImage"
+      : planned.platform === "win32"
+        ? msi
+          ? ".msi"
+          : ".exe"
+        : ".dmg";
   const installer = await oneInstaller(outDir, extension);
   return {
-    kind: planned.platform === "linux" ? "appimage" : planned.platform === "win32" ? "nsis" : "dmg",
+    kind:
+      extension === ".msi"
+        ? "msi"
+        : extension === ".exe"
+          ? "nsis"
+          : extension === ".AppImage"
+            ? "appimage"
+            : "dmg",
     installer,
     profile: resolvedProfile,
     env: smokeProcessEnv(process.env, resolvedProfile),
@@ -538,6 +557,30 @@ export async function launchPackagedApp(plan, baseEnv = process.env) {
     const command = linuxCommand(plan.installer);
     return captureCommand(command.command, command.args, plan.env);
   }
+  if (plan.kind === "msi") {
+    const installDir = path.win32.join(plan.profile, "installed");
+    const installed = await captureCommand(
+      "msiexec.exe",
+      ["/i", plan.installer, "/qn", "/norestart", `APPLICATIONFOLDER=${installDir}`],
+      baseEnv,
+      INSTALL_TIMEOUT_MS,
+    );
+    if (![0, 3010].includes(installed.code)) return installed;
+    let launched;
+    let removed;
+    try {
+      launched = await captureCommand(path.win32.join(installDir, "VNBot.exe"), [], plan.env);
+    } finally {
+      removed = await captureCommand(
+        "msiexec.exe",
+        ["/x", plan.installer, "/qn", "/norestart"],
+        baseEnv,
+        INSTALL_TIMEOUT_MS,
+      );
+    }
+    if (![0, 3010].includes(removed.code)) throw new Error("MSI smoke uninstall failed.");
+    return launched;
+  }
   if (plan.kind === "nsis") {
     const localAppData = baseEnv.LOCALAPPDATA;
     if (!localAppData) throw new Error("Windows smoke requires LOCALAPPDATA.");
@@ -598,6 +641,25 @@ export async function launchPackagedApp(plan, baseEnv = process.env) {
 }
 
 export async function runInstallerSmoke(options, launch = launchPackagedApp) {
+  await runOneInstallerSmoke(options, launch);
+  if (
+    options.runner.startsWith("windows-") &&
+    (options.requireMsi || (await readdir(options.outDir)).some((name) => name.endsWith(".msi")))
+  ) {
+    const { dir, name, ext } = path.parse(options.log);
+    await runOneInstallerSmoke(
+      {
+        ...options,
+        msi: true,
+        profile: `${options.profile}-msi`,
+        log: path.join(dir, "msi", `${name}${ext}`),
+      },
+      launch,
+    );
+  }
+}
+
+async function runOneInstallerSmoke(options, launch) {
   let plan;
   try {
     plan = await packagedSmokePlan(options);
@@ -720,6 +782,7 @@ async function main(argv) {
       outDir: required(flags, "out"),
       profile: required(flags, "profile"),
       log: required(flags, "log"),
+      requireMsi: flags["require-msi"] === "true",
     });
     return;
   }

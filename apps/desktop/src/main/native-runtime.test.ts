@@ -1,7 +1,8 @@
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
+import { pollUntil } from "@rakazo/core";
+import { describe, expect, it, vi } from "vitest";
 import {
   CURRENT_NATIVE_DIRECTORY,
   CURRENT_NATIVE_LAYOUT_ID,
@@ -11,6 +12,7 @@ import {
   NATIVE_POSTGRES_MAJOR,
   nativePostgresLayout,
 } from "./native-postgres-layout.js";
+import { createNativeProcess } from "./native-process.js";
 import { NativeRuntime } from "./native-runtime.js";
 
 function fixture(overrides: { workerFails?: boolean; stopFails?: boolean } = {}) {
@@ -42,6 +44,91 @@ function fixture(overrides: { workerFails?: boolean; stopFails?: boolean } = {})
 }
 
 describe("native lifecycle contract", () => {
+  it("marks a killed worker degraded and starts a new child without restarting the API or DB", async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), "vnbot-worker-recovery-"));
+    const pidFile = path.join(dir, "worker.pid");
+    const service = { start: vi.fn(async () => {}), stop: vi.fn(async () => {}) };
+    const onWorkerState = vi.fn();
+    let startingPid = 0;
+    const worker = createNativeProcess({
+      executable: process.execPath,
+      args: [
+        "-e",
+        'require("node:fs").writeFileSync(process.argv[1], String(process.pid)); setInterval(() => {}, 1000)',
+        pidFile,
+      ],
+      cwd: dir,
+      env: process.env,
+      async ready(signal) {
+        startingPid = await pollUntil(
+          async () => {
+            const pid = Number(await readFile(pidFile, "utf8").catch(() => ""));
+            return pid > 0 && pid !== startingPid ? pid : undefined;
+          },
+          { intervalMs: 20, timeoutMs: 3000, waitingFor: "test child PID", signal },
+        );
+      },
+      onUnexpectedExit: () => runtime.workerExited(),
+    });
+    const runtime = new NativeRuntime({
+      api: service,
+      postgres: service,
+      migrate: async () => {},
+      origin: "http://127.0.0.1:45678",
+      onWorkerState,
+      worker,
+    });
+    try {
+      await runtime.start();
+      const first = startingPid;
+      process.kill(first, "SIGKILL");
+      await vi.waitFor(() => expect(runtime.status()).toBe("degraded"));
+      expect(runtime.workerStatus()).toBe("restarting");
+      await vi.waitFor(() => expect(runtime.status()).toBe("ready"), { timeout: 5000 });
+      expect(startingPid).not.toBe(first);
+      expect(onWorkerState.mock.calls).toEqual([["restarting"], ["ready"]]);
+      expect(service.start).toHaveBeenCalledTimes(2);
+      expect(service.stop).not.toHaveBeenCalled();
+    } finally {
+      await runtime.stop();
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("bounds crash retries, leaves the runtime degraded, and cancels a manual retry on stop", async () => {
+    vi.useFakeTimers();
+    const worker = {
+      start: vi.fn<() => Promise<void>>().mockResolvedValueOnce(undefined),
+      stop: vi.fn(async () => {}),
+    };
+    const service = { start: async () => {}, stop: async () => {} };
+    const runtime = new NativeRuntime({
+      api: service,
+      postgres: service,
+      migrate: async () => {},
+      origin: "http://127.0.0.1:45678",
+      worker,
+    });
+    try {
+      await runtime.start();
+      worker.start.mockRejectedValue(new Error("test startup failed"));
+      runtime.workerExited();
+      await vi.advanceTimersByTimeAsync(1000 + 2000 + 4000);
+      expect(worker.start).toHaveBeenCalledTimes(4);
+      expect(runtime.status()).toBe("degraded");
+      expect(runtime.workerStatus()).toBe("unhealthy");
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(worker.start).toHaveBeenCalledTimes(4);
+      const retry = runtime.retryWorker();
+      await runtime.stop();
+      await retry;
+      expect(runtime.status()).toBe("stopped");
+      expect(worker.start).toHaveBeenCalledTimes(4);
+    } finally {
+      await runtime.stop();
+      vi.useRealTimers();
+    }
+  });
   it("waits for all readiness boundaries and restarts in dependency order", async () => {
     const { runtime, events } = fixture();
     const first = runtime.start();

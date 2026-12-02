@@ -22,6 +22,34 @@ function response(status: number, token?: string): FirstRunResponse {
 }
 
 describe("first-run email", () => {
+  it.each([
+    [403, "access-denied"],
+    [429, "rate-limited"],
+    [503, "unavailable"],
+  ])(
+    "classifies HTTP %s for email setup without returning the server body",
+    async (status, code) => {
+      const request = async () => response(status);
+      await expect(sendFirstRunCode(request, mailbox, "ada@example.test")).resolves.toBe(code);
+      await expect(
+        proveCentralMailbox(request, mailbox, {
+          email: "ada@example.test",
+          code: "123456",
+        }),
+      ).resolves.toBe(code);
+    },
+  );
+
+  it.each([
+    [new DOMException("test timeout", "TimeoutError"), "timeout"],
+    [new Error("net::ERR_INTERNET_DISCONNECTED"), "offline"],
+  ])("classifies %s without returning network details", async (error, code) => {
+    const request = async () => {
+      throw error;
+    };
+    await expect(sendFirstRunCode(request, mailbox, "ada@example.test")).resolves.toBe(code);
+  });
+
   it("sends a sign-in code to the pinned issuer and does not return a body", async () => {
     const fetchImpl = vi.fn<FirstRunFetch>(async () => response(200));
     await expect(sendFirstRunCode(fetchImpl, mailbox, "ada@example.test")).resolves.toBe("ok");

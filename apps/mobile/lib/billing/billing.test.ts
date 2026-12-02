@@ -81,6 +81,20 @@ describe("purchase completed", () => {
     ).toBe(true);
   });
 
+  it("recognizes a prepaid renewal or interval change while the account stays active", () => {
+    const before = status({
+      access: true,
+      prepaid: true,
+      state: "active",
+      byokTier: "pro",
+      byokInterval: "month",
+    });
+    expect(purchaseCompleted(before, { ...before, byokInterval: "year" })).toBe(true);
+    expect(
+      purchaseCompleted(before, { ...before, currentPeriodEndsAt: "2027-02-01T00:00:00Z" }),
+    ).toBe(true);
+    expect(purchaseCompleted(before, before)).toBe(false);
+  });
   it("is a change from own key to monthly credits", () => {
     const ownKey = status({ access: true, funding: "byok", state: "active" });
     expect(

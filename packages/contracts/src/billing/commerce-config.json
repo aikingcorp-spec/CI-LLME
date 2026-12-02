@@ -1,0 +1,148 @@
+{
+  "benefits": [
+    {
+      "id": "community",
+      "title": "Cộng đồng AIKING",
+      "description": "Hơn 1.000 thành viên",
+      "conditions": "",
+      "action": "Tham gia nhóm",
+      "link": "https://zalo.me/g/qd14ki3pghxb5u3enjxh",
+      "group": "ecosystem",
+      "plans": ["free", "starter", "team", "business"],
+      "enabled": true,
+      "demo": false
+    },
+    {
+      "id": "store",
+      "title": "AIKING Store",
+      "description": "Skill, template, prompt và workflow",
+      "conditions": "",
+      "action": "Khám phá",
+      "link": "https://store.vnbot.run/",
+      "group": "ecosystem",
+      "plans": ["free", "starter", "team", "business"],
+      "enabled": true,
+      "demo": false
+    },
+    {
+      "id": "guides",
+      "title": "Tài liệu tiếng Việt",
+      "description": "",
+      "conditions": "",
+      "action": "Đọc hướng dẫn",
+      "link": "https://vnbot.run/help/",
+      "group": "ecosystem",
+      "plans": ["free", "starter", "team", "business"],
+      "enabled": true,
+      "demo": false
+    },
+    {
+      "id": "computer",
+      "title": "Máy bot đám mây",
+      "description": "Chạy cả khi bạn tắt máy",
+      "conditions": "",
+      "action": "Xem máy bot",
+      "link": "?settings=computer",
+      "group": "privilege",
+      "plans": ["starter", "team"],
+      "enabled": true,
+      "demo": false
+    },
+    {
+      "id": "departments",
+      "title": "Mỗi phòng ban một không gian riêng",
+      "description": "gói Team",
+      "conditions": "",
+      "action": "Xem gói",
+      "link": "https://vnbot.run/pricing/",
+      "group": "privilege",
+      "plans": ["team"],
+      "enabled": true,
+      "demo": false
+    },
+    {
+      "id": "starter-gift",
+      "title": "Một Bộ bot đặc quyền",
+      "description": "Của bạn vĩnh viễn",
+      "conditions": "",
+      "action": "Mở Kho bot",
+      "link": "?templates",
+      "group": "gift",
+      "plans": ["starter"],
+      "enabled": true,
+      "demo": true,
+      "english": {
+        "title": "One premium Bộ bot, yours to keep",
+        "conditions": ""
+      }
+    },
+    {
+      "id": "team-gift",
+      "title": "Bộ bot cho phòng ban",
+      "description": "Của bạn vĩnh viễn",
+      "conditions": "",
+      "action": "Mở Kho bot",
+      "link": "?templates",
+      "group": "gift",
+      "plans": ["team"],
+      "enabled": true,
+      "demo": true,
+      "english": {
+        "title": "Department Bộ bot",
+        "conditions": ""
+      }
+    },
+    {
+      "id": "store-voucher",
+      "title": "AIKING Store",
+      "description": "Voucher Store",
+      "conditions": "Voucher mẫu, chưa phát hành.",
+      "action": "Lấy mã",
+      "link": "https://store.vnbot.run/",
+      "group": "partner",
+      "plans": ["starter", "team"],
+      "enabled": true,
+      "demo": true,
+      "pending": "Mã mẫu, chưa dùng để mua hàng.",
+      "english": {
+        "title": "AIKING Store",
+        "conditions": "Example voucher, not yet issued."
+      }
+    },
+    {
+      "id": "hosting",
+      "title": "Hostinger VPS · Giảm 20% cho giao dịch đầu đủ điều kiện",
+      "description": "Thuê VPS để tự vận hành VNBot.",
+      "conditions": "Khách mới thuê VPS từ 12 tháng qua liên kết. Xem giá cuối tại Hostinger.",
+      "action": "Xem VPS tại Hostinger",
+      "link": "https://www.hostinger.com/vn?REFERRALCODE=SLJAIKINGASO",
+      "group": "partner",
+      "plans": ["free", "starter", "team", "business"],
+      "enabled": true,
+      "demo": false,
+      "english": {
+        "title": "Hostinger VPS · 20% off an eligible first purchase",
+        "conditions": "New customers on eligible VPS plans of 12 months or more. Check the final price at Hostinger."
+      },
+      "disclosure": "Liên kết giới thiệu"
+    }
+  ],
+  "launchOffers": [
+    {
+      "id": "launch-060",
+      "plans": ["starter", "team"],
+      "demo": true,
+      "enabled": true,
+      "startsAt": "2026-12-02T00:00:00.000Z",
+      "endsAt": "2027-01-16T00:00:00.000Z",
+      "firstPaymentDiscountPercent": 20,
+      "redemptionLimit": null,
+      "coupon": "VNBOT20",
+      "monthlyVnd": {
+        "starter": 199000,
+        "team": 599000
+      }
+    }
+  ],
+  "referralMilestones": []
+}

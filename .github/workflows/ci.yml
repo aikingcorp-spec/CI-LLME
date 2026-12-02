@@ -47,7 +47,8 @@ jobs:
   # GitHub's runners for Web E2E, native computer, publishing and deploys.
   tests:
     name: Tests
-    if: github.event_name == 'push'
+    # The flat VNBot integration mirror has no Depot runner.
+    if: github.event_name == 'push' || (github.repository == 'aikingcorp-spec/CI-LLME' && startsWith(github.head_ref, 'ci/head-080-'))
     uses: ./.github/workflows/test-suites.yml
     with:
       runner: ubuntu-latest

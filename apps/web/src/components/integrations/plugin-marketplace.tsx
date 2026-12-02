@@ -10,7 +10,22 @@ import type {
 import { mcpServerConnection, mcpServerNeedsSignIn, PluginPreviewSchema } from "@rakazo/contracts";
 import { installedPluginParts, pluginSite } from "@rakazo/core";
 import { Button, Spinner } from "@rakazo/ui-web";
-import { ArrowUpRight, Check, ChevronLeft, FileText, Plug } from "lucide-react";
+import {
+  ArrowUpRight,
+  CalendarDays,
+  Check,
+  ChevronLeft,
+  FileText,
+  GitFork,
+  HardDrive,
+  Hash,
+  Layers,
+  Mail,
+  Notebook,
+  Plug,
+  Send,
+  Table2,
+} from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { catalogDescription, isForeignProductName } from "../../lib/catalog-text";
 import { connectMcpOauth } from "../../lib/integrations/mcp-connect";
@@ -41,6 +56,23 @@ export function pluginSelection(entry: PluginMarketplaceEntry): PluginSelection 
   };
 }
 
+const serviceIcons = new Map([
+  ["gmail", Mail],
+  ["googlecalendar", CalendarDays],
+  ["googledrive", HardDrive],
+  ["googledocs", FileText],
+  ["googlesheets", Table2],
+  ["slack", Hash],
+  ["notion", Notebook],
+  ["telegram", Send],
+  ["github", GitFork],
+  ["linear", Layers],
+]);
+
+export function serviceIconFor(name: string) {
+  return serviceIcons.get(name.toLowerCase().replace(/[\s_-]+/g, ""));
+}
+
 export function PluginLogo({
   name,
   logo,
@@ -54,10 +86,13 @@ export function PluginLogo({
   large?: boolean;
   defer?: boolean;
 }) {
-  const { ready, placeholderRef } = useCatalogIconVisibility(defer && Boolean(logo || site));
+  const ServiceIcon = serviceIconFor(name);
+  const { ready, placeholderRef } = useCatalogIconVisibility(
+    defer && Boolean(logo || (site && !ServiceIcon)),
+  );
   const [logoFailed, setLogoFailed] = useState(false);
   const useLogo = Boolean(logo) && !logoFailed;
-  const favicon = useLinkFavicon(ready && !useLogo ? (site ?? "") : "");
+  const favicon = useLinkFavicon(ready && !useLogo && !ServiceIcon ? (site ?? "") : "");
   const src = ready ? (useLogo ? logo : favicon.icon) : null;
   const box = large ? "h-14 w-14 rounded-2xl text-heading2" : "h-10 w-10 rounded-xl text-body";
   return src ? (
@@ -75,7 +110,11 @@ export function PluginLogo({
       aria-hidden="true"
       className={`${box} grid shrink-0 place-items-center bg-accent font-semibold text-foreground`}
     >
-      {Array.from(name)[0]?.toUpperCase()}
+      {ServiceIcon ? (
+        <ServiceIcon aria-hidden className="size-1/2" />
+      ) : (
+        Array.from(name)[0]?.toUpperCase()
+      )}
     </div>
   );
 }

@@ -52,7 +52,7 @@ export function ByokIntervalToggle({
       </ToggleGroupItem>
       <ToggleGroupItem value="year" className={segment}>
         {prepaid ? <Trans>Năm</Trans> : <Trans>Yearly</Trans>}
-        {prepaid ? (
+        {prepaid && annualCents === 10 * monthlyCents ? (
           <span className="text-success">
             <Trans>tặng 2 tháng</Trans>
           </span>

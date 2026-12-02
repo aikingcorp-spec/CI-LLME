@@ -420,6 +420,32 @@ describe("integration fallback icons", () => {
     ).toEqual([logo, logo, logo]);
   });
 
+  it("renders distinct service icons for Google connectors when no logo URL is provided", async () => {
+    await act(async () =>
+      root.render(
+        <>
+          <section data-service="gmail">
+            <ConnectorIcon name="Gmail" />
+          </section>
+          <section data-service="calendar">
+            <ConnectorIcon name="Google Calendar" />
+          </section>
+          <section data-service="drive">
+            <ConnectorIcon name="Google Drive" />
+          </section>
+        </>,
+      ),
+    );
+    const svgs = ["gmail", "calendar", "drive"].map((key) => {
+      const section = container.querySelector(`[data-service="${key}"]`);
+      expect(section?.textContent).toBe("");
+      const svg = section?.querySelector("svg");
+      expect(svg).not.toBeNull();
+      return svg!.innerHTML;
+    });
+    expect(new Set(svgs).size).toBe(3);
+  });
+
   it("waits for catalog icons to enter view before requesting artwork or a favicon", async () => {
     let onIntersection!: IntersectionObserverCallback;
     const disconnect = vi.fn();
@@ -538,4 +564,22 @@ describe("integration fallback icons", () => {
     expect(initials).toHaveLength(2);
     for (const initial of initials) expect(initial.getAttribute("aria-hidden")).toBe("true");
   });
+});
+
+it("distinguishes Google Workspace services even when there is no image logo", async () => {
+  await act(async () =>
+    root.render(
+      <>
+        <PluginLogo name="Gmail" />
+        <PluginLogo name="Google Calendar" />
+        <PluginLogo name="Google Drive" />
+      </>,
+    ),
+  );
+  const icons = [...container.querySelectorAll("svg")];
+  expect(icons).toHaveLength(3);
+  expect(icons[0]?.classList.contains("lucide-mail")).toBe(true);
+  expect(icons[1]?.classList.contains("lucide-calendar-days")).toBe(true);
+  expect(icons[2]?.classList.contains("lucide-hard-drive")).toBe(true);
+  expect(container.textContent).toBe("");
 });

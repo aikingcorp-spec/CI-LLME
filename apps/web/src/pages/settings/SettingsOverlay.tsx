@@ -15,6 +15,7 @@ import { useQuery } from "@tanstack/react-query";
 import { ChevronLeft, ChevronRight, XIcon } from "lucide-react";
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { AuditLog } from "../../components/audit/AuditLog";
+import { BenefitsPanel } from "../../components/billing/Benefits";
 import { PlanUsage } from "../../components/billing/PlanUsage";
 import {
   CloudComputerSizes,
@@ -575,8 +576,14 @@ export function SettingsOverlay({
                     />
                   ) : null}
                   {section === "billing" && billingEnabled ? (
-                    <BillingSettingsPanel client={shellRpc} />
+                    <>
+                      <BillingSettingsPanel client={shellRpc} />
+                      <Button variant="link" onClick={() => onSectionChange("benefits")}>
+                        Xem quyền lợi của gói →
+                      </Button>
+                    </>
                   ) : null}
+                  {section === "benefits" && <BenefitsPanel client={shellRpc} />}
                   {section === "updates" && showUpdates ? <UpdatesSettingsPanel /> : null}
                   {section === "models" ? (
                     <ModelSettingsOverlay embedded scope="account" onClose={requestClose} />

@@ -1,4 +1,53 @@
-# Self-hosting Rakazo
+# Self-hosting VNBot
+
+## VNBot server release
+
+Use the Linux Docker release from [VNBot](https://vnbot.run/). It contains a
+versioned `docker-compose.yml` and `computer-network.sh`. The Compose file
+pulls the published app and bot computer images by digest. Docker Engine 26+
+with the Compose plugin and the iptables backend is required.
+
+Point your DNS record to the server and allow inbound TCP ports 80 and 443 for
+HTTPS. Set these values in a private `.env` file next to the Compose file.
+
+| Setting             | Value                                                              |
+| ------------------- | ------------------------------------------------------------------ |
+| `VNBOT_DOMAIN`      | Your hostname, for example `bot.example.com`                       |
+| `VNBOT_OWNER_EMAIL` | The email that may sign in and set up VNBot                        |
+| `SMTP_URL`          | Your mail server connection URL, including credentials if required |
+| `EMAIL_FROM`        | The sender address accepted by your mail server                    |
+
+### Linux Docker Engine
+
+Download `docker-compose.yml` and `computer-network.sh` from the same release
+into an empty deployment directory. With the `.env` above, run:
+
+```bash
+docker compose config --quiet
+sudo bash computer-network.sh
+docker compose up -d --wait --wait-timeout 480
+```
+
+If you have `install-images.sh`, run it in that directory to use the same
+release files. You can also give it the official, versioned Compose download
+URL in `VNBOT_SERVER_COMPOSE_URL`. Run with `--prepare-only` to fetch both files
+and fill in `.env` before starting. Keep that directory and its volumes for
+future updates.
+
+### Hostinger Docker Manager
+
+1. In your Hostinger VPS, open **Docker Manager → Compose → Compose from URL**.
+   Paste the versioned VNBot `docker-compose.yml` download URL and name the
+   project `vnbot`. [Hostinger Docker Manager instructions](https://www.hostinger.com/support/12040815-how-to-deploy-your-first-container-with-hostinger-docker-manager/)
+2. Set the four variables above in the project's environment and deploy.
+3. In the VPS Terminal, download `computer-network.sh` from that same release
+   and run `sudo bash computer-network.sh` before using a bot computer.
+
+Open `https://` followed by your configured hostname and sign in with the
+owner email. See [bot computer networking](./self-host-docker-computers.md#vnbot-release-networking)
+for the host check.
+
+## Existing self-host setups
 
 Run the API, worker, web app, database and bot computers on a machine you control.
 Other self-hosted AI agents are compared on the [self-hosted AI agent](https://rakazo.com/self-hosted-ai-agent/#other-agents) page.

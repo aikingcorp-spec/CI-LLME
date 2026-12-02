@@ -42,6 +42,7 @@ import {
 } from "./bot-secrets.js";
 import {
   BotFileSchema,
+  BotSharePreviewItemSchema,
   BotSharePreviewSchema,
   BotShareSummarySchema,
   BotShareTokenSchema,
@@ -71,8 +72,16 @@ export const botsRpc = {
     importCreate: oc.input(AgentImportCreateInput).output(BotSchema),
     importSetupState: oc.input(AgentImportSetupStateInput).output(AgentImportSetupStateSchema),
     templates: oc.output(z.array(BotTemplateListingSchema)),
+    copyOfficialSkill: oc
+      .input(botId.extend({ name: z.string().min(1).max(80) }))
+      .output(z.object({ skillId: z.string() })),
     updateFromTemplate: oc
-      .input(CreateBotFromTemplateInput.omit({ name: true }).extend({ botId: z.string().min(1) }))
+      .input(
+        CreateBotFromTemplateInput.omit({ name: true }).extend({
+          botId: z.string().min(1),
+          instructions: z.enum(["keep", "replace"]).optional(),
+        }),
+      )
       .output(BotSchema),
     createFromTemplate: oc.input(CreateBotFromTemplateInput).output(CreateBotFromTemplateOutput),
     duplicate: oc.input(botId).output(BotSchema),
@@ -122,6 +131,9 @@ export const botsRpc = {
   },
   botShares: {
     exportFile: oc.input(botId).output(BotFileSchema),
+    previewFile: oc
+      .input(z.strictObject({ file: BotFileSchema }))
+      .output(BotSharePreviewItemSchema),
     importFile: oc
       .input(z.strictObject({ file: BotFileSchema, importKey: z.string().min(8).max(100) }))
       .output(BotSchema),

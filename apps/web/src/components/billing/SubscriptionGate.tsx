@@ -1,4 +1,4 @@
-import { useLingui } from "@lingui/react/macro";
+import { Trans, useLingui } from "@lingui/react/macro";
 import type { BillingStatus, Me } from "@rakazo/contracts";
 import { Dialog, DialogContent } from "@rakazo/ui-web";
 import type { ReactNode } from "react";
@@ -104,7 +104,11 @@ export function SubscriptionGate({
   const setPlansOpen = (open: boolean) =>
     setSearchParams((params) => {
       if (open) params.set("plans", "");
-      else params.delete("plans");
+      else {
+        params.delete("plans");
+        params.delete("plan");
+        params.delete("interval");
+      }
       return params;
     });
 
@@ -206,8 +210,16 @@ export function SubscriptionGate({
             className="inset-0 top-0 left-0 block h-dvh max-w-none translate-x-0 translate-y-0 overflow-y-auto rounded-none bg-background p-0 ring-0 sm:max-w-none"
           >
             <Suspense fallback={fallback}>
-              <PaywallPage status={state.status} client={state.client} dismissible />
+              <PaywallPage status={state.status} client={state.client} dismissible billingEnabled />
             </Suspense>
+          </DialogContent>
+        </Dialog>
+      ) : plansOpen ? (
+        <Dialog open={plansOpen} onOpenChange={setPlansOpen}>
+          <DialogContent aria-label={t`Choose how to use VNBot`} className="max-w-md p-6">
+            <p role="status" className="text-body text-muted-foreground">
+              <Trans>Billing is not available yet</Trans>
+            </p>
           </DialogContent>
         </Dialog>
       ) : null}

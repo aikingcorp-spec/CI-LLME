@@ -64,6 +64,11 @@ export const fleetTools: ConnectorTool[] = [
     inputSchema: {
       type: "object",
       properties: {
+        destination: {
+          type: "string",
+          enum: ["personal", "bot"],
+          description: "bot or personal (default).",
+        },
         name: { type: "string", description: "Short skill name." },
         description: {
           type: "string",

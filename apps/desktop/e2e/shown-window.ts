@@ -12,6 +12,8 @@ export async function shownWindow(app: ElectronApplication): Promise<Page> {
     .poll(
       async () => {
         for (const page of app.windows()) {
+          if (page.isClosed()) continue;
+          if (page.url().includes("/splash.html")) continue;
           const visible = await app
             .browserWindow(page)
             .then((window) => window.evaluate((win) => win.isVisible()))

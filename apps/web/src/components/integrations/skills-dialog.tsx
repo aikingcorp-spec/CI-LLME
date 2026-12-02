@@ -283,7 +283,7 @@ export function SkillsDialog({
                 onClick={onOpenTemplates}
               >
                 <LayoutTemplate />
-                <Trans>Kho bot</Trans>
+                <Trans>Bot catalog</Trans>
               </Button>
             ) : null}
             {!selection && !importing ? (

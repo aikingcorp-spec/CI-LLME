@@ -44,6 +44,9 @@ export function purchaseCompleted(before: BillingStatus, after: BillingStatus): 
   return (
     !before.access ||
     after.state !== before.state ||
+    after.byokTier !== before.byokTier ||
+    after.byokInterval !== before.byokInterval ||
+    after.currentPeriodEndsAt !== before.currentPeriodEndsAt ||
     after.funding !== before.funding ||
     after.monthlyAmountCents !== before.monthlyAmountCents ||
     after.byokFreeUntil !== before.byokFreeUntil

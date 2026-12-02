@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { _electron as electron, expect, test } from "@playwright/test";
+import { shownWindow } from "./shown-window.js";
 
 const styles = readFileSync(path.resolve(import.meta.dirname, "../../web/src/styles.css"), "utf8");
 const fixture = `<!doctype html>
@@ -32,12 +33,11 @@ test("an active Electron window keeps header dragging selection-free and control
   });
 
   try {
-    const page = await app.firstWindow();
-    const active = await app.evaluate(({ BrowserWindow }) => {
-      const window = BrowserWindow.getAllWindows()[0];
-      window?.show();
-      window?.focus();
-      return window?.isFocused();
+    const page = await shownWindow(app);
+    const active = await (await app.browserWindow(page)).evaluate((win) => {
+      win.show();
+      win.focus();
+      return win.isFocused();
     });
     expect(active).toBe(true);
 

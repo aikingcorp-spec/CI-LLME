@@ -65,7 +65,7 @@ export function BillingSettingsPanel({ client }: { client: RpcClient }) {
 
   // A deployment that sells no model credits bills only the own-key plan, so its page leads with
   // the plan, its use and its receipts.
-  if (status?.funding === "byok" && !status.creditPurchasesEnabled)
+  if (status?.prepaid || (status?.funding === "byok" && !status.creditPurchasesEnabled))
     return (
       <BillingOverview
         status={status}

@@ -15,6 +15,20 @@ const BOT_CHAT_PATH = /^\/app\/[A-Za-z0-9_-]{1,200}$/;
 // A shared bot snapshot link.
 const BOT_SHARE_PATH = /^\/share\/bot\/[A-Za-z0-9_-]{1,200}$/;
 
+const PLAN_DESTINATION = /^\/app\?plans&plan=(starter|team)&interval=(month|year)$/;
+
+export function planDestination(params: URLSearchParams) {
+  const plan = params.get("plan");
+  const interval = params.get("interval") ?? "month";
+  if ((plan !== "team" && plan !== "starter") || (interval !== "month" && interval !== "year"))
+    return null;
+  return "/app?plans&plan=" + plan + "&interval=" + interval;
+}
+
+export function catalogDestination(path: string) {
+  return /^\/app\?templates=(?=[a-z0-9-]{1,64}$)[a-z0-9]+(?:-[a-z0-9]+)*$/.test(path) ? path : null;
+}
+
 export function botShareDestination(value: string | null) {
   return value && BOT_SHARE_PATH.test(value) ? value : null;
 }
@@ -22,9 +36,12 @@ export function botShareDestination(value: string | null) {
 /** The page sign-in or sign-up may return to; anything else is ignored, so `next` can't redirect off the app. */
 export function signInNext(next: string | null): string | null {
   if (!next) return null;
-  if (machineDestination(next)) return next;
+  if (PLAN_DESTINATION.test(next) || catalogDestination(next) || machineDestination(next))
+    return next;
   // A connector sign-in started on another device lands here signed out; finish it after sign-in.
   if (
+    /^\/billing\/pay\/[A-Za-z0-9_-]{1,200}$/.test(next) ||
+    next === "/app?settings=billing" ||
     next === "/integrations/setup" ||
     next === "/admin/plugins" ||
     next === "/admin/access" ||
@@ -49,7 +66,9 @@ export function signInNext(next: string | null): string | null {
 export function newAccountDestination(next: string | null): string {
   if (
     next &&
-    (INVITE_PATH.test(next) ||
+    (PLAN_DESTINATION.test(next) ||
+      catalogDestination(next) ||
+      INVITE_PATH.test(next) ||
       BOT_SHARE_PATH.test(next) ||
       next === REMOTE_JOIN_PATH ||
       machineDestination(next))

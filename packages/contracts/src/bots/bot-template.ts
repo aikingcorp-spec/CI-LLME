@@ -54,12 +54,20 @@ export const BotTemplateSchema = z.strictObject({
 });
 export type BotTemplate = z.infer<typeof BotTemplateSchema>;
 
+export const PrivateTemplateContentSchema = BotTemplateSchema.pick({
+  id: true,
+  version: true,
+  instructions: true,
+  skills: true,
+  routines: true,
+});
+
 export const CatalogTemplateSchema = BotTemplateSchema.extend({
   category: z.string().trim().min(1).max(64),
   requiredPlan: z.enum(["free", "standard", "pro"]),
 });
 export type CatalogTemplate = z.infer<typeof CatalogTemplateSchema>;
-export const TemplateCatalogSchema = z.strictObject({
+export const LegacyTemplateCatalogSchema = z.strictObject({
   version: z.literal(1),
   templates: z
     .array(CatalogTemplateSchema)
@@ -67,9 +75,27 @@ export const TemplateCatalogSchema = z.strictObject({
     .max(64)
     .refine((items) => new Set(items.map((item) => item.id)).size === items.length),
 });
+export const CatalogSetupKnowledgeSchema = z
+  .array(
+    z.strictObject({
+      title: z.string().trim().min(1).max(120),
+      content: z.string().trim().min(1).max(2000),
+    }),
+  )
+  .max(5);
 export const BotTemplateListingSchema = BotTemplateSchema.extend({
   category: CatalogTemplateSchema.shape.category.optional(),
   requiredPlan: CatalogTemplateSchema.shape.requiredPlan.optional(),
+  accessLabel: z.string().optional(),
+  setupKnowledge: CatalogSetupKnowledgeSchema.optional(),
+  setup: z.array(z.string()).optional(),
+  releaseNote: z.string().optional(),
+  officialSkills: z.array(z.object({ name: z.string(), own: z.boolean() })).optional(),
+  collectionNames: z.array(z.string()).optional(),
+  instructionsChanged: z.boolean().optional(),
+  installedVersion: z.number().optional(),
+  firstTasks: z.array(z.string()).optional(),
+  requirements: z.array(z.string()).optional(),
   locked: z.boolean().optional(),
   // The owner may have cleared the installed instructions since importing.
   previous: BotTemplateSchema.extend({ instructions: z.string().max(BOT_INSTRUCTIONS_MAX_LENGTH) })

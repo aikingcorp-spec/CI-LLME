@@ -30,6 +30,8 @@ readonly OVERRIDE_FILE="docker-compose.override.yml"
 readonly ENV_EXAMPLE=".env.images.example"
 readonly ENV_FILE=".env"
 readonly EGRESS_SCRIPT="restrict-computer-egress.sh"
+readonly RELEASE_COMPOSE="docker-compose.yml"
+readonly RELEASE_NETWORK="computer-network.sh"
 
 prepare_only=false
 skip_existing=false
@@ -66,6 +68,19 @@ for arg in "$@"; do
   esac
 done
 
+release_url="${VNBOT_SERVER_COMPOSE_URL:-}"
+customer_release=false
+if [[ -n "$release_url" ]]; then
+  if [[ ! "$release_url" =~ ^https://dl\.vnbot\.run/server/v[0-9]+\.[0-9]+\.[0-9]+/docker-compose\.yml$ ]]; then
+    echo "VNBot setup failed: use a versioned VNBOT_SERVER_COMPOSE_URL from dl.vnbot.run." >&2
+    exit 1
+  fi
+  customer_release=true
+elif [[ -f "$RELEASE_COMPOSE" && -f "$RELEASE_NETWORK" ]]; then
+  customer_release=true
+  skip_existing=true
+fi
+
 temporary_file=""
 cleanup() {
   if [[ -n "$temporary_file" ]]; then
@@ -80,6 +95,9 @@ fail() {
 }
 
 required_files=("$COMPOSE_FILE" "$ENV_EXAMPLE")
+if [[ "$customer_release" == true ]]; then
+  required_files=("$RELEASE_COMPOSE" "$RELEASE_NETWORK")
+fi
 if [[ "$offline" == true ]]; then
   for filename in "${required_files[@]}"; do
     [[ -f "$filename" ]] || fail "--offline requires local ${filename}; copy it into the working directory first."
@@ -191,7 +209,11 @@ if ! command -v docker >/dev/null 2>&1 && [[ "$offline" != true && "$(uname -s)"
   curl -fsSL https://get.docker.com | sh || fail "could not install Docker Engine; install it and rerun."
 fi
 
-for command_name in docker openssl; do
+required_commands=(docker)
+if [[ "$customer_release" != true ]]; then
+  required_commands+=(openssl)
+fi
+for command_name in "${required_commands[@]}"; do
   command -v "$command_name" >/dev/null 2>&1 || fail "'$command_name' is required."
 done
 docker compose version >/dev/null 2>&1 || fail "the Docker Compose plugin is required."
@@ -223,7 +245,7 @@ curl_download() {
 
 download() {
   local filename="$1"
-  local url="${DOWNLOAD_BASE}/${filename}"
+  local url="${2:-${DOWNLOAD_BASE}/${filename}}"
 
   if [[ "$skip_existing" == true && -e "$filename" ]]; then
     echo "Using local ${filename}"
@@ -240,6 +262,28 @@ download() {
   mv -- "$temporary_file" "$filename"
   temporary_file=""
 }
+
+if [[ "$customer_release" == true ]]; then
+  [[ "$(uname -s)" == Linux ]] || fail "the customer release requires Docker Engine on Linux."
+  for filename in "${required_files[@]}"; do
+    download "$filename" "${release_url%/*}/$filename"
+  done
+  if [[ "$prepare_only" == true ]]; then
+    echo "Set VNBOT_DOMAIN, VNBOT_OWNER_EMAIL, SMTP_URL and EMAIL_FROM in .env, then run bash install-images.sh."
+    exit 0
+  fi
+
+  release_compose=(docker compose -f "$RELEASE_COMPOSE")
+  "${release_compose[@]}" config --quiet
+  bash "./$RELEASE_NETWORK"
+  if [[ "$pull_never" == true ]]; then
+    "${release_compose[@]}" up -d --pull never --wait --wait-timeout 480
+  else
+    "${release_compose[@]}" up -d --wait --wait-timeout 480
+  fi
+  echo "VNBot is ready at the HTTPS address set in VNBOT_DOMAIN."
+  exit 0
+fi
 
 create_env() {
   local generated_encryption_key=false

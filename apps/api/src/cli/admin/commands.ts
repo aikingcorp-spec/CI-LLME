@@ -10,14 +10,18 @@ import {
   billingSimulatePrepaidCommand,
 } from "./billing-prepaid-command.js";
 import { botWebhookKeyCommand } from "./bot-webhook-key.js";
+import { catalogGiftCommand } from "./catalog-gift.js";
+import { companyInvoiceIssued, companyInvoiceList } from "./company-invoice.js";
 import { storageUsageCommand } from "./storage-usage.js";
 import { webhooksCheckCommand, webhooksUnpublishCommand } from "./webhooks-commands.js";
-
 export const ADMIN_COMMANDS: readonly AdminCommand[] = [
+  companyInvoiceIssued,
+  companyInvoiceList,
   billingRefundRecordCommand,
   billingPastRetentionCommand,
   storageUsageCommand,
   accessGrantCommand,
+  catalogGiftCommand,
   accountDeleteCommand,
   billingCancelCommand,
   billingRefundCommand,

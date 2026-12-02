@@ -604,15 +604,21 @@ export function createAuth(prisma: PrismaClient, env: AuthEnv) {
               storeOTP: "hashed",
               sendVerificationOTP: async ({ email, otp }, ctx) => {
                 if (env.emailAllowlist && (await lookupInvite(prisma, email)) !== "listed") return;
-                // Like password reset, do not wait on delivery: a refused address
-                // answers at once, so waiting would reveal which addresses are admitted.
                 const locale = signInCodeLocale(localeFromAuthContext(ctx));
-                void signInCodeEmail(email, otp, {
-                  locale,
-                  assetBase: signInCodeAssetBase(env.webOrigin),
-                })
-                  .then((message) => env.email?.send(message))
-                  .catch((error) => env.onEmailError?.(error));
+                try {
+                  const message = await signInCodeEmail(email, otp, {
+                    locale,
+                    assetBase: signInCodeAssetBase(env.webOrigin),
+                  });
+                  await env.email?.send(message);
+                } catch (error) {
+                  env.onEmailError?.(error);
+                  throw new APIError("SERVICE_UNAVAILABLE", {
+                    code: "EMAIL_DELIVERY_UNAVAILABLE",
+                    message:
+                      "Could not send the sign-in code. Try again shortly. If it still fails, ask your VNBot administrator to check email delivery.",
+                  });
+                }
               },
             }),
           ]
@@ -815,6 +821,15 @@ export function createAuth(prisma: PrismaClient, env: AuthEnv) {
               ? { body: { ...ctx.body, email: normalizedOtpEmail } }
               : {}),
             context: {
+              ...(ctx.path === SEND_SIGN_IN_CODE_PATH && env.identityExchange?.kind !== "local"
+                ? {
+                    // The OTP plugin normally logs delivery rejections and still returns 200.
+                    // This endpoint must wait for the delivery result for this request.
+                    runInBackgroundOrAwait: async (delivery: Promise<unknown>) => {
+                      await delivery;
+                    },
+                  }
+                : {}),
               ...(policy || directoryClaim
                 ? {
                     options: {

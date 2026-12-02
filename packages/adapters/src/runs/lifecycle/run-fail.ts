@@ -41,7 +41,9 @@ import {
   requeueInterruptedRun,
 } from "./run-lifecycle.js";
 import {
+  delegatedRequestFailedText,
   notifyRun,
+  readUserLocale,
   runNotificationTitle,
   runSendsFinishNotification,
 } from "./run-notifications.js";
@@ -207,11 +209,17 @@ export async function failRun(
   }
   await enqueueSteeringContinuation(deps, failed.continuationRunId);
   if (run.trigger === "bot_message") {
+    const userLocale = await readUserLocale(
+      deps.prisma,
+      run.userId,
+      "delegated failure user locale",
+      ctx.userLocale,
+    );
     await returnBotMessageOutcome(
       deps,
       { ...run, sourceMessageId: run.sourceMessageId },
       { id: bot.id, name: bot.name },
-      `Could not complete the delegated request: ${message}`,
+      delegatedRequestFailedText(userLocale, message),
       "status",
       { forceUnread: true },
     ).catch((returnError) => getLogger().error("bot message failure return", returnError));
@@ -258,6 +266,7 @@ export async function failRun(
       userId: run.userId,
       spaceId: run.spaceId,
       botId: bot.id,
+      userLocale: ctx.userLocale,
     });
   }
   // Nobody asked for a check-in, so its failure is not news to the user.

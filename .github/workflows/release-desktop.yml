@@ -82,6 +82,9 @@ jobs:
     timeout-minutes: 60
     # Azure trusts GitHub OIDC tokens only from this environment, so Windows signing needs no stored secret.
     environment: desktop-release
+    env:
+      RAKAZO_IDENTITY_PIN: ${{ vars.RAKAZO_IDENTITY_PIN_PRODUCTION || vars.RAKAZO_IDENTITY_PIN }}
+      RAKAZO_CLOUD_URL: ${{ vars.RAKAZO_CLOUD_URL_PRODUCTION || vars.RAKAZO_CLOUD_URL }}
     permissions:
       contents: read
       id-token: write
@@ -98,16 +101,99 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 24
+      - name: Require the public identity configuration
+        run: node .github/scripts/staging-desktop-verify.mjs require-public --channel production
       - run: pnpm install --frozen-lockfile
       - name: Generate the database client for desktop compilation
         run: pnpm db:generate
         env:
           DATABASE_URL: postgres://rakazo:rakazo@127.0.0.1:5433/rakazo
-      - name: Build renderer and Electron main process
-        run: pnpm --filter @rakazo/web build && pnpm --filter @rakazo/desktop build
+      - name: Install PostgreSQL 18
+        if: runner.os == 'Linux'
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y curl ca-certificates
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo curl -fsSL -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc \
+            https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          . /etc/os-release
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt ${VERSION_CODENAME}-pgdg main" |
+            sudo tee /etc/apt/sources.list.d/pgdg.list
+          sudo apt-get update
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y postgresql-18
+
+      # The relocatable @embedded-postgres builds (macOS, Windows).
+      - name: Fetch embedded PostgreSQL 18
+        if: runner.os != 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          case "$RUNNER_OS" in
+            # The darwin-arm64 package ships fat x86_64 + arm64 binaries; build-native checks that.
+            macOS) package=@embedded-postgres/darwin-arm64 ;;
+            Windows) package=@embedded-postgres/windows-x64 ;;
+            *)
+              echo "Unsupported runner OS $RUNNER_OS" >&2
+              exit 1
+              ;;
+          esac
+          node .github/scripts/staging-desktop-verify.mjs fetch-embedded --package "$package" --version 18.4.0-beta.17 --dest "$RUNNER_TEMP/ep18" > "$RUNNER_TEMP/ep18.path"
+
+      # The universal app runs this node on both chips, so join the official x64 and arm64 builds.
+      - name: Join a universal Node
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="$(node -p process.version)"
+          dir="$RUNNER_TEMP/node-universal"
+          mkdir -p "$dir"
+          for arch in x64 arm64; do
+            curl -fsSL "https://nodejs.org/dist/$version/node-$version-darwin-$arch.tar.gz" | tar xz -C "$dir"
+          done
+          lipo -create -output "$dir/node" \
+            "$dir/node-$version-darwin-x64/bin/node" "$dir/node-$version-darwin-arm64/bin/node"
+          lipo "$dir/node" -verify_arch x86_64 arm64
+          echo "NATIVE_NODE=$dir/node" >> "$GITHUB_ENV"
+          echo "NATIVE_ARCH=universal" >> "$GITHUB_ENV"
+
+      - name: Build API, worker, web, and desktop
+        shell: bash
+        run: |
+          set -euo pipefail
+          VNBOT_INLINE_DEPS=1 pnpm --filter @rakazo/api build
+          VNBOT_INLINE_DEPS=1 pnpm --filter @rakazo/worker build
+          VNBOT_INLINE_DEPS=1 pnpm --filter @rakazo/sandbox-supervisor build
+          pnpm --filter @rakazo/web build
+          pnpm --filter @rakazo/desktop build
         env:
+          DATABASE_URL: postgres://rakazo:rakazo@127.0.0.1:5433/rakazo
           RAKAZO_ALLOW_DEV_SECRETS: "1"
           RAKAZO_DESKTOP_RELEASE: "1"
+      - name: Assemble the native bundle
+        shell: bash
+        run: |
+          set -euo pipefail
+          case "$RUNNER_OS" in
+            Linux)
+              current_root=/usr
+              ;;
+            macOS|Windows)
+              current_root="$(cat "$RUNNER_TEMP/ep18.path")"
+              ;;
+            *)
+              echo "Unsupported runner OS $RUNNER_OS" >&2
+              exit 1
+              ;;
+          esac
+          current="$(node .github/scripts/staging-desktop-verify.mjs prepare-current --root "$current_root" --major 18 --dest "$RUNNER_TEMP/pg18")"
+          pnpm --filter @rakazo/desktop run build:native \
+            --node "${NATIVE_NODE:-$(node -p process.execPath)}" \
+            --arch "${NATIVE_ARCH:-$(node -p process.arch)}" \
+            --postgres "$current"
+          test -s apps/desktop/build/native/manifest.json
+
       - name: Build the server bundle This computer downloads on Apple silicon
         if: runner.os == 'macOS'
         shell: bash
@@ -121,10 +207,6 @@ jobs:
             "https://github.com/${GITHUB_REPOSITORY}/releases/download/${RELEASE_TAG}"
           mkdir -p apps/desktop/build
           cp "$RUNNER_TEMP/server-bundle/server-bundle.json" apps/desktop/build/server-bundle.json
-
-      - name: Configure the macOS repository update feed
-        if: runner.os == 'macOS'
-        run: node apps/desktop/scripts/release-feed.mjs apps/desktop/package.json
 
       - name: Require macOS signing and notarization credentials
         if: runner.os == 'macOS'
@@ -243,7 +325,6 @@ jobs:
           rm -f "$entitlements"
           xcrun stapler validate "$app"
           spctl --assess --type execute --verbose=2 "$app"
-          node apps/desktop/scripts/release-feed.mjs --verify "$app/Contents/Resources/app-update.yml"
 
       - name: Verify and retain the server bundle the app names
         if: runner.os == 'macOS'
@@ -344,19 +425,15 @@ jobs:
           SIGNING_PUBLISHER: ${{ vars.DESKTOP_WIN_PUBLISHER }}
         run: |
           $ErrorActionPreference = "Stop"
+          $installers = @(Get-ChildItem "apps/desktop/out/*.msi")
+          if ($installers.Count -eq 0) { throw "Windows MSI installer was not created." }
           $executables = @(
             Get-ChildItem "apps/desktop/out/*.exe"
             Get-ChildItem "apps/desktop/out/win-unpacked/*.exe"
           )
           if ($executables.Count -lt 2) { throw "Windows installer or application was not created." }
           $config = "apps/desktop/out/win-unpacked/resources/app-update.yml"
-          $feed = Get-Content -Raw $config
-          foreach ($expected in @("provider: github", "owner: elie222", "repo: rakazo")) {
-            if ($feed -notmatch "(?m)^$([regex]::Escape($expected))\r?$") {
-              throw "Windows update config missing '$expected'."
-            }
-          }
-          foreach ($executable in $executables) {
+          foreach ($executable in ($executables + $installers)) {
             $signature = Get-AuthenticodeSignature $executable.FullName
             if ($signature.Status -ne "Valid") {
               throw "$($executable.Name) signature is $($signature.Status)."
@@ -370,27 +447,27 @@ jobs:
           pnpm exec tsx apps/desktop/scripts/verify-update-publisher.ts $config $env:SIGNING_PUBLISHER
           if ($LASTEXITCODE -ne 0) { throw "Windows update config is not bound to the signing publisher." }
 
-      - name: Package x64 Linux AppImage
+      - name: Smoke Windows x64 EXE and MSI installers
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          node .github/scripts/staging-desktop-verify.mjs smoke \
+            --runner windows-2025 --out apps/desktop/out \
+            --profile "$RUNNER_TEMP/vnbot-desktop-smoke" \
+            --log "$RUNNER_TEMP/vnbot-desktop-smoke.log" --require-msi true
+
+      - name: Package x64 Linux AppImage and Debian package
         if: runner.os == 'Linux'
         run: >-
           pnpm --filter @rakazo/desktop exec electron-builder
           --linux --x64 --publish never
-      - name: Verify Linux update feed is pinned to the official GitHub channel
+      - name: Verify Linux update metadata
         if: runner.os == 'Linux'
         shell: bash
         env:
           RELEASE_VERSION: ${{ needs.validate.outputs.version }}
         run: |
           set -euo pipefail
-          config="apps/desktop/out/linux-unpacked/resources/app-update.yml"
-          if [[ ! -f "$config" ]]; then
-            config="$(find apps/desktop/out -name app-update.yml -print -quit)"
-          fi
-          test -n "$config"
-          test -f "$config"
-          grep -Fqx "provider: github" "$config"
-          grep -Fqx "owner: elie222" "$config"
-          grep -Fqx "repo: rakazo" "$config"
           test -f apps/desktop/out/latest-linux.yml
           grep -Fqx "version: $RELEASE_VERSION" apps/desktop/out/latest-linux.yml
       - name: Sign Linux AppImage updates
@@ -419,6 +496,19 @@ jobs:
           # Signs each AppImage and checks the result against the public key the app embeds.
           pnpm exec tsx apps/desktop/scripts/sign-linux-update.ts "$key" "$RELEASE_VERSION" "${images[@]}"
 
+      - name: Verify the packaged native manifest and VNBot update feed
+        shell: bash
+        run: |
+          set -euo pipefail
+          case "$RUNNER_OS" in
+            Linux) resources=apps/desktop/out/linux-unpacked/resources ;;
+            Windows) resources=apps/desktop/out/win-unpacked/resources ;;
+            macOS) resources=apps/desktop/out/mac-universal/VNBot.app/Contents/Resources ;;
+          esac
+          cmp apps/desktop/build/native/manifest.json "$resources/native/manifest.json"
+          grep -Fqx "provider: generic" "$resources/app-update.yml"
+          grep -Fqx "url: https://dl.vnbot.run/desktop/" "$resources/app-update.yml"
+
       - name: Retain installers and updater metadata
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
@@ -427,8 +517,10 @@ jobs:
             apps/desktop/out/*.AppImage
             apps/desktop/out/*.AppImage.sig
             apps/desktop/out/*.blockmap
+            apps/desktop/out/*.deb
             apps/desktop/out/*.dmg
             apps/desktop/out/*.exe
+            apps/desktop/out/*.msi
             apps/desktop/out/latest*.yml
             apps/desktop/out/*.zip
             apps/desktop/out/rakazo-server-*.tar.xz
@@ -485,6 +577,7 @@ jobs:
               linux)
                 test -f release-artifacts/latest-linux.yml
                 compgen -G 'release-artifacts/*.AppImage' >/dev/null
+                compgen -G 'release-artifacts/*.deb' >/dev/null
                 for image in release-artifacts/*.AppImage; do
                   if [[ ! -s "$image.sig" ]]; then
                     echo "$image has no update signature." >&2
@@ -496,6 +589,7 @@ jobs:
               windows)
                 test -f release-artifacts/latest.yml
                 compgen -G 'release-artifacts/*.exe' >/dev/null
+                compgen -G 'release-artifacts/*.msi' >/dev/null
                 feeds+=(release-artifacts/latest.yml)
                 ;;
               *) echo 'Unknown release platform.' >&2; exit 1 ;;

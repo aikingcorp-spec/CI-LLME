@@ -190,3 +190,20 @@ it("does not alert over another page when the status read fails after leaving", 
   await act(async () => queryClient.cancelQueries());
   expect(mocks.alert).not.toHaveBeenCalled();
 });
+
+it("opens continuation for a lapsed prepaid account", async () => {
+  mocks.rpc.mockImplementation(async (method: string) =>
+    method === "billing/status"
+      ? {
+          ...status,
+          prepaid: true,
+          state: "canceled",
+          access: false,
+          retentionEndsAt: "2027-01-02T12:00:00Z",
+        }
+      : [],
+  );
+  await render();
+  await vi.waitFor(() => expect(container.textContent).toContain("Đưa bot về máy của bạn"));
+  expect(container.textContent).toContain("Hạn giữ dữ liệu");
+});

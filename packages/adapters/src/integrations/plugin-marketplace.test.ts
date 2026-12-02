@@ -8,6 +8,48 @@ const indexReads = (read: { mock: { calls: unknown[][] } }) =>
   read.mock.calls.filter(([url]) => String(url).endsWith("marketplace.json")).length;
 afterEach(() => vi.restoreAllMocks());
 
+describe("AIKING registry", () => {
+  const url = "https://registry.example.test/plugins.json";
+  const source = "https://github.com/example/plugins#zca";
+  it("reads a standalone JSON feed and preserves pinned identity and runtime metadata", async () => {
+    const read = vi.fn(async (requested: string) => {
+      if (requested !== url) throw new Error("Request failed: HTTP 404");
+      return JSON.stringify([
+        {
+          name: "zalo-zca-experimental",
+          source,
+          sha,
+          version: "2.0.0",
+          experimental: true,
+          runtimes: ["desktop", "self-host"],
+          logo: "https://registry.example.test/zalo.png",
+          homepage: "https://vnbot.run/help/",
+          category: "Messaging",
+          hasConnector: true,
+        },
+        { name: "wrong-host", source: "https://127.0.0.1/org/repo" },
+      ]);
+    });
+    const registry = createPluginMarketplace(read, url);
+    expect((await registry.catalog("zca")).entries).toEqual([
+      expect.objectContaining({
+        registry: "AIKING",
+        source: `https://github.com/example/plugins@${sha}#zca`,
+        installedSource: source,
+        version: "2.0.0",
+        experimental: true,
+        runtimes: ["desktop", "self-host"],
+        logo: "https://registry.example.test/zalo.png",
+        homepage: "https://vnbot.run/help/",
+        hasConnector: true,
+      }),
+    ]);
+    expect(read).toHaveBeenCalledWith(url, 2_000_000, expect.any(AbortSignal));
+    expect(await registry.externalEntry(source, true)).toMatchObject({ experimental: true });
+    expect(read.mock.calls.filter(([request]) => request === url)).toHaveLength(2);
+  });
+});
+
 describe("public marketplace indexes", () => {
   it("maps Cursor relative directories to importable sources", () => {
     const result = parsePluginMarketplace(

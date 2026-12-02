@@ -32,18 +32,16 @@ export function errorText(error: unknown, fallback?: string, source?: "provider"
   const code =
     errorCode(error) ??
     (error && typeof error === "object" && "kind" in error ? error.kind : undefined);
-  // The sender supplies its localized channel name in the account-specific message.
-  if (code === "PHONE_ACCOUNT_MISSING" && typeof message === "string") return message;
+  if (isBillingUnavailable(error)) return t`Billing is not available yet`;
+  if (code === "PHONE_ACCOUNT_MISSING") {
+    if (i18n.locale?.startsWith("vi") && typeof message === "string") return message;
+    return t`No account uses this phone number. Enter a different number.`;
+  }
   if (code === "PHONE_DELIVERY_UNAVAILABLE")
-    return i18n.locale?.startsWith("vi")
-      ? "Hiện chưa thể gửi mã. Vui lòng thử lại sau."
-      : t`Cannot send a code right now. Try again later.`;
-  if (code === "PHONE_NUMBER_INVALID")
-    return i18n.locale?.startsWith("vi")
-      ? "Số điện thoại không hợp lệ."
-      : t`Enter a valid phone number.`;
+    return t`Cannot send a code right now. Try again later.`;
+  if (code === "PHONE_NUMBER_INVALID") return t`Enter a valid phone number.`;
   if (code === HOST_COMPUTER_PERMISSION_DENIED)
-    return t`Máy này chưa cho phép bot sử dụng. Trong ứng dụng máy tính, mở Cài đặt → Máy bot và bật “Cho phép bot dùng máy tính này”.`;
+    return t`This computer has not given bots access. In the desktop app, open Settings → Bot computer and turn on “Let bots use this computer”.`;
   if (typeof message === "string" && message.trim() === MODEL_IMAGE_INPUT_ERROR)
     return t`This model cannot read images. Choose a model that supports images.`;
   if (typeof message === "string" && message.trim() === MODEL_IMAGE_INPUT_UNKNOWN)
@@ -61,32 +59,36 @@ export function errorText(error: unknown, fallback?: string, source?: "provider"
     code === "BAD_REQUEST" && data && typeof data === "object" && "kind" in data ? data.kind : code;
   switch (kind) {
     case "credit":
-      return t`Dịch vụ đã hết hạn mức.`;
+      return t`The service has run out of credit.`;
     case "rate":
     case "TOO_MANY_REQUESTS":
-      return t`Có quá nhiều yêu cầu. Vui lòng thử lại sau.`;
+      return t`Too many requests. Try again later.`;
     case "key":
-      return t`Khóa API không hợp lệ. Hãy kiểm tra lại kết nối.`;
+      return t`The API key is invalid. Check the connection.`;
     case "timeout":
-      return t`Dịch vụ phản hồi quá chậm. Vui lòng thử lại.`;
+      return t`The service took too long to respond. Try again.`;
     case "access":
-      return t`Bạn chưa cấp đủ quyền cho kết nối này.`;
+      return t`This connection needs more permissions.`;
   }
-  if (source === "provider") return fallback ?? t`Đã xảy ra lỗi. Vui lòng thử lại.`;
+  if (source === "provider") return fallback ?? t`Something went wrong. Try again.`;
   const generic = fallback ?? t`Something went wrong. Try again.`;
-  const shown =
+  return (
     voiceAccountErrorText(error) ??
-    userErrorMessage(error, { fallback: generic, offline: t`Could not reach the server` });
-  return serverSentence(error, shown) ? `${generic} (${shown})` : shown;
+    userErrorMessage(error, { fallback: generic, offline: t`Could not reach the server` })
+  );
 }
 
-/** A server-authored sentence that reached the fallback path outside the English locale. */
-function serverSentence(error: unknown, shown: string): boolean {
-  const locale = i18n.locale || "en";
-  if (locale === "en" || locale.startsWith("en-")) return false;
-  if (!error || typeof error !== "object" || !("status" in error)) return false;
-  if (typeof error.status !== "number" || !("message" in error)) return false;
-  return typeof error.message === "string" && error.message.trim() === shown;
+/** Billing routes report an unavailable deployment by message alone. */
+export function isBillingUnavailable(error: unknown): boolean {
+  const message =
+    typeof error === "string"
+      ? error
+      : error && typeof error === "object" && "message" in error
+        ? error.message
+        : undefined;
+  if (typeof message !== "string") return false;
+  const text = message.trim();
+  return text === "Billing is not enabled" || text === "Prepaid billing is not enabled";
 }
 
 /** Text for an error or `/api/voice` body whose code says the voice account needs attention. */

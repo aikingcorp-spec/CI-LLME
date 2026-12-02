@@ -37,6 +37,19 @@ it("requires every selected platform and rejects feeds naming absent assets", ()
     expect(validate(["macos"]).status).toBe(0);
     expect(validate(["macos", "windows"]).status).not.toBe(0);
     expect(validate([]).status).not.toBe(0);
+    const writeAsset = (name: string, contents = "fixture") =>
+      writeFileSync(path.join(root, "release-artifacts", name), contents);
+    writeAsset("App.exe");
+    writeAsset("latest.yml", "version: 1.2.3\npath: App.exe\n");
+    expect(validate(["macos", "windows"]).status).not.toBe(0);
+    writeAsset("App.msi");
+    expect(validate(["macos", "windows"]).status).toBe(0);
+    writeAsset("App.AppImage");
+    writeAsset("App.AppImage.sig");
+    writeAsset("latest-linux.yml", "version: 1.2.3\npath: App.AppImage\n");
+    expect(validate(["macos", "windows", "linux"]).status).not.toBe(0);
+    writeAsset("app_1.2.3_amd64.deb");
+    expect(validate(["macos", "windows", "linux"]).status).toBe(0);
     writeFileSync(feed, "version: 1.2.3\n");
     expect(validate(["macos"]).status).not.toBe(0);
     writeFileSync(feed, "version: 1.2.3\npath: Missing.zip\n");

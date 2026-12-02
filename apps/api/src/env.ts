@@ -326,6 +326,15 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): AppEnv {
   const cloudAgentProvider = resolveCloudAgentProvider(source);
   const deploymentModel = resolveDeploymentModel(source);
   const identityExchange = parseIdentityExchangeConfig(source.RAKAZO_IDENTITY_EXCHANGE);
+  const remoteAccess =
+    identityExchange?.kind === "local"
+      ? undefined
+      : parseRemoteAccessEnv(source.RAKAZO_REMOTE_ACCESS);
+  const hostedDeployment = Boolean(
+    identityExchange?.kind === "issuer" ||
+      remoteAccess ||
+      pluginEnvironment(source).hostedDeployment,
+  );
   let sandboxOptions: SandboxProviderOptions | undefined;
   return {
     passwordAuth,
@@ -340,10 +349,7 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): AppEnv {
     legacyAccountsClaimable: source.RAKAZO_LEGACY_ACCOUNTS === "claimable",
     authSecret,
     identityExchange,
-    remoteAccess:
-      identityExchange?.kind === "local"
-        ? undefined
-        : parseRemoteAccessEnv(source.RAKAZO_REMOTE_ACCESS),
+    remoteAccess,
     authUrl: absoluteHttpOrigin(source.BETTER_AUTH_URL, webOrigin, "BETTER_AUTH_URL"),
     webOrigin,
     extraAuthOrigins: [
@@ -459,7 +465,7 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): AppEnv {
       .map((value) => value.trim())
       .filter(Boolean),
     mcpStdio: mcpStdioOptionsFromEnv(source),
-    mcpAllowPrivateEndpoint: source.MCP_ALLOW_PRIVATE_ENDPOINT === "true",
+    mcpAllowPrivateEndpoint: !hostedDeployment && source.MCP_ALLOW_PRIVATE_ENDPOINT === "true",
     port: Number(source.API_PORT ?? 3100),
     gitSha: optional(source.GIT_SHA) ?? optional(source.RAKAZO_GIT_SHA),
     runningInCompose: Boolean(optional(source.COMPOSE_PROJECT_NAME)),
@@ -642,5 +648,18 @@ function validatedSepayEnv(source: NodeJS.ProcessEnv) {
 }
 
 export function templateCatalogUrl(source = process.env) {
-  return source.VNBOT_BOT_CATALOG_URL ?? "https://vnbot.run/kho-bot/catalog.json";
+  return source.VNBOT_BOT_CATALOG_URL ?? "https://vnbot.run/kho-bot/catalog-v2.json";
+}
+
+export function pluginEnvironment(source = process.env) {
+  return {
+    registryUrl: optional(source.VNBOT_PLUGIN_REGISTRY_URL),
+    allowLocalAddons: source.VNBOT_ALLOW_LOCAL_ADDONS === "true",
+    hostedDeployment: Boolean(
+      optional(source.CLOUD_AGENT_SPACE_ID) ||
+        optional(source.STRIPE_SECRET_KEY) ||
+        optional(source.SEPAY_API_KEY) ||
+        optional(source.BILLING_WEBHOOK_SIGNING_SECRET),
+    ),
+  };
 }

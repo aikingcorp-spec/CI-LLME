@@ -34,11 +34,10 @@ import { LocalRemotePresence } from "./components/LocalRemotePresence";
 import { MarkdownLinkPrompt } from "./components/messages/markdown-link-prompt";
 import { PageLoading } from "./components/PageLoading";
 import { RemoteFrameBridge } from "./components/RemoteFrameBridge";
-import { RemoteMachinePage } from "./components/RemoteMachine";
 import type { AppPlace } from "./lib/app-place";
 import { AppPlaceContext, CHOOSE_PLACE_PATH, useAppPlace } from "./lib/app-place";
 import { authClient } from "./lib/auth/auth";
-import { hasSignedInBefore, rememberSignedIn } from "./lib/auth/returning-user";
+import { rememberSignedIn } from "./lib/auth/returning-user";
 import {
   holdAnonymousGate,
   holdUnreachableGate,
@@ -49,6 +48,7 @@ import {
 import {
   MCP_OAUTH_CALLBACK_PATH,
   newAccountDestination,
+  planDestination,
   remoteEnterDestination,
   SLACK_INSTALL_CALLBACK_PATH,
   signInNext,
@@ -70,14 +70,29 @@ import { readRememberedCloud, rememberCloud } from "./lib/remembered-computer";
 import { machinePath, remoteFramePage } from "./lib/remote-frame";
 import { useRemotePortal } from "./lib/remote-portal-capability";
 import { subscribeWebAppRefusal, webAppRefused } from "./lib/web-app-access";
-import { DownloadsPage } from "./pages/Downloads";
 import { IntegrationCallbackPage } from "./pages/integrations/IntegrationCallback";
-import { IntegrationSetupPage } from "./pages/integrations/IntegrationSetup";
-import { McpOAuthCallbackPage } from "./pages/integrations/McpOAuthCallback";
-import { SlackInstallCallbackPage } from "./pages/integrations/SlackInstallCallback";
-import { SharedPagePage } from "./pages/SharedPage";
 import { ShellPage } from "./pages/Shell";
 
+const RemoteMachinePage = lazyComponent(() =>
+  import("./components/RemoteMachine").then((module) => module.RemoteMachinePage),
+);
+const DownloadsPage = lazyComponent(() =>
+  import("./pages/Downloads").then((module) => module.DownloadsPage),
+);
+const IntegrationSetupPage = lazyComponent(() =>
+  import("./pages/integrations/IntegrationSetup").then((module) => module.IntegrationSetupPage),
+);
+const McpOAuthCallbackPage = lazyComponent(() =>
+  import("./pages/integrations/McpOAuthCallback").then((module) => module.McpOAuthCallbackPage),
+);
+const SlackInstallCallbackPage = lazyComponent(() =>
+  import("./pages/integrations/SlackInstallCallback").then(
+    (module) => module.SlackInstallCallbackPage,
+  ),
+);
+const SharedPagePage = lazyComponent(() =>
+  import("./pages/SharedPage").then((module) => module.SharedPagePage),
+);
 const WelcomePage = lazyComponent(() =>
   import("./pages/Welcome").then((module) => module.WelcomePage),
 );
@@ -352,7 +367,10 @@ function AppAccessLayout() {
     portal &&
     offer !== false &&
     !choosing &&
-    readRememberedCloud(preferenceStore(), { userId, origin });
+    ((pathname === "/app" &&
+      new URLSearchParams(search).has("plans") &&
+      planDestination(new URLSearchParams(search)) !== null) ||
+      readRememberedCloud(preferenceStore(), { userId, origin }));
   const place: AppPlace = {
     portal,
     inCloud,
@@ -395,9 +413,23 @@ function AppAccessLayout() {
   );
 }
 
+const DESKTOP_ONLY_BYPASS_PATHS = [
+  "/share/bot/:token",
+  "/invite/:token",
+  "/join/:invitationId",
+  "/billing/pay/:orderId",
+  "/tai-app",
+  "/p/:slugToken",
+  "/reset-password",
+] as const;
+
+export function allowsRefusedWebUserRoute(pathname: string): boolean {
+  return DESKTOP_ONLY_BYPASS_PATHS.some((pattern) => matchPath(pattern, pathname) !== null);
+}
+
 function SessionApp() {
   const [searchParams] = useSearchParams();
-  const next = signInNext(searchParams.get("next"));
+  const next = signInNext(searchParams.get("next")) ?? planDestination(searchParams);
   const webAppIsRefused = useSyncExternalStore(subscribeWebAppRefusal, webAppRefused, () => false);
   const session = authClient.useSession();
   const { pathname, search } = useLocation();
@@ -454,7 +486,9 @@ function SessionApp() {
   }
 
   const user = session.data?.user;
-  if (user && webAppIsRefused) return <DesktopOnlyPage />;
+  if (user && webAppIsRefused && !allowsRefusedWebUserRoute(pathname)) {
+    return <DesktopOnlyPage />;
+  }
   return (
     <QueryUserProvider value={user?.id ?? null}>
       <RemoteFrameBridge authenticated={Boolean(user)} />
@@ -619,7 +653,10 @@ function SessionApp() {
                   user ? (
                     <AppAccessLayout />
                   ) : (
-                    <Navigate to={`/sign-in?next=${encodeURIComponent(pathname)}`} replace />
+                    <Navigate
+                      to={`/sign-in?next=${encodeURIComponent(signInNext(pathname + search) ?? (pathname === "/app" ? planDestination(searchParams) : null) ?? pathname)}`}
+                      replace
+                    />
                   )
                 }
               >

@@ -1,5 +1,4 @@
 import {
-  SandboxDamagedError,
   SandboxDiskTooLargeError,
   SandboxRateLimitError,
   SandboxUnavailableError,
@@ -41,7 +40,7 @@ import type { TakeoverResumeCheckpoint } from "../turn/takeover-resume.js";
 import { continueRunClaimFence, TAKEOVER_RESUME_CHECKPOINTS } from "../turn/takeover-resume.js";
 import { wakeRun } from "../wakeups/wake-run.js";
 import { claimWaitsForChat, startRunsWaitingOnChat } from "./chat-wait.js";
-import { notifyRun } from "./run-notifications.js";
+import { delegatedRequestFailedText, notifyRun, readUserLocale } from "./run-notifications.js";
 import { RunOriginUnauthorizedError } from "./run-origin.js";
 
 /**
@@ -124,11 +123,16 @@ export async function failRunBeforeTurn(
   if (!failed) return false;
   await enqueueSteeringContinuation(deps, failed.continuationRunId);
   if (run.trigger === "bot_message") {
+    const userLocale = await readUserLocale(
+      deps.prisma,
+      run.userId,
+      "delegated failure user locale",
+    );
     await returnBotMessageOutcome(
       deps,
       run,
       { id: run.botId, name: botName },
-      `Could not complete the delegated request: ${message}`,
+      delegatedRequestFailedText(userLocale, message),
       "status",
       { forceUnread: true },
     ).catch((error) => getLogger().error("bot message failure return", error));

@@ -1,4 +1,7 @@
 import type { BotTemplate, ConnectionCatalogItem } from "@rakazo/contracts";
+import { seededVnbotBodyColor } from "../avatars/logo-avatar-traits.js";
+import { VNBOT_SHAPES } from "../avatars/vnbot-avatar-art.js";
+import { vnbotShape } from "../avatars/vnbot-portrait.js";
 import { matchConnectedAppCatalog } from "../integrations/app-connect.js";
 
 /**
@@ -235,4 +238,32 @@ export function botTemplateApps(
     const entry = matchConnectedAppCatalog(catalog, app);
     return entry ? [entry] : [];
   });
+}
+
+export function catalogBotAvatar(id: string) {
+  const shape = vnbotShape(id);
+  const body = seededVnbotBodyColor(id);
+  return {
+    avatarSet: "vnbot" as const,
+    shape,
+    body,
+    color: body + "::shape_" + VNBOT_SHAPES.indexOf(shape),
+    imagePath: `/kho-bot/avatars/${encodeURIComponent(id)}.svg`,
+  };
+}
+
+export function templateSkillChanges(previous: BotTemplate, latest: BotTemplate) {
+  const old = new Map(previous.skills.map((skill) => [skill.name, skill]));
+  return {
+    added: latest.skills.filter((skill) => !old.has(skill.name)).map((skill) => skill.name),
+    changed: latest.skills
+      .filter((skill) => {
+        const before = old.get(skill.name);
+        return before && (before.body !== skill.body || before.description !== skill.description);
+      })
+      .map((skill) => skill.name),
+    removed: previous.skills
+      .filter((skill) => !latest.skills.some((next) => next.name === skill.name))
+      .map((skill) => skill.name),
+  };
 }

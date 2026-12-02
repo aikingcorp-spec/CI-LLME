@@ -68,6 +68,13 @@ describe("updaterSupport", () => {
     expect(state).toMatchObject({ phase: "unsupported", currentVersion: "0.1.0" });
     expect(state.message).toContain("installed build");
   });
+
+  it("shows .deb upgrade and data preservation instructions for the Debian install", () => {
+    const state = initialUpdateState({ ...packaged, manualDebianUpdate: true });
+    expect(state.phase).toBe("unsupported");
+    expect(state.message).toContain(".deb installer");
+    expect(state.message).toContain("Your data in ~/.config/VNBot is kept.");
+  });
 });
 
 describe("classifyUpdaterFailure", () => {
@@ -627,6 +634,42 @@ describe("DesktopUpdateController", () => {
     await vi.waitFor(() => expect(controller.state().phase).toBe("ready"));
 
     await Promise.all([controller.install(), controller.install()]);
+    expect(fake.updater.quitAndInstall).toHaveBeenCalledTimes(1);
+  });
+
+  it("waits on restart confirmation and keeps the verified download when the user waits", async () => {
+    const confirmation = deferred<boolean>();
+    const confirmRestart = vi
+      .fn()
+      .mockReturnValueOnce(confirmation.promise)
+      .mockResolvedValueOnce(true);
+    const fake = fakeUpdater({
+      checkForUpdates: async () => {
+        fake.emit("checking-for-update");
+        fake.emit("update-available", { version: "0.2.0" });
+      },
+      downloadUpdate: async () => fake.emit("update-downloaded", { version: "0.2.0" }),
+    });
+    const controller = new DesktopUpdateController(
+      packaged,
+      async () => fake.updater,
+      clock,
+      undefined,
+      undefined,
+      confirmRestart,
+    );
+    await controller.check(false);
+    await vi.waitFor(() => expect(controller.state().phase).toBe("ready"));
+    const install = controller.install();
+    await vi.waitFor(() => expect(confirmRestart).toHaveBeenCalledTimes(1));
+    await controller.install();
+    controller.installOnQuit();
+    expect(fake.updater.autoInstallOnAppQuit).toBe(false);
+    expect(fake.updater.quitAndInstall).not.toHaveBeenCalled();
+    confirmation.resolve(false);
+    expect((await install).phase).toBe("ready");
+    expect(fake.updater.quitAndInstall).not.toHaveBeenCalled();
+    await controller.install();
     expect(fake.updater.quitAndInstall).toHaveBeenCalledTimes(1);
   });
 

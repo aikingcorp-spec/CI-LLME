@@ -5,15 +5,17 @@ import { formatBillingAmount, formatBillingDate } from "@rakazo/i18n/billing";
 import { Badge, Button, Card, CardContent, CardHeader, Skeleton } from "@rakazo/ui-web";
 import { useQuery } from "@tanstack/react-query";
 import { AlertTriangle, ArrowLeft, Check, CheckCircle2, Copy, Loader2 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { VnbotWordmark } from "../../components/VnbotWordmark";
 import { botShareDestination } from "../../lib/auth/sign-in-next";
 import { followStream } from "../../lib/query/follow-stream";
-import { useSave } from "../../lib/query/query";
-import { createSpaceRpc, selectedSpaceId } from "../../lib/query/rpc";
+import { useSave, useSpaceQueries } from "../../lib/query/query";
+import { useSpaceRpc } from "../../lib/query/space-rpc";
 import { errorText } from "../../lib/query/user-error";
 import { useEventListener } from "../../lib/use-event-listener";
+
+import { CompanyInvoiceForm } from "./CompanyInvoiceForm";
 
 type CopyField = "account" | "amount" | "content";
 
@@ -71,7 +73,8 @@ export function PrepaidPaymentPage() {
   const navigate = useNavigate();
   const { t, i18n } = useLingui();
   const locale = i18n.locale || "vi";
-  const client = useMemo(() => createSpaceRpc(selectedSpaceId()), []);
+  const client = useSpaceRpc();
+  const queries = useSpaceQueries();
 
   const [copiedField, setCopiedField] = useState<CopyField | null>(null);
 
@@ -82,8 +85,7 @@ export function PrepaidPaymentPage() {
   );
 
   const orderQuery = useQuery({
-    queryKey: ["billing", "order", orderId],
-    queryFn: () => client.billing.getOrder({ orderId }),
+    ...queries.billing.getOrder.queryOptions({ input: { orderId } }),
     enabled: Boolean(orderId),
   });
   const order = orderQuery.data;
@@ -121,12 +123,12 @@ export function PrepaidPaymentPage() {
   }
 
   const recreateOrder = useSave({
-    save: (current: BillingOrder) =>
-      client.billing.createOrder({
+    save: (current: BillingOrder, rpc) =>
+      rpc.billing.createOrder({
         tier: current.tier,
         interval: current.interval,
       }),
-    stale: [["billing", "order"]],
+    stale: [queries.billing.getOrder.queryKey({ input: { orderId } })],
     closesScreen: true,
     onSaved: (next) => {
       navigate(
@@ -217,6 +219,7 @@ export function PrepaidPaymentPage() {
                 </p>
               ) : null}
             </div>
+            <CompanyInvoiceForm key={order.id} order={order} />
             <Button type="button" className="w-full" onClick={() => navigate("/app")}>
               <Trans>Continue to VNBot</Trans>
             </Button>
@@ -375,6 +378,7 @@ export function PrepaidPaymentPage() {
               />
             </div>
 
+            {order.status !== "expired" && <CompanyInvoiceForm key={order.id} order={order} />}
             {order.status !== "expired" ? (
               <div className="flex items-center justify-between gap-2 text-body-sm text-muted-foreground">
                 <span className="flex items-center gap-2">

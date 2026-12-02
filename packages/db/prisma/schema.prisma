@@ -567,6 +567,7 @@ model StorageWarning {
 }
 
 model Organization {
+  contentGifts CatalogContentGift[]
   storage OrganizationStorage?
   storageWarnings StorageWarning[]
   id           String              @id
@@ -586,6 +587,7 @@ model Organization {
   referredBy   Referral?           @relation("ReferredOrganization")
   referrals    Referral[]          @relation("ReferrerOrganization")
   billingOrders BillingOrder[]
+  demoLaunchOrders DemoLaunchOrder[]
 
   @@unique([slug])
   @@map("organization")
@@ -718,9 +720,48 @@ model BillingOrder {
   createdAt       DateTime         @default(now())
   updatedAt       DateTime         @updatedAt
   payments        BillingPayment[]
+  companyInvoice CompanyInvoiceRequest?
 
   @@index([organizationId, createdAt])
   @@map("billing_orders")
+}
+
+model DemoLaunchOrder {
+  sequence       BigInt       @unique @default(autoincrement())
+  code           String       @id
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  campaign       String
+  plan           String
+  interval       String
+  previous       String
+  originalVnd    Int
+  discountVnd    Int
+  creditVnd      Int
+  totalVnd       Int
+  renewalVnd     Int
+  gifts          String[]
+  expiresAt      DateTime
+  paidAt         DateTime?
+  startsAt       DateTime?
+  endsAt         DateTime?
+  protectedUntil DateTime?
+  superseded     Boolean      @default(false)
+
+  @@index([organizationId, paidAt], map: "demo_launch_org_paid")
+  @@map("demo_launch_orders")
+}
+
+model CompanyInvoiceRequest {
+  orderId     String       @id
+  order       BillingOrder @relation(fields: [orderId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  companyName String
+  taxId       String
+  address     String
+  email       String
+  issuedAt    DateTime?
+
+  @@map("company_invoice_requests")
 }
 
 /// Immutable idempotent ledger of verified inbound transfers received from a billing webhook.
@@ -1269,6 +1310,8 @@ model SpaceVoicePreference {
 }
 
 model Bot {
+  officialPackage CapabilityInstall?
+  skillLinks BotSkill[]
   templateSnapshot Json?
   meetingSessions MeetingSession[]
   screenGeneration Int @default(0)
@@ -1851,6 +1894,7 @@ model ExternalEffect {
 }
 
 model Routine {
+  officialRoutineName String?
   id             String    @id @default(cuid())
   spaceId        String
   space          Space     @relation(fields: [spaceId], references: [id], onDelete: Cascade)
@@ -2028,9 +2072,11 @@ model AgentImport {
   @@map("agent_imports")
 }
 
-/// Skills: reusable how-to recipes shared across bots (not per-bot).
+/// Reusable recipes in a personal library, optionally linked to bots.
 /// Distinct from TaughtSkill (demo/record playbooks).
 model AgentSkill {
+  basedOn Json?
+  botLinks BotSkill[]
   id          String   @id @default(cuid())
   spaceId     String
   space       Space    @relation(fields: [spaceId], references: [id], onDelete: Cascade)
@@ -2076,6 +2122,8 @@ model Connection {
 }
 
 model CapabilityInstall {
+  botId String? @unique(map: "capability_installs_bot_key")
+  bot Bot? @relation(fields:[botId],references:[id],onDelete:Cascade)
   id        String   @id @default(cuid())
   spaceId   String
   space     Space    @relation(fields: [spaceId], references: [id], onDelete: Cascade)
@@ -3531,4 +3579,27 @@ model PhoneDeliveryCredential {
   expiresAt  DateTime?
 
   @@map("phone_delivery_credentials")
+}
+
+model CatalogContentGift {
+  organizationId String
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  packageRef String
+  owns Boolean
+  updates String
+  updatesUntil DateTime? @db.Timestamptz(6)
+  @@id([organizationId, packageRef])
+  @@map("catalog_content_gifts")
+}
+
+model BotSkill {
+  onlyForBot Boolean @default(false)
+  botId String
+  skillId String
+  bot Bot @relation(fields: [botId], references: [id], onDelete: Cascade)
+  skill AgentSkill @relation(fields: [skillId], references: [id], onDelete: Cascade)
+
+  @@id([botId, skillId])
+  @@index([skillId])
+  @@map("bot_skills")
 }

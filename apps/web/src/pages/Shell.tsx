@@ -695,6 +695,11 @@ function SpaceShell() {
         }
         archived={
           <>
+            {initialBotsLoaded && bots.length <= 1 && !sidebar.mini && (
+              <Button variant="ghost" size="sm" onClick={() => setOverlay({ kind: "templates" })}>
+                <Trans>Thêm nhân viên từ Kho bot</Trans>
+              </Button>
+            )}
             <SnoozedChats
               snoozed={sidebar.snoozed}
               showSpaceSearch={search.showSpaceSearch}
@@ -750,6 +755,7 @@ function SpaceShell() {
         }
         composer={
           <ChatComposerArea
+            focusComposer={focusComposer}
             composer={composer}
             inGroup={inGroup}
             groupId={groupId}

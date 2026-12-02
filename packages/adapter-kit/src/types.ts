@@ -1166,12 +1166,10 @@ export interface BackgroundJobPayloads {
    * message when it schedules: only it holds the templates and the key that signs the
    * unsubscribe link. The address is read when the mail is sent.
    */
-  "email.plan_expiry": {
-    kind: "plan-expiry";
-    organizationId: string;
-    orderId: string;
-    day: (typeof PREPAID_REMINDER_DAYS)[number];
-  };
+  "email.plan_expiry": { kind: "plan-expiry"; organizationId: string } & (
+    | { orderId: string; trialEndsAt?: never; day: (typeof PREPAID_REMINDER_DAYS)[number] }
+    | { trialEndsAt: string; orderId?: never; day: 0 }
+  );
   "email.lifecycle": {
     kind: LifecycleEmailKind;
     organizationId: string;

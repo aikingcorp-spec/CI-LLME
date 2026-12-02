@@ -1,7 +1,7 @@
 import type { ConnectorTool } from "@rakazo/adapter-kit";
 import type { PrismaClient } from "@rakazo/db";
 import { listSchedulesFromTool } from "../tools/schedule-tools.js";
-import { listAgentSkillRecords } from "../tools/skill-tools.js";
+import { runSkillCatalog } from "../tools/skill-tools.js";
 import { listScratchpadItems } from "./scratchpad-tools.js";
 import { TASK_CATALOG_GUIDANCE } from "./task-catalog.prompt.js";
 
@@ -13,6 +13,7 @@ type TaskCatalogInput = {
   spaceId: string;
   botId: string;
   userId: string;
+  pickedPrompt?: string;
   /** In a group run, marks which routines post in the group. */
   groupThreadId?: string;
   tools: readonly Pick<ConnectorTool, "name" | "description" | "readOnly">[];
@@ -39,9 +40,11 @@ export async function taskCatalogFromTool(deps: TaskCatalogToolDeps, input: Task
       orderBy: [{ updatedAt: "desc" }, { createdAt: "desc" }],
       select: { id: true, name: true, goal: true, status: true },
     }),
-    listAgentSkillRecords(deps.prisma, {
+    runSkillCatalog(deps.prisma, {
+      botId: input.botId,
       spaceId: input.spaceId,
-      userId: input.userId,
+      chatUserId: input.userId,
+      pickedPrompt: input.pickedPrompt,
     }),
   ]);
 

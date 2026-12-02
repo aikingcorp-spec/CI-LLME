@@ -37,8 +37,7 @@ export async function actSignedRemoteHost(input: {
       : input.included
         ? await input.included(accountId)
         : true;
-  const withEdition = (portal: RemotePortal) =>
-    edition ? { ...portal, edition } : portal;
+  const withEdition = (portal: RemotePortal) => (edition ? { ...portal, edition } : portal);
 
   if (!isIncluded) {
     const readPortal = async () =>

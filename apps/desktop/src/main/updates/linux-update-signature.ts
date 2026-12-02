@@ -17,6 +17,11 @@ const UPDATE_FILE = /^[A-Za-z0-9][A-Za-z0-9._-]*\.AppImage$/;
 const VERSION = /^\d+\.\d+\.\d+$/;
 const SIGNATURE = /^[A-Za-z0-9+/]{86}==$/;
 
+export function linuxUpdateMode(platform: NodeJS.Platform, appImage: string | undefined) {
+  if (platform !== "linux") return "system";
+  return appImage ? "signed-appimage" : "manual";
+}
+
 /**
  * Signing a short message instead of the AppImage keeps verification streaming. The version is
  * signed so a feed cannot relabel an older signed build as a newer release.

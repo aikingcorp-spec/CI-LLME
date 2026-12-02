@@ -3,8 +3,8 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import type { ReactNode } from "react";
-import { act } from "react";
+import type { ReactElement, ReactNode } from "react";
+import { act, cloneElement, isValidElement } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -16,8 +16,10 @@ vi.mock("@tanstack/react-query", () => import(reactQueryPath));
 
 vi.mock("@lingui/react/macro", () => ({
   useLingui: () => ({
-    t: (strings: TemplateStringsArray, ...values: unknown[]) =>
-      strings.reduce((text, part, index) => `${text}${values[index - 1] ?? ""}${part}`),
+    t: (strings: TemplateStringsArray | { message: string }, ...values: unknown[]) =>
+      "message" in strings
+        ? strings.message
+        : strings.reduce((text, part, index) => `${text}${values[index - 1] ?? ""}${part}`),
     i18n: { locale: "vi" },
   }),
   Trans: ({ children }: { children?: ReactNode }) => children,
@@ -28,10 +30,15 @@ vi.mock("@rakazo/ui-web", () => ({
   Button: ({
     children,
     render: renderEl,
+    variant: _variant,
     ...props
-  }: React.ComponentProps<"button"> & { render?: ReactNode }) =>
-    renderEl ? (
-      <span data-button-render="true">{children}</span>
+  }: React.ComponentProps<"button"> & { render?: ReactNode; variant?: string }) =>
+    isValidElement(renderEl) ? (
+      cloneElement(renderEl as ReactElement<Record<string, unknown>>, {
+        "data-button-render": "true",
+        ...props,
+        children,
+      })
     ) : (
       <button type="button" {...props}>
         {children}
@@ -112,6 +119,7 @@ vi.mock("./lib/query/rpc", () => ({
 }));
 
 import { WEB_APP_NOT_INCLUDED } from "@rakazo/contracts";
+import { allowsRefusedWebUserRoute } from "./App";
 import { DesktopOnlyPage } from "./components/DesktopOnly";
 import { RemotePortalView } from "./components/RemotePortal";
 import {
@@ -192,7 +200,7 @@ describe("VNBot 0.5.1 web user scenarios", () => {
       isMachineOwner: true,
       canCreateSpace: true,
     });
-    expect(freeView.container.textContent).not.toContain("Kết nối");
+    expect(freeView.container.textContent).not.toContain("Remote access");
     expect(freeView.container.querySelector('[data-testid="general-panel"]')).not.toBeNull();
     expect(freeView.container.querySelector('[data-testid="remote-settings-panel"]')).toBeNull();
     // Brand invariant on rendered Settings DOM
@@ -206,25 +214,25 @@ describe("VNBot 0.5.1 web user scenarios", () => {
       isMachineOwner: true,
       canCreateSpace: true,
     });
-    expect(teamView.container.textContent).toContain("Kết nối");
+    expect(teamView.container.textContent).toContain("Remote access");
     expect(
       teamView.container.querySelector('[data-testid="remote-settings-panel"]'),
     ).not.toBeNull();
     await teamView.unmount();
 
-    // A guest on a Team host never sees Kết nối or Updates even when edition is team.
+    // A guest on a Team host never sees Remote access or Updates even when edition is team.
     setRemoteEdition("team");
     const guestView = await renderSettings({
       section: "connection",
       isMachineOwner: false,
       canCreateSpace: false,
     });
-    expect(guestView.container.textContent).not.toContain("Kết nối");
+    expect(guestView.container.textContent).not.toContain("Remote access");
     expect(guestView.container.textContent).not.toContain("Updates");
     await guestView.unmount();
   });
 
-  it("refuses hosted web app access for Free users on 403 WEB_APP_NOT_INCLUDED and renders DesktopOnlyPage without rakazo branding", async () => {
+  it("refuses hosted web app access for Free users on 403 WEB_APP_NOT_INCLUDED and renders DesktopOnlyPage without rakazo or Cloud Free branding", async () => {
     // Non-matching 403 does not trigger desktop-only lockout.
     await noteWebAppAccess(
       new Response(JSON.stringify({ json: { code: "FORBIDDEN" } }), { status: 403 }),
@@ -237,9 +245,42 @@ describe("VNBot 0.5.1 web user scenarios", () => {
     expect(webAppRefused()).toBe(true);
 
     const view = await renderNode(<DesktopOnlyPage />);
-    expect(view.container.textContent).toContain("Use VNBot on your computer");
-    expect(view.container.textContent?.toLowerCase()).not.toContain("rakazo");
+    const text = view.container.textContent ?? "";
+    expect(text).toContain("Use VNBot on your computer");
+    expect(text.toLowerCase()).toContain("account without a cloud plan");
+    expect(text.toLowerCase()).toContain("coming soon");
+    expect(text.toLowerCase()).not.toContain("cloud free");
+    expect(text.toLowerCase()).not.toContain("rakazo");
+
+    const anchors = Array.from(view.container.querySelectorAll("a")).map((a) =>
+      a.getAttribute("href"),
+    );
+    expect(anchors).toContain("https://vnbot.run/#tai-ve");
+    expect(anchors).toContain("https://vnbot.run/support/");
+    expect(anchors).toContain("https://zalo.me/g/qd14ki3pghxb5u3enjxh");
+
+    const buttons = Array.from(view.container.querySelectorAll("button")).map((b) => b.textContent);
+    expect(buttons).toContain("Retry");
+    expect(buttons).toContain("Log out");
     await view.unmount();
+  });
+
+  it("allows refused web users to access share, invite, billing, download, public page, and password-reset bypass routes", () => {
+    for (const allowed of [
+      "/share/bot/tok-123",
+      "/invite/inv-abc",
+      "/join/inv-1",
+      "/billing/pay/ord-1",
+      "/tai-app",
+      "/p/slug-tok",
+      "/reset-password",
+    ]) {
+      expect(allowsRefusedWebUserRoute(allowed)).toBe(true);
+    }
+
+    for (const locked of ["/app", "/app/space-1", "/settings", "/"]) {
+      expect(allowsRefusedWebUserRoute(locked)).toBe(false);
+    }
   });
 
   it("shows invited Team host with Được mời badge on the portal and empty state when uninvited", async () => {

@@ -160,11 +160,16 @@ export function useSidebarUpdate() {
 }
 
 export function DesktopUpdateSection() {
+  const { i18n } = useLingui();
   const updates = useContext(UpdatesContext);
   if (!updates?.state) return null;
   const { state, busy, error, act, confirmedCheck } = updates;
   const ready = state.phase === "ready";
   const downloading = state.phase === "available" || state.phase === "downloading";
+  const debianDownload =
+    "debianDownload" in state && state.debianDownload === "https://vnbot.run/#tai-ve"
+      ? state.debianDownload
+      : null;
   return (
     <section
       data-testid="desktop-update-settings"
@@ -175,21 +180,27 @@ export function DesktopUpdateSection() {
       </SectionHeading>
       <div className="mt-3 flex items-center justify-between gap-3">
         <span className="text-body text-muted-foreground">v{state.currentVersion}</span>
-        <Button
-          variant="outline"
-          disabled={busy || downloading || state.phase === "checking"}
-          onClick={() => void act(ready ? "install" : "check")}
-        >
-          {ready ? (
-            <Trans>Restart to update</Trans>
-          ) : downloading ? (
-            <Trans>Downloading…</Trans>
-          ) : busy || state.phase === "checking" ? (
-            <Trans>Checking…</Trans>
-          ) : (
-            <Trans>Check for updates</Trans>
-          )}
-        </Button>
+        {debianDownload ? (
+          <a className="text-body underline" href={debianDownload} target="_blank" rel="noreferrer">
+            {i18n?.locale === "vi" ? "Tải bộ cài .deb" : <Trans>Download .deb installer</Trans>}
+          </a>
+        ) : (
+          <Button
+            variant="outline"
+            disabled={busy || downloading || state.phase === "checking"}
+            onClick={() => void act(ready ? "install" : "check")}
+          >
+            {ready ? (
+              <Trans>Restart to update</Trans>
+            ) : downloading ? (
+              <Trans>Downloading…</Trans>
+            ) : busy || state.phase === "checking" ? (
+              <Trans>Checking…</Trans>
+            ) : (
+              <Trans>Check for updates</Trans>
+            )}
+          </Button>
+        )}
       </div>
       <p role="status" className="mt-2 text-body text-muted-foreground">
         {error ??
@@ -200,6 +211,115 @@ export function DesktopUpdateSection() {
             <Trans>Up to date</Trans>
           ) : null)}
       </p>
+      <DesktopDiagnostics />
     </section>
+  );
+}
+
+function DesktopDiagnostics() {
+  const { i18n, t } = useLingui();
+  const bridge = desktopBridge();
+  const diagnose = bridge && "diagnostics" in bridge && bridge.diagnostics;
+  const [report, setReport] = useState<{
+    api: unknown;
+    database: unknown;
+    worker: unknown;
+    remote: unknown;
+    supportText: string;
+  } | null>(null);
+  const [checking, setChecking] = useState(false);
+  const vi = i18n?.locale === "vi";
+  if (typeof diagnose !== "function") return null;
+
+  async function check() {
+    if (typeof diagnose !== "function" || checking) return;
+    setChecking(true);
+    try {
+      const result: unknown = await diagnose(report !== null);
+      if (
+        result &&
+        typeof result === "object" &&
+        "api" in result &&
+        "database" in result &&
+        "worker" in result &&
+        "remote" in result &&
+        "supportText" in result &&
+        typeof result.supportText === "string"
+      ) {
+        setReport({
+          api: result.api,
+          database: result.database,
+          worker: result.worker,
+          remote: result.remote,
+          supportText: result.supportText,
+        });
+      } else {
+        toast.error(t`Could not check VNBot. Try again.`);
+      }
+    } catch {
+      toast.error(t`Could not check VNBot. Try again.`);
+    } finally {
+      setChecking(false);
+    }
+  }
+  const label = (status: unknown) => {
+    if (status === "up") return vi ? "Hoạt động" : t`Available`;
+    if (status === "down") return vi ? "Gián đoạn" : t`Unavailable`;
+    if (status === "restarting") return vi ? "Đang khởi động lại" : t`Restarting`;
+    return vi ? "Chưa xác định" : t`Unknown`;
+  };
+
+  return (
+    <div className="mt-3">
+      <Button size="sm" variant="ghost" disabled={checking} onClick={() => void check()}>
+        {checking
+          ? vi
+            ? "Đang kiểm tra…"
+            : t`Checking…`
+          : report
+            ? vi
+              ? "Thử lại"
+              : t`Retry`
+            : vi
+              ? "Tự kiểm tra"
+              : t`Self-diagnosis`}
+      </Button>
+      {report && (
+        <>
+          <dl
+            className="grid grid-cols-2 gap-x-3 text-body text-muted-foreground"
+            aria-live="polite"
+          >
+            <dt>{vi ? "Dịch vụ trên máy" : t`Local service`}</dt>
+            <dd>{label(report.api)}</dd>
+            <dt>{vi ? "Cơ sở dữ liệu" : t`Database`}</dt>
+            <dd>{label(report.database)}</dd>
+            <dt>{vi ? "Tác vụ nền" : t`Background worker`}</dt>
+            <dd>{label(report.worker)}</dd>
+            <dt>{vi ? "Mạng" : t`Network`}</dt>
+            <dd>{label(report.remote)}</dd>
+          </dl>
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() => {
+              void bridge?.clipboard?.writeText(report.supportText).then(
+                (copied) => {
+                  if (copied)
+                    toast.success(vi ? "Đã sao chép thông tin hỗ trợ." : t`Support info copied.`);
+                  else
+                    toast.error(
+                      vi ? "Chưa sao chép được thông tin hỗ trợ." : t`Could not copy support info.`,
+                    );
+                },
+                () => toast.error(t`Could not copy support info.`),
+              );
+            }}
+          >
+            {vi ? "Sao chép thông tin hỗ trợ" : t`Copy support info`}
+          </Button>
+        </>
+      )}
+    </div>
   );
 }

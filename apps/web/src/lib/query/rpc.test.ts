@@ -136,6 +136,48 @@ describe("unavailable space", () => {
     expect(items.get("rakazo:space-id")).toBe("work-home");
     expect(reload).not.toHaveBeenCalled();
   });
+
+  it("clears a removed space without reloading when reload is false", async () => {
+    const { items, reload } = browser("space-gone", ["home"]);
+    await leaveUnavailableSpace("space-gone", { reload: false });
+    expect(items.has("rakazo:space-id")).toBe(false);
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  it("waits for document load before reloading when the page is still loading", async () => {
+    const { items, reload } = browser("space-gone", ["home"]);
+    const loadListeners: Array<() => void> = [];
+    vi.stubGlobal("window", {
+      ...window,
+      addEventListener: vi.fn((event: string, listener: () => void) => {
+        if (event === "load") loadListeners.push(listener);
+      }),
+    });
+    vi.stubGlobal("document", { readyState: "loading" });
+
+    const pending = leaveUnavailableSpace("space-gone");
+    await vi.waitFor(() => expect(loadListeners).toHaveLength(1));
+    expect(items.has("rakazo:space-id")).toBe(false);
+    expect(reload).not.toHaveBeenCalled();
+
+    loadListeners[0]!();
+    await pending;
+    expect(reload).toHaveBeenCalledOnce();
+  });
+
+  it("suppresses reload on 401 when suppressUnavailableSpaceReload is set", async () => {
+    const { items, reload } = browser("space-gone", ["home"]);
+    const fetch = vi.fn(async () =>
+      Response.json({ json: { code: "UNAUTHORIZED", status: 401 } }, { status: 401 }),
+    );
+    vi.stubGlobal("fetch", fetch);
+
+    await expect(
+      rpc.me(undefined, { context: { suppressUnavailableSpaceReload: true } }),
+    ).rejects.toMatchObject({ status: 401 });
+    expect(items.get("rakazo:space-id")).toBe("space-gone");
+    expect(reload).not.toHaveBeenCalled();
+  });
 });
 
 describe("space selection storage", () => {

@@ -1,6 +1,7 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import type { Routine, RoutineEmailSenders } from "@rakazo/contracts";
 import { ROUTINE_WATCH_MIN_MINUTES } from "@rakazo/contracts";
+import { isPublicEmailDomain } from "@rakazo/core";
 import {
   Button,
   cn,
@@ -260,7 +261,8 @@ export function EmailTriggerCard({
 }) {
   const { t } = useLingui();
   const ownerEmail = authClient.useSession().data?.user.email ?? "";
-  const ownerDomain = ownerEmail.slice(ownerEmail.lastIndexOf("@") + 1);
+  const ownerDomain = ownerEmail.trim().split("@")[1]?.toLowerCase();
+  const publicDomain = ownerDomain ? isPublicEmailDomain(ownerDomain) : false;
 
   return (
     <div className="rounded-xl border border-border p-3">
@@ -286,12 +288,21 @@ export function EmailTriggerCard({
             <OptionSelect<RoutineEmailSenders>
               aria-label={t`Who can start it`}
               value={senders}
-              onValueChange={onChange}
+              onValueChange={(next) => {
+                if (next === "owner" || !publicDomain) onChange(next);
+              }}
               options={[
                 { value: "owner", label: t`Only me` },
-                { value: "domain", label: t`Anyone at @${ownerDomain}` },
+                { value: "domain", label: t`Anyone at @${ownerDomain}`, disabled: publicDomain },
               ]}
             />
+          ) : null}
+          {publicDomain ? (
+            <p className="text-body-sm text-muted-foreground">
+              <Trans>
+                Anyone can register at this email provider. Use only your exact sender address.
+              </Trans>
+            </p>
           ) : null}
         </div>
       ) : null}

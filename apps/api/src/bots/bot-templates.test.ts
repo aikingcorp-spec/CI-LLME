@@ -1,7 +1,7 @@
 import type { ConnectionCatalogItem } from "@rakazo/contracts";
 import { AgentImportCreateInput } from "@rakazo/contracts";
 import { findBotTemplate } from "@rakazo/core";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { managedAppCatalog } from "../account/onboarding.js";
 import { templateAppCards } from "./bot-templates.js";
 
@@ -52,4 +52,35 @@ it("leaves out a managed provider whose catalog never answers", async () => {
   await expect(managedAppCatalog(connectors, actor, "test", undefined, 20)).resolves.toEqual([
     gmail,
   ]);
+});
+
+it("refuses install and update RPC services before writing an unavailable edition", async () => {
+  const { createBotFromTemplate, updateFromTemplate } = await import("./bot-templates.js");
+  const feed = {
+    version: 1,
+    templates: [
+      { ...findBotTemplate("morning-briefing")!, category: "Office", requiredPlan: "pro" },
+    ],
+  };
+  vi.stubEnv("VNBOT_BOT_CATALOG_URL", "https://example.test/access-check");
+  vi.stubGlobal("fetch", async () => Response.json(feed));
+  const actor = {
+    userId: "example-user",
+    spaceId: "example-space",
+    email: "example@example.test",
+    isDeploymentOwner: false,
+  };
+  const denied = () => ({ install: false, updates: false, reason: "preview" });
+  const input = { templateId: feed.templates[0]!.id, version: 1 };
+  try {
+    await expect(
+      createBotFromTemplate({} as never, async () => [], actor, input, denied),
+    ).rejects.toMatchObject({ kind: "FORBIDDEN" });
+    await expect(
+      updateFromTemplate({} as never, actor, { ...input, botId: "example-bot" }, denied),
+    ).rejects.toMatchObject({ kind: "FORBIDDEN" });
+  } finally {
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  }
 });

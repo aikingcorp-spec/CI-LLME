@@ -91,6 +91,7 @@ function groupRun() {
         scratchpadItem: { findMany: vi.fn(async () => []) },
         taughtSkill: { findMany: vi.fn(async () => []) },
         agentSkill: { findMany: vi.fn(async () => []) },
+        capabilityInstall: { findFirst: vi.fn(async () => null) },
       },
       jobs: { cancel: vi.fn(async () => undefined) },
       events: { append: vi.fn(async () => undefined) },

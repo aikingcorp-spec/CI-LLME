@@ -1,7 +1,7 @@
 import type { NotificationMessage } from "@rakazo/adapter-kit";
 import { describe, expect, it, vi } from "vitest";
 import type { ExecutorDeps } from "../executor/executor-deps.js";
-import { notifyMemberMessage, notifyRun } from "./run-notifications.js";
+import { delegatedRequestFailedText, notifyMemberMessage, notifyRun } from "./run-notifications.js";
 
 vi.mock("../../notifications/notification-identity.js", () => ({
   notificationIdentity: async () => undefined,
@@ -229,5 +229,15 @@ describe("notifications in a shared Space", () => {
       expect(send).not.toHaveBeenCalled();
       expect(publish).not.toHaveBeenCalled();
     }
+  });
+});
+
+describe("delegatedRequestFailedText localization", () => {
+  it.each([
+    ["vi", "Không thể hoàn tất yêu cầu được giao: Quá thời gian chờ"],
+    [null, "Không thể hoàn tất yêu cầu được giao: Quá thời gian chờ"],
+    ["en", "Could not complete the delegated request: Quá thời gian chờ"],
+  ] as const)("formats delegated failure message for %s", (locale, expected) => {
+    expect(delegatedRequestFailedText(locale, "Quá thời gian chờ")).toBe(expected);
   });
 });

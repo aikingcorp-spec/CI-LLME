@@ -59,3 +59,7 @@ mail.private.json
 
 # Private marketing pages, cloned in by apps/www/scripts/clone-marketing.sh
 apps/www/src/marketing/
+
+# Crash core dumps and local visual QC captures
+/core
+apps/www/landing-v2/.qc-*.png

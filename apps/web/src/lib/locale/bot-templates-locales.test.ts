@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { BOT_TEMPLATES } from "@rakazo/core";
 import { describe, expect, it } from "vitest";
-import { UI_LOCALES } from "./ui-locale";
+import { PICKER_LOCALES } from "./ui-locale";
 
 /** A string used only by these files belongs to bot templates. */
 const TEMPLATE_DIR = "apps/web/src/components/bot-templates/";
@@ -45,7 +45,7 @@ describe("bot template translations", () => {
       )
       .map((entry) => entry.id);
     expect(ids.length).toBeGreaterThanOrEqual(20);
-    for (const locale of UI_LOCALES.filter((item) => item !== "en" && item !== "vi")) {
+    for (const locale of PICKER_LOCALES) {
       const texts = new Map(catalog(locale).map((entry) => [entry.id, entry.text]));
       const blank = ids.filter((id) => !texts.get(id));
       expect(blank, locale).toEqual([]);

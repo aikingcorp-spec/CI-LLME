@@ -239,6 +239,7 @@ export async function verifyPhoneAndGrantTrial(
     code: string;
     trialDays: number;
     standardMonthlyAmount: number;
+    scheduleEnd?: (tx: Prisma.TransactionClient, endsAt: Date) => Promise<void>;
     now?: Date;
   },
 ): Promise<VerifyPhoneTrialResult> {
@@ -412,6 +413,7 @@ export async function verifyPhoneAndGrantTrial(
         update: { mode: "byok" },
       });
 
+      await input.scheduleEnd?.(tx, trialEndsAt);
       await markOwnersTrialUsed(tx, { id: input.organizationId });
 
       return {

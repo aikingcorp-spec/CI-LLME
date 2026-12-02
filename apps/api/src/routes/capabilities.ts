@@ -4,14 +4,13 @@ import {
   applyMcpSourcePreset,
   createPluginMarketplace,
   isTransientFetchError,
-  pluginPreviewDto,
   prepareApiInstall,
   prepareGraphqlInstall,
   previewPluginInstall,
   verifyMcpInstall,
 } from "@rakazo/adapters";
-import type { Actor } from "@rakazo/contracts";
-import { ConnectionSetupError } from "@rakazo/contracts";
+import type { Actor, PluginRuntime, PluginRuntimePolicy } from "@rakazo/contracts";
+import { ConnectionSetupError, PLUGIN_LOCAL_NOTICE, PluginRuntimeSchema } from "@rakazo/contracts";
 import {
   ClientError,
   comparePlugins,
@@ -22,14 +21,19 @@ import {
 import type { Prisma } from "@rakazo/db";
 import { AVAILABILITY_SELECT, availableInSpace, itemSecretIn, spaceAvailability } from "@rakazo/db";
 import { requireAdmin } from "../auth/admins.js";
+import { pluginEnvironment } from "../env.js";
 import { searchIntegrationCatalog } from "../integrations/integration-catalog.js";
 import { assertMcpRemoteEndpoint, mayUsePrivateEndpoint } from "../integrations/mcp-servers.js";
+import type { PluginInstallDeps } from "../integrations/plugin-installs.js";
 import {
+  checkPluginUpdates,
+  describePlugin,
   installConfig,
   installPlugin,
   lockPluginInstalls,
   rethrowUnlessPluginSourceFailed,
   setPluginParts,
+  updatePlugin,
 } from "../integrations/plugin-installs.js";
 import {
   approvedPluginEntries,
@@ -40,7 +44,69 @@ import type { RouterContext } from "./context.js";
 
 export function capabilitiesRoutes(ctx: RouterContext) {
   const { deps, removeMcpServerInTransaction, authed } = ctx;
-  const pluginMarketplace = createPluginMarketplace(deps.pluginMarketplaceRead);
+  const plugins = pluginEnvironment();
+  const pluginMarketplace = createPluginMarketplace(
+    deps.pluginMarketplaceRead,
+    plugins.registryUrl,
+  );
+  const runtime: PluginRuntime =
+    deps.billing || deps.issueRemoteEnter || deps.remoteAccess || plugins.hostedDeployment
+      ? "cloud"
+      : deps.env?.desktopHostChoiceEnabled
+        ? "desktop"
+        : "self-host";
+  const privateEndpoints = runtime !== "cloud" && mayUsePrivateEndpoint(deps);
+  const localAddons = privateEndpoints && plugins.allowLocalAddons;
+  function runtimeStatus(policy: PluginRuntimePolicy) {
+    const local = policy.experimental || policy.localOnly;
+    return {
+      runtimeNotice: local ? PLUGIN_LOCAL_NOTICE : undefined,
+      supportedHere:
+        (!local || localAddons) && (!policy.runtimes || policy.runtimes.includes(runtime)),
+    };
+  }
+  const pluginDeps: PluginInstallDeps = {
+    prisma: deps.prisma,
+    secrets: deps.secrets,
+    fetcher: deps.pluginRepoFetcher,
+    assertEndpoint: (endpoint) => {
+      if (new URL(endpoint).protocol === "http:" && !localAddons)
+        throw new ClientError("FORBIDDEN", PLUGIN_LOCAL_NOTICE);
+      return assertMcpRemoteEndpoint(endpoint, {
+        ...deps,
+        env: { ...deps.env, mcpAllowPrivateEndpoint: privateEndpoints },
+      });
+    },
+    previewPolicy: async (plugin, saved) => {
+      const { installedSource } = describePlugin(plugin);
+      const lookup = await pluginMarketplace.externalEntryStatus(installedSource);
+      if (lookup.status === "unavailable" && runtime === "cloud")
+        throw new ClientError(
+          "FORBIDDEN",
+          "Không thể xác minh chính sách cài đặt từ AIKING Plugin Registry lúc này.",
+        );
+      // On desktop and self-host, repository manifests and saved policy still apply during a catalog outage.
+      const entry = lookup.status === "ok" ? lookup.entry : undefined;
+      const runtimePolicies = [plugin.runtimes, entry?.runtimes, saved?.runtimes];
+      const policy = {
+        experimental:
+          plugin.experimental || entry?.experimental || saved?.experimental || undefined,
+        localOnly: plugin.localOnly || entry?.localOnly || saved?.localOnly || undefined,
+        runtimes: runtimePolicies.some(Boolean)
+          ? PluginRuntimeSchema.options.filter((value) =>
+              runtimePolicies.every((allowed) => !allowed || allowed.includes(value)),
+            )
+          : undefined,
+      };
+      const { runtimeNotice, supportedHere } = runtimeStatus(policy);
+      if (!supportedHere)
+        throw new ClientError(
+          "FORBIDDEN",
+          runtimeNotice ?? "Plugin is unavailable on this deployment",
+        );
+      return { ...policy, runtimeNotice, ...(entry ? { registry: entry.registry } : {}) };
+    },
+  };
   /** Removes an install and, for a plugin, the servers, secrets and skills it added. */
   const removeInstall = async (actor: Actor, id: string) => {
     const notify: Array<{ threadId: string; seq: number }> = [];
@@ -49,7 +115,7 @@ export function capabilitiesRoutes(ctx: RouterContext) {
       // miss a connector committed meanwhile and leave its secret behind.
       await lockPluginInstalls(tx, actor);
       const existing = await tx.capabilityInstall.findFirst({
-        where: { id, ...availableInSpace(actor) },
+        where: { id, botId: null, ...availableInSpace(actor) },
       });
       if (!existing) return;
       if (existing.kind === "plugin") {
@@ -83,12 +149,18 @@ export function capabilitiesRoutes(ctx: RouterContext) {
           pluginMarketplace.catalog(input.query),
           approvedPluginEntries(deps.prisma),
         ]);
-        // A plugin also listed by another registry shows once, as the version we reviewed.
-        const reviewed = new Set(approved.map((entry) => entry.installedSource));
+        const official = catalog.entries.filter((entry) => entry.registry === "AIKING");
+        const externalSources = new Set(official.map((entry) => entry.installedSource));
+        const reviewed = new Set([...approved, ...official].map((entry) => entry.installedSource));
         return {
           ...catalog,
           entries: [
-            ...approved.filter((entry) => matchesPluginQuery(entry, input.query)),
+            ...official.map((entry) => ({ ...entry, ...runtimeStatus(entry) })),
+            ...approved.filter(
+              (entry) =>
+                !externalSources.has(entry.installedSource) &&
+                matchesPluginQuery(entry, input.query),
+            ),
             ...catalog.entries.filter((entry) => !reviewed.has(entry.installedSource)),
           ].sort(comparePlugins),
         };
@@ -105,7 +177,7 @@ export function capabilitiesRoutes(ctx: RouterContext) {
     capabilities: {
       list: authed.capabilities.list.handler(async ({ context }) => {
         const rows = await deps.prisma.capabilityInstall.findMany({
-          where: availableInSpace(context.actor),
+          where: { ...availableInSpace(context.actor), botId: null },
           include: { availableIn: AVAILABILITY_SELECT },
         });
         return rows.map((row) => ({
@@ -137,17 +209,7 @@ export function capabilitiesRoutes(ctx: RouterContext) {
       }),
       install: authed.capabilities.install.handler(async ({ context, input }) => {
         if (input.kind === "plugin") {
-          return installPlugin(
-            {
-              prisma: deps.prisma,
-              secrets: deps.secrets,
-              fetcher: deps.pluginRepoFetcher,
-              assertEndpoint: (endpoint) => assertMcpRemoteEndpoint(endpoint, deps),
-            },
-            context.actor,
-            input,
-            context.signal,
-          );
+          return installPlugin(pluginDeps, context.actor, input, context.signal);
         }
         let source = input.source.trim();
         let config = input.config;
@@ -182,7 +244,7 @@ export function capabilitiesRoutes(ctx: RouterContext) {
             credential,
             signal: context.signal,
             remote: deps.remoteConnectors,
-            allowPrivateEndpoint: mayUsePrivateEndpoint(deps),
+            allowPrivateEndpoint: privateEndpoints,
           });
           config = verified.config;
         }
@@ -193,7 +255,7 @@ export function capabilitiesRoutes(ctx: RouterContext) {
             credential,
             signal: context.signal,
             remote: deps.remoteConnectors,
-            allowPrivateEndpoint: mayUsePrivateEndpoint(deps),
+            allowPrivateEndpoint: privateEndpoints,
           });
           source = prepared.source;
           config = prepared.config;
@@ -205,7 +267,7 @@ export function capabilitiesRoutes(ctx: RouterContext) {
             credential,
             signal: context.signal,
             remote: deps.remoteConnectors,
-            allowPrivateEndpoint: mayUsePrivateEndpoint(deps),
+            allowPrivateEndpoint: privateEndpoints,
           });
           source = prepared.source;
           config = prepared.config;
@@ -270,19 +332,18 @@ export function capabilitiesRoutes(ctx: RouterContext) {
             signal: context.signal,
             fetcher: deps.pluginRepoFetcher,
           });
-          for (const server of preview.mcpServers) {
-            await assertMcpRemoteEndpoint(server.endpoint, deps);
-          }
+          const policy = await pluginDeps.previewPolicy?.(preview);
+          for (const server of preview.mcpServers) await pluginDeps.assertEndpoint(server.endpoint);
           // Browse lists only plugins that install completely; one that turns out partial leaves it.
           if (preview.skipped.some((part) => part.kind !== "unsupported_field"))
             pluginMarketplace.markUnreadable(input.source);
           else pluginMarketplace.clearUnreadable(input.source);
           return {
-            ...pluginPreviewDto(preview),
-            pinnedSource: `${preview.source.gitUrl}@${preview.resolvedSha}${preview.source.subdir ? `#${preview.source.subdir}` : ""}`,
-            installedSource: `${preview.source.gitUrl}${preview.source.subdir ? `#${preview.source.subdir}` : ""}`,
+            ...describePlugin(preview),
+            ...policy,
           };
         } catch (error) {
+          if (error instanceof ClientError) throw error;
           // An endpoint the plugin names that is refused is about the plugin too.
           if (!(error instanceof ConnectionSetupError))
             rethrowUnlessPluginSourceFailed(error, context.signal);
@@ -294,6 +355,29 @@ export function capabilitiesRoutes(ctx: RouterContext) {
           );
         }
       }),
+      checkPluginUpdates: authed.capabilities.checkPluginUpdates.handler(({ context, input }) =>
+        checkPluginUpdates(
+          pluginDeps,
+          context.actor,
+          input.id,
+          async (source, registry) => {
+            const entry = await pluginMarketplace.externalEntry(source, true);
+            if (entry) return entry.source;
+            if (registry === "AIKING")
+              throw new ClientError(
+                "BAD_REQUEST",
+                "Could not check the AIKING registry for this plugin",
+              );
+            return (await approvedPluginEntries(deps.prisma)).find(
+              (item) => item.installedSource === source,
+            )?.source;
+          },
+          context.signal,
+        ),
+      ),
+      updatePlugin: authed.capabilities.updatePlugin.handler(({ context, input }) =>
+        updatePlugin(pluginDeps, context.actor, input, context.signal),
+      ),
       remove: authed.capabilities.remove.handler(async ({ context, input }) => {
         await removeInstall(context.actor, input.id);
         return { ok: true as const };
@@ -302,10 +386,7 @@ export function capabilitiesRoutes(ctx: RouterContext) {
         const notify: Array<{ threadId: string; seq: number }> = [];
         const install = await setPluginParts(
           {
-            prisma: deps.prisma,
-            secrets: deps.secrets,
-            fetcher: deps.pluginRepoFetcher,
-            assertEndpoint: (endpoint) => assertMcpRemoteEndpoint(endpoint, deps),
+            ...pluginDeps,
             removeServer: async (tx, server) =>
               notify.push(...(await removeMcpServerInTransaction(tx, context.actor, server))),
           },

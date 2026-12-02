@@ -6,6 +6,7 @@ import {
 } from "@rakazo/contracts";
 import { MODEL_IMAGE_INPUT_ERROR } from "@rakazo/core";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { messages as vi } from "../locales/vi/messages.po";
 import { authErrorText, errorText } from "./user-error.js";
 
 beforeEach(() => {
@@ -101,7 +102,7 @@ describe("a sentence the server wrote", () => {
   const answer = (message: string, status = 400) => Object.assign(new Error(message), { status });
 
   it("keeps unknown provider details out of Vietnamese UI", () => {
-    i18n.load("vi", {});
+    i18n.load("vi", vi);
     i18n.activate("vi");
     expect(
       errorText(answer("Connector gmail is not configured"), "Không thể ủy quyền", "provider"),
@@ -112,7 +113,7 @@ describe("a sentence the server wrote", () => {
   });
 
   it("keeps text the app wrote itself, and technical detail, as before", () => {
-    i18n.load("vi", {});
+    i18n.load("vi", vi);
     i18n.activate("vi");
     expect(errorText(new Error("Đã hủy đăng nhập."), "Không thể kết nối")).toBe(
       "Đã hủy đăng nhập.",
@@ -132,19 +133,28 @@ describe("a sentence the server wrote", () => {
 
 it("names the computer permission setting shown in navigation", () => {
   expect(errorText({ code: "HOST_COMPUTER_PERMISSION_DENIED", message: "refused" })).toContain(
-    "Cài đặt → Máy bot",
+    "Settings → Bot computer",
   );
 });
 
 it.each([
-  ["rate", "Có quá nhiều yêu cầu. Vui lòng thử lại sau."],
-  ["key", "Khóa API không hợp lệ. Hãy kiểm tra lại kết nối."],
-  ["credit", "Dịch vụ đã hết hạn mức."],
-  ["timeout", "Dịch vụ phản hồi quá chậm. Vui lòng thử lại."],
-  ["access", "Bạn chưa cấp đủ quyền cho kết nối này."],
-  ["unknown", "Đã xảy ra lỗi. Vui lòng thử lại."],
-])("E04/E05 shows a Vietnamese message for %s", (code, expected) => {
-  i18n.load("vi", {});
+  ["rate", "Too many requests. Try again later.", "Có quá nhiều yêu cầu. Vui lòng thử lại sau."],
+  [
+    "key",
+    "The API key is invalid. Check the connection.",
+    "Khóa API không hợp lệ. Hãy kiểm tra lại kết nối.",
+  ],
+  ["credit", "The service has run out of credit.", "Dịch vụ đã hết hạn mức."],
+  [
+    "timeout",
+    "The service took too long to respond. Try again.",
+    "Dịch vụ phản hồi quá chậm. Vui lòng thử lại.",
+  ],
+  ["access", "This connection needs more permissions.", "Bạn chưa cấp đủ quyền cho kết nối này."],
+  ["unknown", "Something went wrong. Try again.", "Đã có lỗi xảy ra. Hãy thử lại."],
+])("E04/E05 localizes %s for both languages", (code, english, expected) => {
+  expect(errorText({ code, message: "opaque detail" }, undefined, "provider")).toBe(english);
+  i18n.load("vi", vi);
   i18n.activate("vi");
   expect(
     errorText(
@@ -160,7 +170,7 @@ it.each([
 it("shows the localized phone refusal and the account message supplied by the delivery channel", () => {
   const error = { code: "PHONE_NUMBER_INVALID", message: "invalid" };
   expect(errorText(error)).toBe("Enter a valid phone number.");
-  i18n.load("vi", {});
+  i18n.load("vi", vi);
   i18n.activate("vi");
   expect(errorText(error)).toBe("Số điện thoại không hợp lệ.");
   expect(
@@ -170,4 +180,25 @@ it("shows the localized phone refusal and the account message supplied by the de
       message: "Số này chưa có tài khoản. Vui lòng nhập số khác.",
     }),
   ).toBe("Số này chưa có tài khoản. Vui lòng nhập số khác.");
+});
+
+it.each([
+  ["en", "Billing is not available yet"],
+  ["vi", "Sắp ra mắt"],
+])("localizes disabled prepaid billing in %s", (locale, expected) => {
+  i18n.load("vi", vi);
+  i18n.activate(locale);
+  for (const message of ["Billing is not enabled", "Prepaid billing is not enabled"]) {
+    expect(errorText(Object.assign(new Error(message), { status: 404 }))).toBe(expected);
+    expect(errorText({ code: "NOT_FOUND", message })).toBe(expected);
+    expect(errorText(message, "Fallback", "provider")).toBe(expected);
+  }
+});
+
+it("keeps the Vietnamese server sentence as written", () => {
+  i18n.load("vi", vi);
+  i18n.activate("vi");
+  const message = "Mã đã hết hạn. Hãy yêu cầu mã mới.";
+  expect(errorText(Object.assign(new Error(message), { status: 400 }))).toBe(message);
+  expect(errorText({ code: "HOST_COMPUTER_PERMISSION_DENIED" })).toContain("Cài đặt → Máy bot");
 });

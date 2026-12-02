@@ -13,6 +13,7 @@ const include = [
   "apps/desktop/src/**/*.test.ts",
   "apps/web/src/**/*.test.{ts,tsx}",
   "apps/web/server/**/*.test.ts",
+  "apps/www/src/**/*.test.ts",
   "apps/mobile/{lib,components}/**/*.test.{ts,tsx}",
   "apps/mobile/plugins/**/*.test.js",
   "apps/api/src/**/*.test.ts",
@@ -84,14 +85,18 @@ export default defineConfig({
       },
       // Native-only transitive deps of the renderer contain uncompiled Flow
       // source; stub them out in tests (they never render anyway).
-      ...["react-native-fit-image", "@react-native-vector-icons/material-design-icons"].map(
-        (dep) => ({
-          find: new RegExp(`^${dep.replace(/[/]/g, "\\/")}$`),
-          replacement: fileURLToPath(
-            new URL("./packages/chat-ui/src/native-test-stubs.tsx", import.meta.url),
-          ),
-        }),
-      ),
+      {
+        find: /^react-native-fit-image$/,
+        replacement: fileURLToPath(
+          new URL("./packages/chat-ui/src/native-test-stubs.tsx", import.meta.url),
+        ),
+      },
+      {
+        find: /^@react-native-vector-icons\/material-design-icons$/,
+        replacement: fileURLToPath(
+          new URL("./packages/chat-ui/src/native-test-stubs.tsx", import.meta.url),
+        ),
+      },
     ],
   },
   test: {

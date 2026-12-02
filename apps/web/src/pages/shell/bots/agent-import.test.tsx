@@ -569,9 +569,11 @@ describe("choosing Grok Bot files", () => {
   });
 });
 
+const botFileInput = 'input[type="file"][aria-label="Nhập file bot"]';
+
 it("offers VNBot files beside the assistant imports", async () => {
   await open("Nhập file bot");
-  expect(field<HTMLInputElement>('input[accept="application/json,.json"]')).toBeTruthy();
+  expect(field<HTMLInputElement>(botFileInput).accept).toBe(".vnbot.bot,.json,application/json");
 });
 
 const snapshot = {
@@ -583,20 +585,24 @@ const snapshot = {
   skills: ["First", "Second"].map((name) => ({
     name,
     description: "Guide",
-    content: name + " steps",
+    content: `${name} steps`,
   })),
   routines: [
     { name: "Report", prompt: "Review sales", crons: ["0 8 * * *"], timezone: "Asia/Ho_Chi_Minh" },
   ],
 };
 
-async function chooseBotFile(content: string, size = content.length) {
-  await open("Nhập file bot");
-  const input = field<HTMLInputElement>('input[accept="application/json,.json"]');
+async function readBotFile(content: string, size = content.length) {
+  const input = field<HTMLInputElement>(botFileInput);
   await act(async () => {
     Object.defineProperty(input, "files", { value: [{ size, text: async () => content }] });
     input.dispatchEvent(new Event("change", { bubbles: true }));
   });
+}
+
+async function chooseBotFile(content: string, size = content.length) {
+  await open("Nhập file bot");
+  await readBotFile(content, size);
 }
 
 it("previews instructions, every skill and routine schedule before import", async () => {
@@ -614,11 +620,33 @@ it("previews instructions, every skill and routine schedule before import", asyn
   }
 });
 
+it("clears the selected file and previews a replacement", async () => {
+  await chooseBotFile(JSON.stringify({ format: "vnbot.bot", snapshot }));
+  const oldInput = field<HTMLInputElement>(botFileInput);
+  const reset = [...container!.querySelectorAll("button")].find(
+    (button) => button.textContent === "Chọn file khác",
+  );
+  expect(reset).toBeDefined();
+  await act(async () => reset?.click());
+  const input = field<HTMLInputElement>(botFileInput);
+  expect(input).not.toBe(oldInput);
+  expect(input.value).toBe("");
+  expect(input.disabled).toBe(false);
+  expect(container!.textContent).not.toContain("Ask first");
+  await readBotFile(
+    JSON.stringify({
+      format: "vnbot.bot",
+      snapshot: { ...snapshot, instructions: "Review first" },
+    }),
+  );
+  expect(container!.textContent).toContain("Review first");
+});
+
 it.each([
   ["{", 1, "File bot không hợp lệ."],
   ["{}", BOT_FILE_MAX_BYTES + 1, "File bot quá lớn."],
   [
-    JSON.stringify({ format: "vnbot.bot", snapshot: { ...snapshot, version: 2 } }),
+    JSON.stringify({ format: "vnbot.bot", snapshot: { ...snapshot, version: 3 } }),
     200,
     "Phiên bản file bot chưa được hỗ trợ.",
   ],

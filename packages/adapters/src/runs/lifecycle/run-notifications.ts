@@ -12,7 +12,7 @@ import {
 } from "@rakazo/core";
 import type { PrismaClient, ThreadEvents } from "@rakazo/db";
 import { countUnreadInboxChats, membersSnoozing } from "@rakazo/db";
-import { getLogger } from "@rakazo/logging";
+import { bestEffort, getLogger } from "@rakazo/logging";
 import { notificationIdentity } from "../../notifications/notification-identity.js";
 import { messageBlocksText } from "../assembly/run-replies.prompt.js";
 import type { ExecutorDeps } from "../executor/executor-deps.js";
@@ -305,6 +305,49 @@ export type RunNotificationTitleKey =
   | "{botName} needs approval"
   | "{botName} needs you on the screen"
   | "{botName} failed";
+
+const DELEGATED_REQUEST_FAILED_CATALOGS: Readonly<
+  Record<string, Readonly<Record<string, string>>>
+> = {
+  vi: {
+    "Could not complete the delegated request: {message}":
+      "Không thể hoàn tất yêu cầu được giao: {message}",
+  },
+};
+
+export function delegatedRequestFailedText(savedLocale: unknown, message: string): string {
+  return translateServerCopy(
+    savedLocale,
+    DELEGATED_REQUEST_FAILED_CATALOGS,
+    "Could not complete the delegated request: {message}",
+    { message },
+  );
+}
+
+/** Reads the user's saved locale when the caller did not already load it. */
+export async function readUserLocale(
+  prisma: {
+    user?: {
+      findUnique?: (args: {
+        where: { id: string };
+        select: { locale: true };
+      }) => Promise<{ locale?: string | null } | null>;
+    };
+  },
+  userId: string,
+  label: string,
+  knownLocale?: string | null,
+): Promise<string | null | undefined> {
+  if (knownLocale !== undefined) return knownLocale;
+  const row = await bestEffort(
+    label,
+    prisma.user?.findUnique?.({
+      where: { id: userId },
+      select: { locale: true },
+    }) ?? Promise.resolve(null),
+  );
+  return row?.locale;
+}
 
 export function runNotificationTitle(
   savedLocale: unknown,

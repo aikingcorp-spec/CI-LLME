@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import type { HostScreen } from "@rakazo/adapters/host-screen";
 import { startUserDeviceClient } from "@rakazo/adapters/user-device-client";
@@ -27,7 +27,9 @@ import { chooseLinuxKeyring, deviceTokenCipher } from "./auth/device-token-ciphe
 import { associatedPasskeyRpIds } from "./auth/passkeys.js";
 import { installSessionPermissions } from "./auth/session-permissions.js";
 import { createUserDeviceAccess, deviceName } from "./auth/user-device.js";
+import { desktopDiagnostics, noteDiagnosticError } from "./desktop-diagnostics.js";
 import { appWindowTargets, desktop, permissionTarget } from "./desktop-state.js";
+import { classifyHttpFailure, classifyNetworkFailure } from "./diagnostic-report.js";
 import { localSignInRequest, proveCentralMailbox, sendFirstRunCode } from "./first-run-email.js";
 import { openFirstRunLocalStack } from "./first-run-open.js";
 import { createLocaleHandler, errorDetail, startDesktopLocale, t, withDetail } from "./i18n.js";
@@ -103,9 +105,14 @@ import {
   stopStackLeftBehind,
 } from "./this-computer/stop-local-stack.js";
 import type { ElectronAutoUpdater } from "./updates/auto-update.js";
-import { DesktopUpdateController } from "./updates/auto-update.js";
-import { verifyDownloadedLinuxUpdate } from "./updates/linux-update-signature.js";
-import { applicationMenuInstaller, followUpdateState, installUpdate } from "./windows/app-menu.js";
+import { DEBIAN_DOWNLOAD_URL, DesktopUpdateController } from "./updates/auto-update.js";
+import { linuxUpdateMode, verifyDownloadedLinuxUpdate } from "./updates/linux-update-signature.js";
+import {
+  applicationMenuInstaller,
+  confirmUpdateRestart,
+  followUpdateState,
+  installUpdate,
+} from "./windows/app-menu.js";
 import { createAppOpener } from "./windows/app-opener.js";
 import {
   createWindow,
@@ -133,12 +140,25 @@ let monitoringTargetUrl: string | undefined;
 let stopMonitoringSession: (() => void) | undefined;
 const appOpener = createAppOpener(openAppOnce);
 const reportsErrors = desktopReportsErrors(app.isPackaged);
+const updateMode = linuxUpdateMode(process.platform, process.env.APPIMAGE);
+const updatesDisabled =
+  process.env.RAKAZO_DISABLE_AUTO_UPDATE === "1" || process.env.RAKAZO_DESKTOP_SMOKE === "1";
+const manualLinuxUpdates = app.isPackaged && !updatesDisabled && updateMode === "manual";
+let manualDebianUpdate = false;
+if (manualLinuxUpdates) {
+  try {
+    manualDebianUpdate =
+      readFileSync(path.join(process.resourcesPath, "package-type"), "utf8").trim() === "deb";
+  } catch {
+    // Unpacked Linux builds have no installer type marker.
+  }
+}
 const updaterEnvironment = {
   // A `--dir` build has no update feed to read.
   packaged: app.isPackaged && existsSync(path.join(process.resourcesPath, "app-update.yml")),
   version: app.getVersion(),
-  disabled:
-    process.env.RAKAZO_DISABLE_AUTO_UPDATE === "1" || process.env.RAKAZO_DESKTOP_SMOKE === "1",
+  disabled: updatesDisabled || updateMode === "manual",
+  manualDebianUpdate,
 };
 let hostScreen: HostScreen | undefined;
 markOnce("rk:main:module-evaluated");
@@ -455,15 +475,24 @@ app.whenReady().then(async () => {
     // Loaded only when a packaged build actually checks for updates.
     async () => {
       const module = await import("electron-updater");
-      return (module.default ?? module).autoUpdater as unknown as ElectronAutoUpdater;
+      const updaters = module.default ?? module;
+      // The AppImage launch environment takes precedence over the bundled package-type marker.
+      const updater =
+        updateMode === "signed-appimage" ? new updaters.AppImageUpdater() : updaters.autoUpdater;
+      return updater as unknown as ElectronAutoUpdater;
     },
     undefined,
     () => {
       desktop.quitting = false;
     },
-    process.platform === "linux"
-      ? (update) => verifyDownloadedLinuxUpdate(update, (url, signal) => net.fetch(url, { signal }))
+    // electron-updater's getFeedURL returns a deprecation message. Use the official signature URL.
+    updateMode === "signed-appimage"
+      ? ({ version, downloadedFile }) =>
+          verifyDownloadedLinuxUpdate({ version, downloadedFile }, (url, signal) =>
+            net.fetch(url, { signal }),
+          )
       : undefined,
+    confirmUpdateRestart,
   );
   const nativeBundle = nativeBundleDirectory({
     packaged: app.isPackaged,
@@ -660,10 +689,11 @@ app.whenReady().then(async () => {
     return;
   }
   desktop.currentSetup = await readSetup(userDataDir);
+  const forceSetup = ["1", "picker"].includes(process.env.RAKAZO_FORCE_SETUP ?? "");
   const target = resolveStartupTarget({
     envUrl: process.env.RAKAZO_WEB_URL,
     saved: desktop.currentSetup,
-    forceSetup: process.env.RAKAZO_FORCE_SETUP === "1",
+    forceSetup,
   });
   if (process.env.RAKAZO_PERFORMANCE_CLEAR_CACHE === "1") {
     const cacheSessions = new Set<Session>([session.defaultSession]);
@@ -762,9 +792,26 @@ app.whenReady().then(async () => {
     showSetupWindow(null, destination === "cloud" && isManagedComputerRequest(event));
   });
   registerWindowControls();
-  const updateState = () => desktop.desktopUpdater.state();
+  handleIpc("desktop.diagnostics", async (event, retry) => {
+    const stack = desktop.localStack;
+    if (retry === true && stack instanceof NativeStackController) await stack.retryWorker();
+    const local = stack instanceof NativeStackController ? await stack.diagnostics() : null;
+    if (!sentFrom("app", event)) return null;
+    return desktopDiagnostics(local, stack.state().phase === "failed");
+  });
+  const updateState = () => {
+    const state = desktop.desktopUpdater.state();
+    if (!manualLinuxUpdates) return state;
+    return manualDebianUpdate
+      ? { ...state, debianDownload: DEBIAN_DOWNLOAD_URL }
+      : { ...state, message: t("Download the latest VNBot installer for Linux from vnbot.run.") };
+  };
   handleIpc("desktop.update.state", updateState, updateState);
-  handleIpc("desktop.update.check", () => desktop.desktopUpdater.check(true), updateState);
+  handleIpc(
+    "desktop.update.check",
+    () => (manualLinuxUpdates ? updateState() : desktop.desktopUpdater.check(true)),
+    updateState,
+  );
   handleIpc("desktop.update.download", () => desktop.desktopUpdater.download(), updateState);
   handleIpc("desktop.update.install", () => installUpdate(), updateState);
   const issuerPin = process.env.RAKAZO_IDENTITY_PIN
@@ -793,10 +840,9 @@ app.whenReady().then(async () => {
         const { value } = await resolveSessionForTarget(origin);
         const response = await value.fetch(request.url, request.init);
         await response.arrayBuffer().catch(() => undefined);
-        if (response.status === 429 || response.status >= 500) return "unreachable";
-        return response.ok ? "ok" : "rejected";
-      } catch {
-        return "unreachable";
+        return response.ok ? "ok" : classifyHttpFailure(response.status);
+      } catch (error) {
+        return classifyNetworkFailure(error, net.isOnline());
       }
     },
     stopStackLeftBehind: (previousMode) =>
@@ -833,7 +879,7 @@ app.whenReady().then(async () => {
 
   const nativeFirstRun =
     desktop.localStack instanceof NativeStackController &&
-    process.env.RAKAZO_FORCE_SETUP !== "1" &&
+    !forceSetup &&
     (target.kind === "setup" ||
       (target.source === "saved" && desktop.currentSetup?.mode === "new"));
   if (nativeFirstRun) {
@@ -856,6 +902,7 @@ app.whenReady().then(async () => {
         showSetupWindow(state.message);
       }
     } else {
+      noteDiagnosticError("local-startup");
       showSetupWindow(state.message);
     }
   } else if (target.kind === "setup") {

@@ -162,6 +162,17 @@ function centralAuth(local: Extract<IdentityExchangeConfig, { kind: "local" }>) 
       const payload: unknown = await response.json().catch(() => null);
       const code = isRecord(payload) && typeof payload.code === "string" ? payload.code : undefined;
       if (response.status === 403 && code === EMAIL_NOT_INVITED) throw notInvited();
+      if (response.status === 503 && path === "/email-otp/send-verification-otp") {
+        throw new APIError("SERVICE_UNAVAILABLE", {
+          code: "EMAIL_DELIVERY_UNAVAILABLE",
+          message: "Could not send the sign-in code. Try again shortly.",
+        });
+      }
+      if (response.status === 503 && path === "/sign-in/email-otp") {
+        throw new APIError("SERVICE_UNAVAILABLE", {
+          message: "Sign-in is temporarily unavailable. Try again shortly.",
+        });
+      }
       if ((code && FORWARDED_OTP_CODES.has(code)) || response.status === 429) {
         const status = response.status >= 400 && response.status <= 599 ? response.status : 400;
         const message =

@@ -83,6 +83,8 @@ export function refreshOrganizationReads(): Promise<void> {
     predicate: ({ queryKey }) =>
       queryKey.includes("organizations/list") ||
       queryKey.includes("organizations/members/list") ||
+      queryKey.includes("billing/benefits") ||
+      queryKey.includes("billing/demoQuote") ||
       queryKey.includes("billing/status") ||
       queryKey.includes("cloudComputers/list"),
   });

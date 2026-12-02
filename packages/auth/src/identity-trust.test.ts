@@ -1,5 +1,6 @@
 import { createHash, createHmac, generateKeyPairSync, randomBytes, sign } from "node:crypto";
 import type { TransactionalEmail } from "@rakazo/adapter-kit";
+import { deferred } from "@rakazo/core/test-async";
 import type * as Db from "@rakazo/db";
 import { bootstrapUserSpace, recordSecurityEvent, SpaceDeletionInProgressError } from "@rakazo/db";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -42,7 +43,7 @@ function fixture({
   baseURL = "http://auth.example.test",
   webOrigin = "http://web.example.test",
   requestOrigin,
-  stalledDelivery = false,
+  deliveryGate,
   ...hooks
 }: {
   allowlist?: string;
@@ -50,8 +51,7 @@ function fixture({
   baseURL?: string;
   webOrigin?: string;
   requestOrigin?: string;
-  /** The provider accepts the message but never settles, like a hung SMTP connection. */
-  stalledDelivery?: boolean;
+  deliveryGate?: Promise<void>;
 } & Pick<
   AuthEnv,
   | "admitsSignup"
@@ -187,7 +187,7 @@ function fixture({
           }),
           send: (message) => {
             messages.push(message);
-            return stalledDelivery ? new Promise<void>(() => undefined) : Promise.resolve();
+            return deliveryGate ?? Promise.resolve();
           },
         }
       : undefined,
@@ -942,13 +942,15 @@ describe("email code sign-in", () => {
     expect((await f.codeSignIn(code)).status).toBe(400);
   });
 
-  it("answers a code request without waiting for delivery", async () => {
-    const f = fixture({ stalledDelivery: true });
-    const timeout = new Promise<"timed out">((resolve) => setTimeout(resolve, 2_000, "timed out"));
-    const response = await Promise.race([f.sendCode(), timeout]);
-    expect(response).not.toBe("timed out");
-    expect((response as Response).status).toBe(200);
-    expect(f.messages).toHaveLength(1);
+  it("confirms the code request after the mail transport accepts delivery", async () => {
+    const gate = deferred<void>();
+    const f = fixture({ deliveryGate: gate.promise });
+    const returned = vi.fn((response: Response) => response);
+    const sending = f.sendCode().then(returned);
+    await vi.waitFor(() => expect(f.messages).toHaveLength(1));
+    expect(returned).not.toHaveBeenCalled();
+    gate.resolve();
+    expect((await sending).status).toBe(200);
     expect((await f.codeSignIn(f.lastCode())).status).toBe(200);
   });
 

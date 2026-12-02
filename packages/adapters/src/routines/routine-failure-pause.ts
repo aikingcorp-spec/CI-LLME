@@ -1,9 +1,17 @@
-import { isServerRunError, normalizeRunError } from "@rakazo/core";
+import { isServerRunError, normalizeRunError, translateServerCopy } from "@rakazo/core";
 import type { Prisma, PrismaClient, ThreadEvents } from "@rakazo/db";
 import { bestEffort, getLogger } from "@rakazo/logging";
+import { readUserLocale } from "../runs/lifecycle/run-notifications.js";
 import type { RoutineRunRef } from "./routine-backoff.js";
 import { routineGroupThreadId } from "./routine-thread.js";
 import { postRoutineWatchMessage } from "./routine-watch.js";
+
+const ROUTINE_FAILURE_PAUSE_CATALOGS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
+  vi: {
+    "I paused the **{name}** routine because its last {count} runs failed: {summary}\n\nReply here and I'll help fix it.":
+      "Tôi đã tạm dừng tác vụ **{name}** vì {count} lần chạy gần nhất đều thất bại: {summary}\n\nHãy trả lời tại đây để tôi hỗ trợ khắc phục.",
+  },
+};
 
 /**
  * Failed runs in a row that pause a routine. A passing outage rarely fails more than a run or
@@ -75,7 +83,7 @@ function failureCause(error: string): string {
  */
 export async function pauseRoutineAfterRepeatedFailures(
   deps: RoutineFailurePauseDeps,
-  run: RoutineRunRef & { spaceId: string; botId: string },
+  run: RoutineRunRef & { spaceId: string; botId: string; userLocale?: string | null },
   now = new Date(),
 ): Promise<void> {
   const latest = await bestEffort("routine failure streak", failingStreak(deps.prisma, run));
@@ -117,11 +125,22 @@ export async function pauseRoutineAfterRepeatedFailures(
       })
     )?.thread?.id;
   if (!threadId) return;
+  const savedLocale = await readUserLocale(
+    deps.prisma,
+    run.userId,
+    "routine failure user locale",
+    run.userLocale,
+  );
   await postRoutineWatchMessage(deps, {
     spaceId: run.spaceId,
     threadId,
     botId: run.botId,
     role: "bot",
-    text: `I paused the **${paused.name}** routine because its last ${ROUTINE_FAILURE_PAUSE_AFTER} runs failed: ${summary}\n\nReply here and I'll help fix it.`,
+    text: translateServerCopy(
+      savedLocale,
+      ROUTINE_FAILURE_PAUSE_CATALOGS,
+      "I paused the **{name}** routine because its last {count} runs failed: {summary}\n\nReply here and I'll help fix it.",
+      { name: paused.name, count: ROUTINE_FAILURE_PAUSE_AFTER, summary },
+    ),
   });
 }

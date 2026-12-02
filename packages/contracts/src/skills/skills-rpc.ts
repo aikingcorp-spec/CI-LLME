@@ -48,6 +48,12 @@ export const skillsRpc = {
   },
   /** Skills: reusable how-to recipes (not taught/demo skills). */
   agentSkills: {
+    destination: oc
+      .input(z.object({ botId: Id, skillId: Id }))
+      .output(z.enum(["personal", "bot"]).nullable()),
+    setDestination: oc
+      .input(z.object({ botId: Id, skillId: Id, destination: z.enum(["bot", "personal"]) }))
+      .output(z.object({ botId: Id, skillId: Id, destination: z.enum(["bot", "personal"]) })),
     list: oc.output(z.array(AgentSkillCatalogEntrySchema)),
     get: oc
       .input(

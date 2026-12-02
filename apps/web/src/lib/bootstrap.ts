@@ -4,7 +4,7 @@ import { displayIdentityResult } from "@rakazo/core";
 import { identityLabels } from "@rakazo/i18n/identity-display";
 import { initialBootstrapTarget } from "./bootstrap-target";
 import { markOnce } from "./platform/performance";
-import { rpc, selectedSpaceId } from "./query/rpc";
+import { leaveUnavailableSpace, rpc, selectedSpaceId } from "./query/rpc";
 
 let labs: readonly LabFeature[] = [];
 let maxUploadSizeBytes = ATTACHMENT_MAX_BYTES;
@@ -105,14 +105,31 @@ export function discardPrimedBootstrap(promise: Promise<AppBootstrap>): void {
   if (primedBootstrap?.promise === promise) primedBootstrap = null;
 }
 
+function isUnauthorizedError(error: unknown): boolean {
+  return Boolean(
+    error && typeof error === "object" && (error as { status?: unknown }).status === 401,
+  );
+}
+
 function requestBootstrap(botId?: string, spaceId?: string, groupId?: string) {
   markOnce("rk:renderer:bootstrap-request-start");
   const input = { ...(botId ? { botId } : {}), ...(groupId ? { groupId } : {}) };
+  const staleSpaceId = spaceId === undefined ? selectedSpaceId() : null;
   const request = spaceId ? rpc.bootstrap(input, { context: { spaceId } }) : rpc.bootstrap(input);
-  return request.then((bootstrap) => {
-    markOnce("rk:renderer:bootstrap-response");
-    return spaceId === undefined ? applyCapabilities(bootstrap) : bootstrap;
-  });
+  return request
+    .catch(async (error) => {
+      if (staleSpaceId && isUnauthorizedError(error) && selectedSpaceId() === staleSpaceId) {
+        await leaveUnavailableSpace(staleSpaceId, { reload: false });
+        if (selectedSpaceId() !== staleSpaceId) {
+          return rpc.bootstrap(input, { context: { spaceId: null } });
+        }
+      }
+      throw error;
+    })
+    .then((bootstrap) => {
+      markOnce("rk:renderer:bootstrap-response");
+      return spaceId === undefined ? applyCapabilities(bootstrap) : bootstrap;
+    });
 }
 
 function applyCapabilities(bootstrap: AppBootstrap): AppBootstrap {

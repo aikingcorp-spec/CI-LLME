@@ -7,6 +7,7 @@ import type {
   ProductAnalytics,
   RealtimeFanout,
 } from "@rakazo/adapter-kit";
+import { lifecycleEmailJob } from "@rakazo/adapter-kit";
 import { settleIncomingTransfer } from "@rakazo/adapters";
 import type {
   Actor,
@@ -15,6 +16,9 @@ import type {
   BillingStatus,
   ByokInterval,
   ByokTier,
+  CompanyInvoiceRequest,
+  DemoQuoteInput,
+  RpcOutput,
 } from "@rakazo/contracts";
 import {
   BYOK_TIERS,
@@ -45,6 +49,7 @@ import {
   prepaidPlanChange,
   publishOrganizationChange,
   quotePrepaidPlan,
+  runAsSystem,
   runningPrepaidPlan,
   verifyPhoneAndGrantTrial,
 } from "@rakazo/db";
@@ -52,14 +57,24 @@ import { bestEffort, getLogger } from "@rakazo/logging";
 import type { ScheduleLifecycleEmail } from "../email/lifecycle-email.js";
 import { catalogTierPrice } from "./byok-terms.js";
 import { withCheckoutLease } from "./checkout-lease.js";
+import { createDemoOrder, demoQuote } from "./demo-launch.js";
 import { schedulePlanExpiryReminder } from "./plan-start-emails.js";
 
 export interface PrepaidBillingMethods {
+  createDemoOrder(
+    actor: Actor,
+    input: DemoQuoteInput & { expectedTotalVnd: number },
+  ): Promise<RpcOutput<"billing/createDemoOrder">>;
+  demoQuote(actor: Actor, input: DemoQuoteInput): Promise<RpcOutput<"billing/demoQuote">>;
   /** Creates a prepaid bank-transfer order for the caller's organization. */
   createOrder(
     actor: Actor,
     input: { tier: ByokTier; interval: ByokInterval },
   ): Promise<BillingOrder>;
+  requestCompanyInvoice(
+    actor: Actor,
+    input: { orderId: string; details: CompanyInvoiceRequest },
+  ): Promise<{ ok: true }>;
   /** Reads one prepaid order belonging to the caller's organization. */
   getOrder(actor: Actor, orderId: string): Promise<BillingOrder>;
   /** Lists prepaid orders/invoices for the caller's organization, newest first. */
@@ -122,7 +137,6 @@ export function createPrepaidBilling(deps: {
   scheduleLifecycleEmail?: ScheduleLifecycleEmail;
   jobs?: Pick<JobPublisher, "enqueueIn">;
   prepaid: boolean;
-  fallbackCurrency: string;
   loadByokCatalog: () => Promise<BillingByokCatalog | null>;
   organization: (actor: Actor) => Promise<{ organizationId: string; isOwner: boolean }>;
   managedOrganization: (actor: Actor) => Promise<{ organizationId: string; isOwner: boolean }>;
@@ -132,7 +146,7 @@ export function createPrepaidBilling(deps: {
   trialDays: (organizationId: string) => Promise<number>;
   readStatus: (actor: Actor) => Promise<BillingStatus>;
 }): PrepaidBillingHandlers {
-  const { prisma, provider, prepaid, fallbackCurrency } = deps;
+  const { prisma, provider, prepaid } = deps;
 
   async function invoiceOrganization(actor: Actor) {
     const org = await deps.organization(actor);
@@ -235,12 +249,13 @@ export function createPrepaidBilling(deps: {
       throw new ClientError("NOT_FOUND", "Prepaid billing is not enabled");
     }
     const catalog = await deps.loadByokCatalog();
+    if (!catalog) throw new ClientError("NOT_FOUND", "Chưa có bảng giá thanh toán cho gói này.");
     const amountMinor = catalogTierPrice(tier, interval, catalog);
     const plan = prepaidTierTerms(tier);
-    if (!plan || amountMinor === null) {
+    if (!plan || amountMinor === null || !Number.isSafeInteger(amountMinor) || amountMinor <= 0) {
       throw new ClientError("NOT_FOUND", "Plan option is unavailable");
     }
-    const orderCurrency = catalog?.currency ?? fallbackCurrency;
+    const orderCurrency = catalog.currency;
     const created = await withCheckoutLease(prisma, organizationId, async () => {
       if (await deps.organizationBeingDeleted(organizationId)) {
         throw new ClientError("CONFLICT", "Organization is being deleted");
@@ -305,9 +320,42 @@ export function createPrepaidBilling(deps: {
     invoiceOrganization,
     createPrepaidOrderForOrganization,
 
+    async demoQuote(actor, input) {
+      const { organizationId } = await invoiceOrganization(actor);
+      if (!prepaid) throw new ClientError("BAD_REQUEST", "Thanh toán trả trước chưa bật.");
+      return demoQuote(prisma, organizationId, input);
+    },
+    async createDemoOrder(actor, { expectedTotalVnd, ...input }) {
+      const { organizationId } = await invoiceOrganization(actor);
+      if (!prepaid) throw new ClientError("BAD_REQUEST", "Thanh toán trả trước chưa bật.");
+      return createDemoOrder(prisma, organizationId, input, expectedTotalVnd);
+    },
     async createOrder(actor, input) {
       const { organizationId } = await invoiceOrganization(actor);
       return createPrepaidOrderForOrganization(actor, organizationId, input.tier, input.interval);
+    },
+
+    async requestCompanyInvoice(actor, { orderId, details }) {
+      const { organizationId } = await invoiceOrganization(actor);
+      if (!prepaid) throw new ClientError("NOT_FOUND", "Thanh toán trả trước chưa bật.");
+      const { companyName, taxId, address, email } = details;
+      // Only a payable or settled order in this organization may receive a request.
+      // Replaying the same request is safe. Keep the details stable while accounting prepares it.
+      const changed = await runAsSystem(
+        "request a company invoice",
+        () => prisma.$executeRaw`
+        INSERT INTO company_invoice_requests ("orderId","companyName","taxId",address,email)
+        SELECT id,${companyName},${taxId},${address},${email} FROM billing_orders
+        WHERE id=${orderId} AND "organizationId"=${organizationId}
+        AND (status IN ('paid','underpaid') OR (status='pending' AND "expiresAt">CURRENT_TIMESTAMP))
+        ON CONFLICT ("orderId") DO UPDATE SET "orderId"=excluded."orderId"
+        WHERE company_invoice_requests."issuedAt" IS NULL
+          AND (company_invoice_requests."companyName", company_invoice_requests."taxId", company_invoice_requests.address, company_invoice_requests.email)
+            = (excluded."companyName", excluded."taxId", excluded.address, excluded.email)`,
+      );
+      if (!changed) throw new ClientError("CONFLICT", "Đơn không còn nhận yêu cầu hóa đơn.");
+      await publishOrganizationChange(prisma, deps.realtime, organizationId);
+      return { ok: true };
     },
 
     async getOrder(actor, orderId) {
@@ -318,7 +366,20 @@ export function createPrepaidBilling(deps: {
       const order = await findPrepaidOrderForOrganization(prisma, { organizationId, orderId });
       if (!order) throw new ClientError("NOT_FOUND", "Order not found");
       const overpaidAmount = order.payments.reduce((sum, payment) => sum + payment.amountMinor, 0);
-      return { ...(await toOrderDto(order)), ...(overpaidAmount ? { overpaidAmount } : {}) };
+      const [invoice] = await runAsSystem(
+        "read order invoice status",
+        () =>
+          prisma.$queryRaw<
+            { issuedAt: Date | null }[]
+          >`SELECT "issuedAt" FROM company_invoice_requests WHERE "orderId"=${order.id}`,
+      );
+      return {
+        ...(await toOrderDto(order)),
+        ...(invoice && {
+          companyInvoice: invoice.issuedAt ? ("issued" as const) : ("requested" as const),
+        }),
+        ...(overpaidAmount ? { overpaidAmount } : {}),
+      };
     },
 
     async listInvoices(actor) {
@@ -446,6 +507,21 @@ export function createPrepaidBilling(deps: {
           code: input.code,
           trialDays: days,
           standardMonthlyAmount,
+          scheduleEnd: deps.jobs
+            ? (tx, endsAt) =>
+                deps.jobs!.enqueueIn(
+                  tx,
+                  lifecycleEmailJob(
+                    {
+                      kind: "plan-expiry",
+                      organizationId,
+                      trialEndsAt: endsAt.toISOString(),
+                      day: 0,
+                    },
+                    endsAt,
+                  ),
+                )
+            : undefined,
         });
       });
       if (!result.ok) {

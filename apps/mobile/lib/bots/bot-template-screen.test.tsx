@@ -16,6 +16,7 @@ const mocks = vi.hoisted(() => ({
   addToSearchInbox: vi.fn(),
   openFromSettingsSheet: vi.fn(),
 }));
+vi.mock("../platform/app-foreground", () => ({ useAppForeground: () => true }));
 vi.mock("../layout/side-insets", () => ({ useSideInsets: () => ({}) }));
 vi.mock("../native/native", () => ({
   native: {},

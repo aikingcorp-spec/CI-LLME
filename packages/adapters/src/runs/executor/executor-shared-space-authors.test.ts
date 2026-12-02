@@ -1,5 +1,6 @@
 import type { AgentRunRequest } from "@rakazo/adapter-kit";
 import type { MessageBlock } from "@rakazo/contracts";
+import { findBotTemplate } from "@rakazo/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type * as ComputerLifecycleModule from "../../computers/computer-lifecycle.js";
 import { createRunExecutor } from "./executor.js";
@@ -59,12 +60,18 @@ function historyMessages(authors: boolean) {
 type RunOptions = {
   trigger?: string;
   taskPrompt?: string;
+  official?: boolean;
   taughtSkills?: Array<Record<string, unknown>>;
   /** The bot is linked to its creator's chat app and may talk to other people's agents. */
   chatLinkedBotOf?: string;
 };
 
-async function runInSpace(space: Space, options: RunOptions = {}) {
+async function executeInSpace(space: Space, options: RunOptions = {}) {
+  const base = findBotTemplate("morning-briefing")!;
+  const template = {
+    ...base,
+    skills: [{ name: "Mail", description: "Check mail", body: "Read the inbox" }],
+  };
   const trigger = options.trigger ?? "user";
   const run = {
     id: "run-4",
@@ -117,6 +124,7 @@ async function runInSpace(space: Space, options: RunOptions = {}) {
         modelProvider: null,
         modelId: null,
         thinkingLevel: null,
+        templateSnapshot: options.official ? template : null,
         computerId: "computer-1",
         computerSwitching: false,
         memoryScope: null,
@@ -171,7 +179,48 @@ async function runInSpace(space: Space, options: RunOptions = {}) {
     },
     chatGroup: { findMany: vi.fn(async () => []) },
     taughtSkill: { findMany: vi.fn(async () => options.taughtSkills ?? []) },
-    agentSkill: { findMany: vi.fn(async (_args: unknown) => []) },
+    capabilityInstall: {
+      findFirst: vi.fn(async () =>
+        options.official
+          ? {
+              id: "install",
+              config: {
+                reference: {
+                  kind: "official",
+                  ref: template.id,
+                  version: template.version,
+                  access: "free",
+                },
+                template,
+                skillRequirements: { Mail: { apps: ["mail"] } },
+                routineRequirements: {},
+              },
+            }
+          : null,
+      ),
+    },
+    agentSkill: {
+      findMany: vi.fn(
+        async ({ where }: { where: { botLinks?: { some?: unknown }; userId?: string } }) => {
+          const source = where.botLinks?.some
+            ? "bot"
+            : where.userId === run.userId
+              ? "personal"
+              : undefined;
+          return source
+            ? [
+                {
+                  id: source,
+                  name: "Review",
+                  description: source,
+                  content: `Recipe from ${source}`,
+                  source: "user",
+                },
+              ]
+            : [];
+        },
+      ),
+    },
     scratchpadItem: { findMany: vi.fn(async () => []), count: vi.fn(async () => 0) },
     externalEffect: { findMany: vi.fn(async () => []) },
     spaceSettingOverride: { findUnique: async () => null },
@@ -201,13 +250,27 @@ async function runInSpace(space: Space, options: RunOptions = {}) {
     events: { append: vi.fn(async () => undefined), finalizeRun },
     jobs: { enqueue: vi.fn(async () => undefined) },
     secrets: [],
+    connectors: {
+      managedProviders: () => [
+        {
+          describe: () => ({ id: "fixture" }),
+          catalog: async () => [
+            { connectorId: "fixture", slug: "mail", name: "Mail", connected: false },
+          ],
+        },
+      ],
+    },
     ...(options.chatLinkedBotOf ? { messaging: { hasIdentity: async () => true } } : {}),
   } as unknown as Parameters<typeof createRunExecutor>[0]);
 
   await executor.continueRun(run.id, "worker-1");
   expect(finalizeRun).not.toHaveBeenCalledWith(expect.objectContaining({ outcome: "failed" }));
+  return { request, users, finalizeRun, runtimeRun };
+}
+async function runInSpace(space: Space, options: RunOptions = {}) {
+  const { request, users } = await executeInSpace(space, options);
   if (!request) throw new Error("runtime was not called");
-  return { request, users, agentSkillQuery: prisma.agentSkill.findMany };
+  return { request, users };
 }
 
 function historyEntry(request: AgentRunRequest, id: string) {
@@ -272,12 +335,30 @@ describe("message authors in the prompt", () => {
 });
 
 describe("skills in a shared space", () => {
-  it("lists only the run user's own agent skills", async () => {
-    const { agentSkillQuery } = await runInSpace({ members: 2, authors: true });
-
-    expect(agentSkillQuery).toHaveBeenCalledWith(
-      expect.objectContaining({ where: expect.objectContaining({ userId: "user-b" }) }),
+  it("answers a missing app with its connection card before the model, and runs unrelated work", async () => {
+    const space = { members: 1, authors: false };
+    const gated = await executeInSpace(space, { official: true, taskPrompt: "/Mail" });
+    expect(gated.runtimeRun).not.toHaveBeenCalled();
+    expect(gated.finalizeRun).toHaveBeenCalledWith(
+      expect.objectContaining({
+        outcome: "completed",
+        blocks: [
+          expect.objectContaining({ kind: "app_connect", provider: "mail", status: "pending" }),
+        ],
+      }),
     );
+    expect(
+      (await runInSpace(space, { official: true, taskPrompt: "Hello" })).request,
+    ).toBeDefined();
+  });
+  it("advertises the bot's recipe and honors a slash pick from the member's library", async () => {
+    const shared = { members: 2, authors: true };
+    const ordinary = await runInSpace(shared);
+    expect(ordinary.request.instructions).toContain("- Review: bot");
+    expect(ordinary.request.instructions).not.toContain("Recipe from");
+    const forced = await runInSpace(shared, { taskPrompt: "/Review" });
+    expect(forced.request.prompt).toContain("Recipe from personal");
+    expect(forced.request.prompt).not.toContain("Recipe from bot");
   });
 
   const taught = (userId: string, name: string, step: string) => ({

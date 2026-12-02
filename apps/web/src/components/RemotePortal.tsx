@@ -4,6 +4,7 @@ import { Button } from "@rakazo/ui-web";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useInRouterContext, useLocation } from "react-router-dom";
 import type { AppPlace } from "../lib/app-place";
+import { catalogDestination } from "../lib/auth/sign-in-next";
 import { useQueryUserId } from "../lib/query/query";
 import { rpc } from "../lib/query/rpc";
 import { errorText } from "../lib/query/user-error";
@@ -259,7 +260,12 @@ function RemotePortalPageBody({ choosing, cloud }: { choosing: boolean; cloud?: 
             return;
           }
           rememberComputer(preferenceStore(), { userId: requestedFor, origin, deviceId });
-          window.location.assign(machinePath(slug));
+          window.location.assign(
+            machinePath(
+              slug,
+              catalogDestination(window.location.pathname + window.location.search) ?? "/app",
+            ),
+          );
         })
         .catch((error: unknown) => {
           if (generation !== enterGeneration.current || userIdRef.current !== requestedFor) return;

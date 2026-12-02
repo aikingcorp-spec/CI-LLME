@@ -4,6 +4,8 @@ import { CONNECTION_LABEL_MAX_LENGTH } from "@rakazo/contracts";
 import { appToolLabel, catalogItemAccounts, catalogItemKey } from "@rakazo/core";
 import { Badge, Button, Disclosure, Input } from "@rakazo/ui-web";
 import { ChevronLeft, Plus } from "lucide-react";
+import { useState } from "react";
+import { serviceIconFor } from "../../components/integrations/plugin-marketplace";
 import { ChatAppLink } from "./parts";
 import type { PluginConnections } from "./use-plugin-connections";
 
@@ -20,6 +22,8 @@ export function ConnectorDetail({
   onOpenChatApp?: () => void;
 }) {
   const { t } = useLingui();
+  const [failedLogo, setFailedLogo] = useState<string | null>(null);
+  const logoFailed = Boolean(item.logo) && failedLogo === item.logo;
   const {
     connections,
     pending,
@@ -37,6 +41,7 @@ export function ConnectorDetail({
   const connecting = pending === key;
   const uninstalling = pending === `uninstall:${key}`;
   const toolCount = tools.length;
+  const ServiceIcon = serviceIconFor(item.name);
 
   return (
     <div data-testid="connection-detail" className="space-y-5">
@@ -52,17 +57,22 @@ export function ConnectorDetail({
           >
             <ChevronLeft />
           </Button>
-          {item.logo ? (
+          {item.logo && !logoFailed ? (
             <img
               src={item.logo}
               alt=""
               loading="lazy"
               decoding="async"
+              onError={() => setFailedLogo(item.logo ?? null)}
               className="h-9 w-9 shrink-0 rounded-xl bg-accent object-contain"
             />
           ) : (
             <div className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-accent text-body font-semibold text-foreground">
-              {Array.from(item.name)[0]}
+              {ServiceIcon ? (
+                <ServiceIcon aria-hidden="true" className="size-4" />
+              ) : (
+                Array.from(item.name)[0]
+              )}
             </div>
           )}
           <div className="truncate text-heading3 font-medium text-foreground">{item.name}</div>

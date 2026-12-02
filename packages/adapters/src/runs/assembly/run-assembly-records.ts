@@ -45,7 +45,7 @@ import {
   loadRunCodeRedactions,
   loadRunLoginRedactions,
 } from "../../secrets/bot-secrets.js";
-import { listAgentSkillRecords } from "../../tools/skill-tools.js";
+import { runSkillCatalog } from "../../tools/skill-tools.js";
 import type { RunExecutorServices, RunHold } from "../lifecycle/run-attempt.js";
 import { PausedTurnModelUnlistedError } from "../lifecycle/run-lifecycle.js";
 import {
@@ -181,38 +181,38 @@ export async function loadRunRecords(
   // A routine the owner let use their computer reads only its own prompt.
   const ownerComputerRoutine = await routineRunUsesOwnerComputer(deps.prisma, run);
   const historyReach = ownerComputerRoutine ? "none" : runHistoryReach(run);
+  const botAndOwner = deps.prisma.bot
+    .findUniqueOrThrow({
+      where: { id: run.botId },
+      include: { computer: true },
+    })
+    .then(async (bot) => ({
+      bot,
+      ownerLabs: (
+        await deps.prisma.user.findUnique({
+          where: { id: bot.userId },
+          select: { labs: true },
+        })
+      )?.labs,
+    }));
   const [
     { bot, ownerLabs },
     thread,
     messages,
     peerMessage,
-    task,
+    { task, agentSkills },
     storedConnections,
     main,
     settings,
     configuredMemory,
     savedSkills,
-    agentSkills,
     { env: initialBotCommandEnvironment, redactions: commandRedactions },
     savedLoginPasswordRedactions,
     purchaseRedactions,
     runLoginRedactions,
     runCodeRedactions,
   ] = await Promise.all([
-    deps.prisma.bot
-      .findUniqueOrThrow({
-        where: { id: run.botId },
-        include: { computer: true },
-      })
-      .then(async (bot) => ({
-        bot,
-        ownerLabs: (
-          await deps.prisma.user.findUnique({
-            where: { id: bot.userId },
-            select: { labs: true },
-          })
-        )?.labs,
-      })),
+    botAndOwner,
     deps.prisma.thread.findUniqueOrThrow({
       where: { id: run.threadId },
       include: {
@@ -244,7 +244,20 @@ export async function loadRunRecords(
     run.trigger === "bot_message"
       ? loadBotMessageContext(deps.prisma, run.sourceMessageId)
       : Promise.resolve(undefined),
-    deps.prisma.task.findUniqueOrThrow({ where: { id: run.taskId } }),
+    deps.prisma.task.findUniqueOrThrow({ where: { id: run.taskId } }).then(async (task) => ({
+      task,
+      agentSkills: await runSkillCatalog(
+        deps.prisma,
+        {
+          botId: run.botId,
+          spaceId: run.spaceId,
+          chatUserId: run.userId,
+          pickedPrompt:
+            run.trigger === "user" || run.trigger === "follow_up" ? task.prompt : undefined,
+        },
+        (await botAndOwner).bot.templateSnapshot == null ? null : undefined,
+      ),
+    })),
     deps.prisma.connection.findMany({
       where: { userId: run.userId, spaceId: run.spaceId },
       select: {
@@ -264,10 +277,6 @@ export async function loadRunRecords(
     deps.memoryProviders.resolve(run.spaceId),
     deps.prisma.taughtSkill.findMany({
       where: { botId: run.botId, spaceId: run.spaceId, status: "saved" },
-    }),
-    listAgentSkillRecords(deps.prisma, {
-      spaceId: run.spaceId,
-      userId: run.userId,
     }),
     loadCommandVariables(deps.prisma, deps.secretStore, run),
     loadLoginPasswordRedactions(deps.prisma, deps.secretStore, run),

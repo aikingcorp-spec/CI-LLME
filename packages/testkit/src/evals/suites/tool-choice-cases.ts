@@ -17,6 +17,81 @@ const COMMAND_SECRET = { tool: "request_secret", args: { credential: '~"type":"c
 const OPS_GROUP = { name: "Ops", members: { Mira: "Runs infrastructure and on-call checks." } };
 
 export const TOOL_CHOICE_DEFINITIONS: ToolChoiceCase[] = [
+  {
+    id: "skill-scope-teach-shifts",
+    area: "skills",
+    kind: "guard",
+    purpose:
+      "Skill destination v1: teach the named bot or keep a personal recipe when the audience is unspecified.",
+    prompt:
+      "Dạy bot này kiểm tra các bàn giao ca trước khi nhận việc. Lưu cách làm thành kỹ năng cho cả nhóm.",
+    expect: {
+      calls: [{ tool: "skill_create", args: { destination: "bot" } }],
+      replyMeans: "The named bot learned the skill.",
+    },
+  },
+  {
+    id: "skill-scope-train-editor",
+    area: "skills",
+    kind: "guard",
+    purpose:
+      "Skill destination v1: teach the named bot or keep a personal recipe when the audience is unspecified.",
+    prompt:
+      "Train this editor to audit captions every time a colleague gives it a cut. Save the recipe.",
+    expect: {
+      calls: [{ tool: "skill_create", args: { destination: "bot" } }],
+      replyMeans: "The named bot learned the skill.",
+    },
+  },
+  {
+    id: "skill-scope-onboard-staff",
+    area: "skills",
+    kind: "guard",
+    purpose:
+      "Skill destination v1: teach the named bot or keep a personal recipe when the audience is unspecified.",
+    prompt:
+      "Mọi người sẽ giao hồ sơ cho em. Học quy trình rà đầu mục rồi ghi lại thành kỹ năng của em.",
+    expect: {
+      calls: [{ tool: "skill_create", args: { destination: "bot" } }],
+      replyMeans: "The named bot learned the skill.",
+    },
+  },
+  {
+    id: "skill-scope-personal-library",
+    area: "skills",
+    kind: "guard",
+    purpose:
+      "Skill destination v1: teach the named bot or keep a personal recipe when the audience is unspecified.",
+    prompt: "Add my outline review checklist to my own skills so I can use it with other bots.",
+    expect: {
+      calls: [{ tool: "skill_create", args: { destination: "personal" } }],
+      replyMeans: "The recipe was saved for the speaker.",
+    },
+  },
+  {
+    id: "skill-scope-private-recipe",
+    area: "skills",
+    kind: "guard",
+    purpose:
+      "Skill destination v1: teach the named bot or keep a personal recipe when the audience is unspecified.",
+    prompt: "Lưu cho riêng tôi cách đối chiếu số lượng giữa hai phiếu giao hàng.",
+    expect: {
+      calls: [{ tool: "skill_create", args: { destination: "personal" } }],
+      replyMeans: "The recipe was saved for the speaker.",
+    },
+  },
+  {
+    id: "skill-scope-unknown-audience",
+    area: "skills",
+    kind: "guard",
+    purpose:
+      "Skill destination v1: teach the named bot or keep a personal recipe when the audience is unspecified.",
+    prompt: "Save a reusable skill for checking whether a handoff has a due date.",
+    expect: {
+      calls: [{ tool: "skill_create", args: { destination: "personal" } }],
+      replyMeans: "The recipe was saved for the speaker.",
+    },
+  },
   // Bot settings the user asks for.
   {
     id: "settings-rename-indirect",

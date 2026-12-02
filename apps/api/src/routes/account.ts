@@ -63,6 +63,7 @@ import { aiConsentStatus, allowAiConsent } from "../account/ai-consent.js";
 import { createAccessGrant, listAccessGrants, revokeAccessGrant } from "../auth/access-grants.js";
 import { requireAdmin } from "../auth/admins.js";
 import type { BillingService } from "../billing/billing.js";
+import { commerceBenefits } from "../billing/commerce.js";
 import {
   accountVoiceCatalog,
   disconnectVoiceCredential,
@@ -185,6 +186,15 @@ export function accountRoutes(ctx: RouterContext) {
       }),
     },
     billing: {
+      createDemoOrder: authed.billing.createDemoOrder.handler(({ context, input }) =>
+        requireBilling(deps).createDemoOrder(context.actor, input),
+      ),
+      demoQuote: authed.billing.demoQuote.handler(({ context, input }) =>
+        requireBilling(deps).demoQuote(context.actor, input),
+      ),
+      benefits: authed.billing.benefits.handler(async ({ context }) =>
+        commerceBenefits((await deps.billing?.status(context.actor)) ?? null),
+      ),
       selectFunding: authed.billing.selectFunding.handler(async ({ context, input }) => {
         const billing = requireBilling(deps);
         const started =
@@ -261,6 +271,9 @@ export function accountRoutes(ctx: RouterContext) {
       }),
       createOrder: authed.billing.createOrder.handler(async ({ context, input }) =>
         requireBilling(deps).createOrder(context.actor, input),
+      ),
+      requestCompanyInvoice: authed.billing.requestCompanyInvoice.handler(({ context, input }) =>
+        requireBilling(deps).requestCompanyInvoice(context.actor, input),
       ),
       getOrder: authed.billing.getOrder.handler(async ({ context, input }) =>
         requireBilling(deps).getOrder(context.actor, input.orderId),

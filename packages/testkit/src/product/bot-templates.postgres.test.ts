@@ -1,12 +1,20 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { BillingEmulator, ComposioConnector, FakeComposioClient } from "@rakazo/adapters";
+import { fileURLToPath } from "node:url";
+import {
+  BillingEmulator,
+  ComposioConnector,
+  FakeComposioClient,
+  runSkillCatalog,
+  skillReadFromTool,
+} from "@rakazo/adapters";
 import type { Bot, BotTemplateListing, MessageBlock } from "@rakazo/contracts";
 import { BOT_TEMPLATE_CHANGED } from "@rakazo/contracts";
 import { buildSkillMd, findBotTemplate } from "@rakazo/core";
+import bundled from "@rakazo/core/bot-template-catalog.json" with { type: "json" };
 import type { PrismaClient } from "@rakazo/db";
-import { createDb } from "@rakazo/db";
+import { createDb, installedOfficialPackage } from "@rakazo/db";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { sessionCookieHeader } from "../index.js";
 import { asSystem } from "../system-db.js";
@@ -29,6 +37,7 @@ describeIntegration("bot templates", () => {
   const dataDir = mkdtempSync(path.join(tmpdir(), "rakazo-bot-templates-"));
 
   beforeAll(async () => {
+    vi.stubEnv("COMMERCE_DEMO", "1");
     const { createApp } = await import("@rakazo/api/app");
     const handles = await createApp({
       databaseUrl: process.env.DATABASE_URL!,
@@ -62,6 +71,58 @@ describeIntegration("bot templates", () => {
         : nativeFetch(url, options),
     );
   });
+  it("imports an employee from its catalog id through confirmation RPC and gates premium content", async () => {
+    const cookie = await signup(app, `employee-${stamp}@example.test`);
+    const owner = await ownerOf(cookie);
+    const localFetch = fetch;
+    vi.stubGlobal("fetch", (url: RequestInfo | URL, init?: RequestInit) =>
+      String(url).startsWith("https://catalog.invalid/")
+        ? Promise.resolve(Response.json(bundled))
+        : localFetch(url, init),
+    );
+    const listings = await rpc<BotTemplateListing[]>(app, cookie, "bots/templates");
+    const role = listings.find((t) => t.id === "demo-lich-thu")!;
+    const input = { templateId: role.id, version: role.version };
+    const { bot } = await rpc<Created>(app, cookie, "bots/createFromTemplate", input);
+    expect(bot.name).toBe(role.name);
+    expect(bot.avatarSet).toBe("vnbot");
+    expect((await rpc<Created>(app, cookie, "bots/createFromTemplate", input)).bot.id).toBe(bot.id);
+    expect(
+      (await rpc<BotTemplateListing[]>(app, cookie, "bots/templates")).find((t) => t.id === role.id)
+        ?.botId,
+    ).toBe(bot.id);
+    expect(
+      (await installedOfficialPackage(db, owner.spaceId, bot.id))?.template.skills,
+    ).toHaveLength(role.skills.length);
+    expect(await db.capabilityInstall.count({ where: { botId: bot.id } })).toBe(1);
+    expect(await db.memoryDocument.findMany({ where: { botId: bot.id, scope: "bot" } })).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ content: role.setupKnowledge![0]!.content }),
+      ]),
+    );
+    expect(await db.routine.findMany({ where: { botId: bot.id } })).toEqual([
+      expect.objectContaining({ active: false }),
+    ]);
+    const locked = listings.find((t) => t.id === "demo-doi-chieu")!;
+    const premiumInput = { templateId: locked.id, version: locked.version };
+    expect(locked.locked).toBe(true);
+    expect((await raw(app, cookie, "bots/createFromTemplate", premiumInput)).status).toBe(403);
+    const space = await db.space.findUniqueOrThrow({ where: { id: owner.spaceId } });
+    await db.$executeRaw`INSERT INTO catalog_content_gifts ("organizationId","packageRef",owns,updates) VALUES (${space.organizationId},${locked.id},true,'forever')`;
+    vi.stubEnv("COMMERCE_DEMO", "1");
+    vi.stubEnv(
+      "VNBOT_PRIVATE_CATALOG_FILE",
+      fileURLToPath(
+        new URL("../../../../docs/examples/kho-bot/demo-content.json", import.meta.url),
+      ),
+    );
+    const gift = await rpc<Created>(app, cookie, "bots/createFromTemplate", premiumInput);
+    expect(gift.bot.name).toBe(locked.name);
+    expect(await db.routine.findFirst({ where: { botId: gift.bot.id } })).toMatchObject({
+      active: false,
+    });
+  });
+
   it("C02 refuses a locked import even through direct RPC", async () => {
     entries[0]!.requiredPlan = "pro";
     const cookie = await signup(app, `lock-${stamp}@example.test`);
@@ -146,6 +207,14 @@ describeIntegration("bot templates", () => {
         content: "Ghi nhớ giờ họp của tôi.",
       },
     });
+    const pinned = await db.bot.update({
+      where: { id: bot.id },
+      data: { modelProvider: "fixture", modelId: "pinned" },
+    });
+    await db.routine.updateMany({
+      where: { botId: bot.id },
+      data: { crons: ["15 8 * * *"], timezone: "Asia/Ho_Chi_Minh", active: true },
+    });
     const routines = await db.routine.findMany({ where: { botId: bot.id } });
     const memory = await db.memoryDocument.findMany({ where: { botId: bot.id } });
     const messages = await db.message.findMany({ where: { threadId: bot.threadId! } });
@@ -166,6 +235,7 @@ describeIntegration("bot templates", () => {
       botId: bot.id,
       templateId: briefing.id,
       version: 2,
+      instructions: "replace",
     });
     expect((await db.bot.findUniqueOrThrow({ where: { id: bot.id } })).instructions).toBe(
       "Hướng dẫn mới",
@@ -179,10 +249,26 @@ describeIntegration("bot templates", () => {
       version: 2,
     });
     expect(await db.routine.findMany({ where: { botId: bot.id } })).toEqual(routines);
-    const newSkill = await db.agentSkill.findFirstOrThrow({
-      where: { ...owner, name: "Morning briefing-2" },
+    expect(
+      (await installedOfficialPackage(db, owner.spaceId, bot.id))?.template.skills[0]?.body,
+    ).toBe("Nội dung mới");
+    expect(await db.bot.findUniqueOrThrow({ where: { id: bot.id } })).toMatchObject({
+      computerId: pinned.computerId,
+      modelProvider: "fixture",
+      modelId: "pinned",
     });
-    expect(newSkill.content).toContain("Nội dung mới");
+    entries[0] = { ...entries[0]!, version: 3, instructions: "Third instructions" };
+    vi.stubEnv("VNBOT_BOT_CATALOG_URL", "https://catalog.invalid/upgrade-again");
+    await rpc(app, cookie, "bots/updateFromTemplate", {
+      templateId: briefing.id,
+      version: 3,
+      botId: bot.id,
+      instructions: "keep",
+    });
+    expect(await db.bot.findUniqueOrThrow({ where: { id: bot.id } })).toMatchObject({
+      instructions: "Hướng dẫn mới",
+      templateSnapshot: { version: 3 },
+    });
     expect(await db.botMcpServer.findUnique({ where: { id: connection.id } })).toEqual(connection);
     expect(await db.memoryDocument.findMany({ where: { botId: bot.id } })).toEqual(memory);
     expect(await db.message.findMany({ where: { threadId: bot.threadId! } })).toEqual(messages);
@@ -224,10 +310,9 @@ describeIntegration("bot templates", () => {
       briefing.instructions,
     ]);
 
-    const skills = await db.agentSkill.findMany({ where: owner });
-    expect(skills.map((row) => [row.name, row.content, row.source])).toEqual([
-      ["Morning briefing", buildSkillMd(briefing.skills[0]!), "user"],
-    ]);
+    const official = await installedOfficialPackage(db, owner.spaceId, bot.id);
+    expect(official?.template.skills).toEqual(briefing.skills);
+    expect(await db.agentSkill.count({ where: owner })).toBe(0);
     const routines = await db.routine.findMany({ where: { botId: bot.id } });
     expect(routines.map((row) => [row.name, row.prompt, row.crons, row.active])).toEqual([
       ["Morning briefing", briefing.routines[0]!.prompt, ["30 7 * * 1-5"], false],
@@ -302,13 +387,14 @@ describeIntegration("bot templates", () => {
     expect(fresh.bot.id).not.toBe(replacement.bot.id);
     // Each new copy reuses the unchanged skill the first one added instead of adding another.
     const skills = await db.agentSkill.findMany({ where: owner, select: { name: true } });
-    expect(skills.map((row) => row.name)).toEqual(["Inbox triage"]);
+    expect(skills).toEqual([]);
     const routine = await db.routine.findFirstOrThrow({ where: { botId: fresh.bot.id } });
     expect(routine.prompt).toBe("Triage my new email with @Inbox triage.");
   });
 
-  it("renames its skill on a clash and points the routine at the new name", async () => {
+  it("keeps an official skill separate from a personal skill with the same name", async () => {
     const cookie = await signup(app, `template-clash-${stamp}@rakazo.test`);
+    entries[1] = { ...entries[1]!, instructions: "Use @Inbox triage." };
     const existing = buildSkillMd({ name: "Inbox triage", description: "Mine", body: "Mine." });
     await rpc(app, cookie, "agentSkills/create", { content: existing });
     // The name the preview showed in the user's language is the one the bot gets.
@@ -317,13 +403,34 @@ describeIntegration("bot templates", () => {
       version: triage.version,
       name: "Posteingang sortieren",
     });
+    expect((await db.bot.findUniqueOrThrow({ where: { id: bot.id } })).instructions).toBe(
+      "Use @Inbox triage.",
+    );
     expect(bot.name).toBe("Posteingang sortieren");
     const owner = await ownerOf(cookie);
     const skills = await db.agentSkill.findMany({ where: owner, orderBy: { name: "asc" } });
-    expect(skills.map((row) => row.name)).toEqual(["Inbox triage", "Inbox triage-2"]);
+    expect(skills.map((row) => row.name)).toEqual(["Inbox triage"]);
     expect(skills[0]!.content).toBe(existing);
+    const scope = { botId: bot.id, spaceId: owner.spaceId, chatUserId: owner.userId };
+    expect((await runSkillCatalog(db, scope)).find((s) => s.name === "Inbox triage")).toMatchObject(
+      { catalogSource: "bot-official", readOnly: true },
+    );
+    expect(
+      await skillReadFromTool(db, { ...owner, botId: bot.id }, { name: "Inbox triage" }),
+    ).toMatchObject({ source: "official", readOnly: true });
+    const mine = await rpc<{ skillId: string }>(app, cookie, "bots/copyOfficialSkill", {
+      botId: bot.id,
+      name: "Inbox triage",
+    });
+    expect(await db.agentSkill.findUnique({ where: { id: mine.skillId } })).toMatchObject({
+      source: "user",
+      basedOn: { ref: triage.id },
+    });
+    expect((await runSkillCatalog(db, scope)).find((s) => s.name === "Inbox triage")).toMatchObject(
+      { catalogSource: "bot-own", id: mine.skillId },
+    );
     const routine = await db.routine.findFirstOrThrow({ where: { botId: bot.id } });
-    expect(routine.prompt).toBe("Triage my new email with @Inbox triage-2.");
+    expect(routine.prompt).toBe("Triage my new email with @Inbox triage.");
 
     // Made again after the first copy goes, it reuses the renamed, unchanged skill.
     await rpc(app, cookie, "bots/remove", { botId: bot.id });
@@ -331,10 +438,14 @@ describeIntegration("bot templates", () => {
       templateId: triage.id,
       version: triage.version,
     });
+    expect((await db.bot.findUniqueOrThrow({ where: { id: again.bot.id } })).instructions).toBe(
+      "Use @Inbox triage.",
+    );
     const after = await db.agentSkill.findMany({ where: owner, orderBy: { name: "asc" } });
-    expect(after.map((row) => row.name)).toEqual(["Inbox triage", "Inbox triage-2"]);
+    expect(after.map((row) => row.name)).toEqual(["Inbox triage", "Inbox triage"]);
+    expect(await db.capabilityInstall.findFirst({ where: { botId: bot.id } })).toBeNull();
     const next = await db.routine.findFirstOrThrow({ where: { botId: again.bot.id } });
-    expect(next.prompt).toBe("Triage my new email with @Inbox triage-2.");
+    expect(next.prompt).toBe("Triage my new email with @Inbox triage.");
   });
 
   it("writes nothing when the last write fails", async () => {
@@ -344,6 +455,7 @@ describeIntegration("bot templates", () => {
       bots: await db.bot.count({ where: owner }),
       routines: await db.routine.count({ where: owner }),
       skills: await db.agentSkill.count({ where: owner }),
+      packages: await db.capabilityInstall.count({ where: owner }),
       imports: await db.agentImport.count({ where: owner }),
     });
     const before = await count();

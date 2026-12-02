@@ -38,9 +38,8 @@ describe("Vietnamese catalog", () => {
       text: msgstr(block),
       explicitId: block.includes("#. js-lingui-explicit-id"),
     }))
-    .filter(
-      (entry): entry is { id: string; text: string | undefined; explicitId: boolean } =>
-        Boolean(entry.id),
+    .filter((entry): entry is { id: string; text: string | undefined; explicitId: boolean } =>
+      Boolean(entry.id),
     );
 
   it("keeps the reviewed 0.3.9 translations", () => {

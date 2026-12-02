@@ -1,5 +1,6 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useNow } from "@rakazo/chat-ui/hooks";
+import { isBillingUnavailable } from "@rakazo/i18n/user-error";
 import {
   Button,
   Dialog,
@@ -23,6 +24,15 @@ function retryAfterSeconds(error: Error | null) {
     typeof data.retryAfterSeconds === "number"
     ? data.retryAfterSeconds
     : 0;
+}
+
+export function PhoneTrialTerms({ trialDays }: { trialDays: number }) {
+  return (
+    <Trans>
+      The {trialDays}-day Starter trial includes about 10 hours of bot work on a small bot computer.
+      Verify your phone number through Zalo. No card needed.
+    </Trans>
+  );
 }
 
 export function PhoneTrialDialog({
@@ -74,7 +84,9 @@ export function PhoneTrialDialog({
   });
 
   const pending = requestSave.pending || verifySave.pending;
-  const countdown = retrySeconds > 0 ? t`Vui lòng thử lại sau ${retrySeconds} giây.` : null;
+  const unavailable =
+    isBillingUnavailable(requestSave.error) || isBillingUnavailable(verifySave.error);
+  const countdown = retrySeconds > 0 ? t`Try again in ${retrySeconds}s.` : null;
   const phoneError =
     countdown ??
     (requestSave.error && !retryAfterSeconds(requestSave.error)
@@ -92,20 +104,22 @@ export function PhoneTrialDialog({
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Phone aria-hidden className="size-4 text-primary" />
-            <Trans>Start {trialDays}-day free trial</Trans>
+            {unavailable ? (
+              <Trans>Billing is not available yet</Trans>
+            ) : (
+              <Trans>Start {trialDays}-day free trial</Trans>
+            )}
           </DialogTitle>
           <DialogDescription>
-            {step === "phone" ? (
-              <Trans>
-                Dùng thử khoảng 10 giờ trên máy nhỏ. Nhập số điện thoại để nhận mã xác minh.
-              </Trans>
+            {unavailable ? null : step === "phone" ? (
+              <PhoneTrialTerms trialDays={trialDays} />
             ) : (
               <Trans>Enter the 6-digit code sent to {phone.trim()}.</Trans>
             )}
           </DialogDescription>
         </DialogHeader>
 
-        {step === "phone" ? (
+        {unavailable ? null : step === "phone" ? (
           <form
             className="space-y-4"
             onSubmit={(event) => {

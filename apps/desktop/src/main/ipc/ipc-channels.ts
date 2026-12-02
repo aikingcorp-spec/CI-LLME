@@ -1,4 +1,5 @@
 import type { RakazoDesktop, RakazoSetup } from "@rakazo/contracts";
+import type { DesktopDiagnostics } from "../desktop-diagnostics.js";
 
 /**
  * The window whose own page may call a channel. Its main frame only, and for an app window
@@ -87,6 +88,7 @@ export const ipcChannels = {
   "desktop.computer.revokeAccess": appPage<Desktop["computer"]["revokeAccess"]>(undefined),
   "desktop.device.setAllowed": appPage<Desktop["device"]["setAllowed"]>(null),
   "desktop.device.state": appPage<Desktop["device"]["state"]>(null),
+  "desktop.diagnostics": appPage<(retry: boolean) => Promise<DesktopDiagnostics | null>>(null),
   "desktop.locale.set": appPage<Desktop["locale"]["set"]>(undefined),
   "desktop.mcpBrowser.clear": appPage<Desktop["mcpBrowser"]["clear"]>(REJECTS),
   "desktop.monitoring.enabled": appPage<Desktop["monitoring"]["enabled"]>(false),
@@ -111,6 +113,8 @@ export const ipcChannels = {
   "desktop.window.toggleMaximize": ownWindow<Desktop["window"]["toggleMaximize"]>(undefined),
   "desktop.setup.email.send": setupPage<RakazoSetup["email"]["send"]>(SETUP_NOT_ACTIVE),
   "desktop.setup.email.stage": setupPage<RakazoSetup["email"]["stage"]>(SETUP_NOT_ACTIVE),
+  "desktop.setup.diagnostics":
+    setupPage<(copy: boolean) => Promise<DesktopDiagnostics | null>>(null),
   "desktop.setup.locale": setupPageSync<() => RakazoSetup["locale"]>(),
   "desktop.setup.openLink": setupPage<RakazoSetup["openLink"]>(undefined),
   "desktop.setup.quit": setupPage<RakazoSetup["quit"]>(undefined),

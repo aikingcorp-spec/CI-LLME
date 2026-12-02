@@ -80,12 +80,14 @@ import {
   listBotShares,
   portableBotSnapshot,
   previewBotShare,
+  previewSharedBotFile,
   revokeBotShare,
 } from "../bots/bot-shares.js";
 import {
+  copyOfficialSkill,
   createBotFromTemplate,
   listBotTemplates,
-  templatePlanTier,
+  templatePermissions,
   updateFromTemplate,
 } from "../bots/bot-templates.js";
 import { botIntroPrompt } from "../bots/hidden-turns.prompt.js";
@@ -414,15 +416,18 @@ export function botsRoutes(ctx: RouterContext) {
         listBotTemplates(
           agentImportServices,
           context.actor,
-          await templatePlanTier(deps.prisma, context.actor, Boolean(deps.billing)),
+          await templatePermissions(deps.prisma, context.actor, Boolean(deps.billing)),
         ),
+      ),
+      copyOfficialSkill: authed.bots.copyOfficialSkill.handler(({ context, input }) =>
+        copyOfficialSkill(deps.prisma, context.actor, input),
       ),
       updateFromTemplate: authed.bots.updateFromTemplate.handler(async ({ context, input }) => {
         await updateFromTemplate(
           agentImportServices,
           context.actor,
           input,
-          await templatePlanTier(deps.prisma, context.actor, Boolean(deps.billing)),
+          await templatePermissions(deps.prisma, context.actor, Boolean(deps.billing)),
         );
         return repos.getBotView(context.actor, input.botId);
       }),
@@ -433,7 +438,7 @@ export function botsRoutes(ctx: RouterContext) {
           () => managedAppCatalog(deps.connectors, context.actor, "bots.createFromTemplate"),
           context.actor,
           input,
-          await templatePlanTier(deps.prisma, context.actor, Boolean(deps.billing)),
+          await templatePermissions(deps.prisma, context.actor, Boolean(deps.billing)),
           context.signal,
         ),
       ),
@@ -727,6 +732,14 @@ export function botsRoutes(ctx: RouterContext) {
         format: "vnbot.bot" as const,
         snapshot: await portableBotSnapshot(deps.prisma, context.actor, input),
       })),
+      previewFile: authed.botShares.previewFile.handler(({ context, input }) =>
+        previewSharedBotFile(
+          deps.prisma,
+          context.actor,
+          input.file.snapshot,
+          Boolean(deps.billing),
+        ),
+      ),
       importFile: authed.botShares.importFile.handler(({ context, input }) =>
         importBotFile(
           agentImportServices,
@@ -734,6 +747,7 @@ export function botsRoutes(ctx: RouterContext) {
           input.file.snapshot,
           input.importKey,
           context.signal,
+          Boolean(deps.billing),
         ),
       ),
       canCreate: authed.botShares.canCreate.handler(({ context }) => canCreateShare(context.actor)),
@@ -757,7 +771,7 @@ export function botsRoutes(ctx: RouterContext) {
         revokeBotShare({ prisma: deps.prisma, events: deps.events }, context.actor, input.shareId),
       ),
       preview: authed.botShares.preview.handler(async ({ context, input }) => ({
-        ...(await previewBotShare(deps.prisma, context.actor, input.token)),
+        ...(await previewBotShare(deps.prisma, context.actor, input.token, Boolean(deps.billing))),
         requiresPlan: await requiresSharePlan(context.actor),
       })),
       import: authed.botShares.import.handler(async ({ context, input }) => {
@@ -769,6 +783,7 @@ export function botsRoutes(ctx: RouterContext) {
           context.actor,
           input.token,
           context.signal,
+          Boolean(deps.billing),
         );
       }),
     },

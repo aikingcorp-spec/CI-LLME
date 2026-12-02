@@ -156,6 +156,8 @@ const INDIRECT = {
   api: [
     // core/secrets-guard.ts resolves these by name.
     "SCREEN_PROXY_SECRET",
+    // The optional private catalog module reads this path in the packaged API.
+    "VNBOT_PRIVATE_CATALOG_FILE",
   ],
   worker: [],
 } as const;
@@ -349,6 +351,20 @@ describe("api and worker environment allowlists", () => {
     },
   );
 });
+
+it.each(STACKS.map((files) => [files.join(" + "), files] as const))(
+  "%s passes optional commerce settings to both readers and the private catalog path only to the API",
+  (_name, files) => {
+    const api = stackEnvironment(files, "api");
+    const worker = stackEnvironment(files, "worker");
+    for (const key of ["COMMERCE_CONFIG_PATH", "COMMERCE_DEMO"]) {
+      expect(api).toHaveProperty(key, null);
+      expect(worker).toHaveProperty(key, null);
+    }
+    expect(api).toHaveProperty("VNBOT_PRIVATE_CATALOG_FILE", null);
+    expect(worker).not.toHaveProperty("VNBOT_PRIVATE_CATALOG_FILE");
+  },
+);
 
 it("keeps remote control settings on the API, outside the worker environment", () => {
   for (const files of STACKS)

@@ -98,3 +98,27 @@ export function appConnectedInput(
 export function appConnectLabel(block: AppConnectBlock) {
   return connectionLabelFrom(block.name, block.provider);
 }
+
+export function catalogRequirementAction(
+  block: Extract<MessageBlock, { kind: "catalog_requirement" }>,
+) {
+  switch (block.target) {
+    case "plugin":
+      return {
+        message: "Việc này cần plugin " + block.name + ".",
+        action: "Cài plugin " + block.name,
+      };
+    case "model":
+      return {
+        message:
+          "Model đang dùng chưa hỗ trợ " +
+          (block.name === "image-generation" ? "tạo ảnh" : block.name) +
+          ".",
+        action: "Chọn model khác",
+      };
+    case "computer":
+      return { message: "Việc này cần dùng Máy của bạn.", action: "Chọn máy" };
+    case "app":
+      return { message: "Việc này cần " + block.name + ".", action: "Kết nối " + block.name };
+  }
+}

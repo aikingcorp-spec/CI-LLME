@@ -170,13 +170,18 @@ function BotShareContent({ token }: { token: string }) {
       ) : null}
 
       <div className="flex flex-col gap-2">
+        {data.requiresPlan && (
+          <p className="text-center text-body-sm text-muted-foreground">
+            <Trans>Sau khi thanh toán, VNBot sẽ mở lại link này để bạn nhận bot.</Trans>
+          </p>
+        )}
         <Button
           type="button"
           size="lg"
           disabled={accept.pending}
           onClick={() =>
             data.requiresPlan
-              ? navigate("/app?plans&next=" + encodeURIComponent("/share/bot/" + token))
+              ? navigate(`/app?plans&next=${encodeURIComponent(`/share/bot/${token}`)}`)
               : accept.run(undefined)
           }
         >

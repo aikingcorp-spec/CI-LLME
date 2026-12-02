@@ -98,12 +98,14 @@ import type { ModelCredential } from "@rakazo/contracts";
 import {
   BYOK_TIERS,
   isLocalhostOrLoopbackIp,
+  LOCAL_SETTINGS_TOKEN_HEADER,
   PLUGIN_SUBMISSIONS_PATH,
   SERVER_BUILD_HEADER,
   WEB_APP_NOT_INCLUDED,
 } from "@rakazo/contracts";
 import { withPortalFrameAncestor } from "@rakazo/contracts/content-security-policy";
 import {
+  ACTIVE_RUN_STATUSES,
   REMOTE_OFFLINE_AFTER_MS,
   remoteSeatPolicy,
   unavailableRemoteAccessProvider,
@@ -158,7 +160,11 @@ import { mountBillingRoutes } from "./billing/billing-webhook.js";
 import { createSpeechSummarizer } from "./calls/speech-summary.js";
 import { mountVoiceHttpRoutes } from "./calls/voice-http.js";
 import { homeRetentionSweep } from "./computers/home-retention.js";
-import { localSignupAdmitter, mountLocalComputerHost } from "./computers/local-settings.js";
+import {
+  localSignupAdmitter,
+  mountLocalComputerHost,
+  validLocalSettingsToken,
+} from "./computers/local-settings.js";
 import { mountScreenTarget } from "./computers/screen-proxy.js";
 import { createConnectorTokenHold } from "./connector-tokens.js";
 import { storeInboundAttachment } from "./content/artifacts.js";
@@ -1227,6 +1233,21 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
     );
     await auditAuthResponse(path, ip, response);
     return response;
+  });
+  app.get("/internal/desktop-active-runs", async (c) => {
+    if (
+      !validLocalSettingsToken(env.desktopStackToken, c.req.header(LOCAL_SETTINGS_TOKEN_HEADER))
+    ) {
+      return c.notFound();
+    }
+    const run = await runAsSystem("check for active work before a desktop update", () =>
+      prisma.run.findFirst({
+        where: { status: { in: [...ACTIVE_RUN_STATUSES] } },
+        select: { id: true },
+      }),
+    );
+    c.header("Cache-Control", "no-store");
+    return c.json({ active: run !== null });
   });
   mountLocalComputerHost(app, {
     token: env.desktopStackToken,

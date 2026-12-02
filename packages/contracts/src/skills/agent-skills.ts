@@ -2,7 +2,7 @@ import * as z from "zod";
 import { SpaceAvailabilitySchema } from "../account/space-availability.js";
 import { Id } from "../ids.js";
 
-export const AgentSkillSourceSchema = z.enum(["user", "builtin", "plugin"]);
+export const AgentSkillSourceSchema = z.enum(["user", "builtin", "plugin", "official"]);
 export type AgentSkillSource = z.infer<typeof AgentSkillSourceSchema>;
 
 export const AvailabilityKindSchema = z.enum(["skill", "mcpServer", "install"]);

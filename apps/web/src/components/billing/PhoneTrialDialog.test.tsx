@@ -37,7 +37,7 @@ import { createQueryRoot as createRoot } from "../../lib/query/query-root.test-s
 import { PhoneTrialDialog } from "./PhoneTrialDialog";
 
 beforeEach(() => {
-  i18n.activate("en");
+  i18n.loadAndActivate({ locale: "en", messages: {} });
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 });
 
@@ -80,7 +80,9 @@ it("requests a verification code and verifies it to activate the cardless trial"
     );
   });
 
-  expect(container.textContent).toContain("máy nhỏ");
+  expect(container.textContent).toContain("7-day Starter trial");
+  expect(container.textContent).toContain("about 10 hours of bot work");
+  expect(container.textContent).toContain("through Zalo");
   const phoneInput = container.querySelector("#trial-phone-input") as HTMLInputElement;
   await act(async () => {
     setNativeValue(phoneInput, "0912345678");
@@ -144,12 +146,41 @@ it("B04 counts down a server refusal and enables sending again at expiry", async
     const send = container.querySelector<HTMLButtonElement>('button[type="submit"]')!;
     expect(send.disabled).toBe(true);
     await act(async () => vi.advanceTimersByTime(599000));
-    expect(container.querySelector('[role="alert"]')?.textContent).toContain("1 giây");
+    expect(container.querySelector('[role="alert"]')?.textContent).toBe("Try again in 1s.");
     await act(async () => vi.advanceTimersByTime(1000));
     expect(send.disabled).toBe(false);
     expect(container.querySelector('[role="alert"]')).toBeNull();
   } finally {
     await act(() => root.unmount());
     vi.useRealTimers();
+  }
+});
+
+it("closes the verification form when commercial billing is unavailable", async () => {
+  const requestTrialCode = vi.fn().mockRejectedValue(new Error("Prepaid billing is not enabled"));
+  const container = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(container);
+  try {
+    await act(async () =>
+      root.render(
+        <PhoneTrialDialog
+          open
+          onOpenChange={vi.fn()}
+          trialDays={7}
+          client={{ billing: { requestTrialCode } } as never}
+          onGranted={vi.fn()}
+        />,
+      ),
+    );
+    await act(async () => setNativeValue(container.querySelector("input")!, "0912345678"));
+    await act(async () => {
+      container
+        .querySelector("form")!
+        .dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    });
+    expect(container.textContent).toBe("Billing is not available yet");
+    expect(container.querySelector("form")).toBeNull();
+  } finally {
+    await act(async () => root.unmount());
   }
 });

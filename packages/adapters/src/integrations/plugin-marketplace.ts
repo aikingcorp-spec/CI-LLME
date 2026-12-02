@@ -1,4 +1,5 @@
 import type { PluginMarketplaceCatalog, PluginMarketplaceEntry } from "@rakazo/contracts";
+import { PluginRuntimePolicySchema, PluginRuntimeSchema } from "@rakazo/contracts";
 import { comparePlugins, matchesPluginQuery, pluginCategory } from "@rakazo/core";
 import { z } from "zod";
 import { fetchSafeWebText } from "../web/web-ssrf.js";
@@ -24,6 +25,7 @@ const REGISTRIES = [
   },
 ];
 type Registry = (typeof REGISTRIES)[number];
+type ExternalRegistry = { name: "AIKING"; url: string };
 const MANIFEST_TTL_MS = 60 * 60_000;
 const CATALOG_TTL_MS = 10 * 60_000;
 const MANIFEST_CONCURRENCY = 16;
@@ -45,73 +47,108 @@ const entrySchema = z.object({
     z.object({ type: z.literal("local"), path: z.string().startsWith("./").max(2048) }),
   ]),
 });
+const httpsLink = z.url({ protocol: /^https$/ }).max(2048);
+const externalEntrySchema = entrySchema.extend({
+  ...PluginRuntimePolicySchema.shape,
+  source: httpsLink,
+  sha: z
+    .string()
+    .regex(/^[a-f0-9]{40}$/)
+    .optional(),
+  version: z.string().trim().min(1).max(200).optional(),
+  runtime: PluginRuntimeSchema.optional(),
+  official: z.boolean().optional(),
+  displayName: z.string().trim().min(1).max(120).optional(),
+  logo: httpsLink.optional(),
+  homepage: httpsLink.optional(),
+  hasConnector: z.boolean().default(false),
+  skillCount: z.number().int().nonnegative().max(500).default(0),
+});
 
 /** Public indexes are discovery hints, never installation authority. The
  * separate preview/digest gate validates and pins the selected package. */
 export function parsePluginMarketplace(
   raw: string,
-  registry: { name: string; repository: string },
+  registry: { name: string; repository: string } | ExternalRegistry,
 ): { entries: PluginMarketplaceEntry[]; skipped: number } {
   const index: unknown = JSON.parse(raw);
-  if (
-    !index ||
-    typeof index !== "object" ||
-    !("plugins" in index) ||
-    !Array.isArray(index.plugins) ||
-    index.plugins.length > 1000
-  ) {
-    throw new Error("Invalid marketplace index");
-  }
+  const list =
+    "url" in registry && Array.isArray(index)
+      ? index
+      : z.object({ plugins: z.array(z.unknown()) }).parse(index).plugins;
+  if (list.length > 1000) throw new Error("Invalid marketplace index");
   const entries: PluginMarketplaceEntry[] = [];
   const seen = new Set<string>();
   let skipped = 0;
-  for (const candidate of index.plugins) {
+  for (const candidate of list) {
+    const external = "url" in registry ? externalEntrySchema.safeParse(candidate) : undefined;
     const parsed = entrySchema.safeParse(candidate);
-    if (!parsed.success) {
+    if (!parsed.success || external?.success === false) {
       skipped++;
       continue;
     }
     const entry = parsed.data;
+    const metadata = external?.data;
     try {
       const source = entry.source;
       const from =
-        typeof source === "string"
-          ? source.startsWith("https://")
-            ? source
-            : `${registry.repository}#${source.replace(/^\.\//, "")}`
-          : !("url" in source)
-            ? `${registry.repository}#${source.path.slice(2)}`
-            : source.path
-              ? `${source.url}#${source.path.replace(/^\.?\//, "")}`
-              : source.url;
+        metadata?.source ??
+        ("repository" in registry
+          ? typeof source === "string"
+            ? source.startsWith("https://")
+              ? source
+              : `${registry.repository}#${source.replace(/^\.\//, "")}`
+            : !("url" in source)
+              ? `${registry.repository}#${source.path.slice(2)}`
+              : source.path
+                ? `${source.url}#${source.path.replace(/^\.?\//, "")}`
+                : source.url
+          : "");
       const ref = parsePluginSource(from);
       if (new URL(ref.gitUrl).hostname !== "github.com") throw new Error("Unsupported plugin host");
       if (typeof source !== "string" && "sha" in source && ref.ref && ref.ref !== source.sha)
         throw new Error("Conflicting plugin pin");
-      const pin = typeof source !== "string" && "sha" in source ? source.sha : ref.ref;
+      if (metadata?.sha && ref.ref && metadata.sha !== ref.ref)
+        throw new Error("Conflicting plugin pin");
+      const pin =
+        typeof source !== "string" && "sha" in source
+          ? source.sha
+          : (metadata?.sha ?? ref.ref ?? metadata?.version);
       const suffix = ref.subdir ? `#${ref.subdir}` : "";
       const installedSource = ref.gitUrl + suffix;
       const installSource = ref.gitUrl + (pin ? `@${pin}` : "") + suffix;
-      if (seen.has(installSource)) {
+      // Validate registry-supplied tags using the same grammar as direct imports.
+      parsePluginSource(installSource);
+      const key = metadata ? installedSource : installSource;
+      if (seen.has(key)) {
         skipped++;
         continue;
       }
-      seen.add(installSource);
+      seen.add(key);
       entries.push({
         id: `${registry.name}:${installSource}`,
         name: entry.name,
-        displayName: displayName(entry.name),
+        displayName: metadata?.displayName ?? displayName(entry.name),
         description: entry.description ?? "",
         keywords: entry.keywords ?? [],
         category: entry.category?.toLowerCase() ?? null,
-        logo: null,
+        logo: metadata?.logo ?? null,
         homepage: entry.homepage ?? null,
         domains: entry.domains ?? [],
         registry: registry.name,
         source: installSource,
         installedSource,
-        hasConnector: false,
-        skillCount: 0,
+        hasConnector: metadata?.hasConnector ?? false,
+        skillCount: metadata?.skillCount ?? 0,
+        ...(metadata
+          ? {
+              official: metadata.experimental || metadata.localOnly ? false : metadata.official,
+              experimental: metadata.experimental,
+              localOnly: metadata.localOnly,
+              runtimes: metadata.runtimes ?? (metadata.runtime ? [metadata.runtime] : undefined),
+              version: metadata.version ?? pin,
+            }
+          : {}),
       });
     } catch {
       skipped++;
@@ -179,7 +216,11 @@ const publicRead: PluginTextReader = async (url, maxBytes, signal) =>
 
 /** Cache is per API router instance; failures are never cached. Concurrent
  * requests share one bounded fetch, without sharing an actor's abort signal. */
-export function createPluginMarketplace(read: PluginTextReader = publicRead) {
+export function createPluginMarketplace(read: PluginTextReader = publicRead, registryUrl?: string) {
+  const aiking: ExternalRegistry | undefined = registryUrl
+    ? { name: "AIKING", url: registryUrl }
+    : undefined;
+  const registries = aiking ? [...REGISTRIES, aiking] : REGISTRIES;
   const cache = new Map<
     string,
     { expires: number; data: ReturnType<typeof parsePluginMarketplace> }
@@ -300,29 +341,31 @@ export function createPluginMarketplace(read: PluginTextReader = publicRead) {
       ];
     });
   }
-  async function registryData(registry: Registry) {
+  async function registryData(registry: Registry | ExternalRegistry, fresh = false) {
     const cached = cache.get(registry.name);
-    if (cached && cached.expires > Date.now()) return cached.data;
+    if (!fresh && cached && cached.expires > Date.now()) return cached.data;
     // An expired catalog is still served while a fresh one loads, so browsing never waits on GitHub twice.
-    if (cached) {
+    if (!fresh && cached) {
       void refresh(registry).catch(() => undefined);
       return cached.data;
     }
     return refresh(registry);
   }
-  async function refresh(registry: Registry): Promise<ReturnType<typeof parsePluginMarketplace>> {
+  async function refresh(
+    registry: Registry | ExternalRegistry,
+  ): Promise<ReturnType<typeof parsePluginMarketplace>> {
     const active = pending.get(registry.name);
     if (active) return active;
     const request = (async () => {
-      const repo = new URL(registry.repository).pathname;
-      const text = await read(
-        `https://raw.githubusercontent.com${repo}/HEAD/${registry.path}`,
-        2_000_000,
-        AbortSignal.timeout(15_000),
-      );
+      const url =
+        "url" in registry
+          ? httpsLink.parse(registry.url)
+          : `https://raw.githubusercontent.com${new URL(registry.repository).pathname}/HEAD/${registry.path}`;
+      const text = await read(url, 2_000_000, AbortSignal.timeout(15_000));
       if (Buffer.byteLength(text) > 2_000_000) throw new Error("Marketplace index is too large");
       const parsed = parsePluginMarketplace(text, registry);
-      const entries = await withDetails(registry, parsed.entries);
+      const entries =
+        "url" in registry ? parsed.entries : await withDetails(registry, parsed.entries);
       const data = {
         entries,
         skipped: parsed.skipped + parsed.entries.length - entries.length,
@@ -338,8 +381,31 @@ export function createPluginMarketplace(read: PluginTextReader = publicRead) {
     }
   }
   return {
+    async externalEntryStatus(
+      installedSource: string,
+      fresh = false,
+    ): Promise<
+      | { status: "unconfigured" }
+      | { status: "ok"; entry: PluginMarketplaceEntry | undefined }
+      | { status: "unavailable" }
+    > {
+      if (!aiking) return { status: "unconfigured" };
+      const data = await Promise.allSettled([registryData(aiking, fresh)]);
+      const result = data[0];
+      if (result.status !== "fulfilled") return { status: "unavailable" };
+      return {
+        status: "ok",
+        entry: result.value.entries.find((entry) => entry.installedSource === installedSource),
+      };
+    },
+    async externalEntry(installedSource: string, fresh = false) {
+      const lookup = await this.externalEntryStatus(installedSource, fresh);
+      return lookup.status === "ok" ? lookup.entry : undefined;
+    },
     async catalog(query: string): Promise<PluginMarketplaceCatalog> {
-      const results = await Promise.allSettled(REGISTRIES.map(registryData));
+      const results = await Promise.allSettled(
+        registries.map((registry) => registryData(registry)),
+      );
       const entries: PluginMarketplaceEntry[] = [];
       const unavailableRegistries: string[] = [];
       let skippedEntries = 0;
@@ -347,7 +413,7 @@ export function createPluginMarketplace(read: PluginTextReader = publicRead) {
         if (result.status === "fulfilled") {
           entries.push(...result.value.entries);
           skippedEntries += result.value.skipped;
-        } else unavailableRegistries.push(REGISTRIES[i]!.name);
+        } else unavailableRegistries.push(registries[i]!.name);
       }
       const now = Date.now();
       return {

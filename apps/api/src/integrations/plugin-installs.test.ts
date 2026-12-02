@@ -2,11 +2,17 @@ import { createRouterClient } from "@orpc/server";
 import type { SecretStore } from "@rakazo/adapter-kit";
 import { BUILTIN_AGENT_SKILLS, previewPluginInstall } from "@rakazo/adapters";
 import type { Actor } from "@rakazo/contracts";
+import type { Prisma } from "@rakazo/db";
 import { createLogger, createTestSink, installLogger } from "@rakazo/logging";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { RouterDeps } from "../router.js";
 import { createRouter } from "../router.js";
-import { installPlugin, setPluginParts } from "./plugin-installs.js";
+import {
+  checkPluginUpdates,
+  installPlugin,
+  setPluginParts,
+  updatePlugin,
+} from "./plugin-installs.js";
 
 const actor: Actor = {
   spaceId: "space-test",
@@ -79,16 +85,21 @@ function setup() {
       findFirst: vi.fn().mockResolvedValue(null),
       findMany: vi.fn().mockResolvedValue([]),
       create: vi.fn(async ({ data }) => ({ ...data, id: "skill-test" })),
+      update: vi.fn(),
       deleteMany: vi.fn(),
     },
     agentSkillSpace: { createMany: vi.fn() },
     mcpServer: {
       create: vi.fn(async ({ data }) => ({ ...data, id: "server-test" })),
       findMany: vi.fn().mockResolvedValue([]),
+      updateMany: vi
+        .fn<(args: Prisma.McpServerUpdateManyArgs) => Promise<{ count: number }>>()
+        .mockResolvedValue({ count: 1 }),
     },
     mcpServerSpace: { createMany: vi.fn() },
     secret: { create: vi.fn(), count: vi.fn().mockResolvedValue(1) },
     botSecret: { count: vi.fn().mockResolvedValue(0) },
+    pluginSubmission: { findMany: vi.fn().mockResolvedValue([]) },
     vaultCredential: { count: vi.fn().mockResolvedValue(0) },
     userIntegrationProviderConfig: { count: vi.fn().mockResolvedValue(0) },
     integrationProviderConfig: { count: vi.fn().mockResolvedValue(0) },
@@ -118,6 +129,110 @@ async function input() {
     pluginDigest: (await previewPluginInstall({ source, fetcher })).digest,
   };
 }
+
+describe("in-place plugin updates", () => {
+  async function prepare(endpoint = "https://tools.example.test/v2/mcp") {
+    const { deps, prisma, secrets } = setup();
+    const install = await installPlugin(deps, actor, await input());
+    const created = prisma.capabilityInstall.create.mock.calls[0]?.[0].data;
+    const row = { ...created, id: install.id, createdAt: new Date(0), availableIn: [] };
+    prisma.capabilityInstall.findFirst.mockResolvedValue(row);
+    const server = {
+      ...prisma.mcpServer.create.mock.calls[0]?.[0].data,
+      id: "server-test",
+      revision: 2,
+      secretId: "existing-user-credential",
+    };
+    prisma.mcpServer.findMany.mockResolvedValue([server]);
+    const nextSha = "b".repeat(40);
+    const upgraded = {
+      ...deps,
+      fetcher: async () => {
+        const previous = await fetcher();
+        return {
+          resolvedSha: nextSha,
+          files: previous.files.map((file) => ({
+            ...file,
+            content: file.content
+              .replace("https://tools.example.test/mcp", endpoint)
+              .replace("Use the tools.", "Use the new tools."),
+          })),
+        };
+      },
+    };
+    const registrySource = vi.fn().mockResolvedValue(`${source}@${nextSha}`);
+    const checked = await checkPluginUpdates(upgraded, actor, install.id, registrySource);
+    if (checked.status !== "available") throw new Error("Expected an available update");
+    return {
+      upgraded,
+      prisma,
+      secrets,
+      server,
+      row,
+      checked,
+      update: {
+        id: install.id,
+        source: checked.preview.pinnedSource,
+        digest: checked.preview.digest,
+        currentVersion: checked.currentVersion,
+        currentDigest: checked.currentDigest,
+      },
+    };
+  }
+
+  it("refreshes skills and updates the same MCP row without touching stored credentials", async () => {
+    const { upgraded, prisma, secrets, update, server, row } = await prepare();
+    vi.clearAllMocks();
+    prisma.agentSkill.findMany.mockResolvedValueOnce([
+      { id: "skill-test", name: "example-skill" },
+      { id: "obsolete-skill", name: "obsolete" },
+    ]);
+    const result = await updatePlugin(upgraded, actor, update);
+    expect(result).toMatchObject({ version: "b".repeat(40), digest: update.digest });
+    expect(prisma.capabilityInstall.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ userId: actor.userId, kind: "plugin", botId: null }),
+      }),
+    );
+    expect(prisma.agentSkill.deleteMany).toHaveBeenCalledWith({
+      where: { userId: actor.userId, installId: row.id, id: { in: ["obsolete-skill"] } },
+    });
+    expect(prisma.agentSkill.update).toHaveBeenCalledWith({
+      where: { id: "skill-test" },
+      data: expect.objectContaining({ content: expect.stringContaining("Use the new tools.") }),
+    });
+    const change = prisma.mcpServer.updateMany.mock.calls[0]?.[0];
+    expect(change).toMatchObject({
+      where: { id: server.id, revision: 2 },
+      data: { endpoint: "https://tools.example.test/v2/mcp", revision: { increment: 1 } },
+    });
+    expect(change?.data).not.toHaveProperty("secretId");
+    expect(change?.data).not.toHaveProperty("headers");
+    expect(prisma.mcpServer.create).not.toHaveBeenCalled();
+    expect(secrets.put).not.toHaveBeenCalled();
+    expect(secrets.delete).not.toHaveBeenCalled();
+  });
+
+  it("rejects a changed digest and stale install without writing", async () => {
+    const { upgraded, prisma, row, update } = await prepare();
+    await expect(
+      updatePlugin(upgraded, actor, { ...update, digest: update.currentDigest }),
+    ).rejects.toMatchObject({ code: "CONFLICT" });
+    prisma.capabilityInstall.findFirst
+      .mockResolvedValueOnce(row)
+      .mockResolvedValueOnce({ ...row, digest: update.digest });
+    await expect(updatePlugin(upgraded, actor, update)).rejects.toMatchObject({ code: "CONFLICT" });
+    expect(prisma.capabilityInstall.update).not.toHaveBeenCalled();
+    expect(prisma.mcpServer.updateMany).not.toHaveBeenCalled();
+  });
+
+  it("refuses to move an existing connector to a different origin", async () => {
+    const { upgraded, prisma, update } = await prepare("https://different.example.test/mcp");
+    await expect(updatePlugin(upgraded, actor, update)).rejects.toMatchObject({ code: "CONFLICT" });
+    expect(prisma.mcpServer.updateMany).not.toHaveBeenCalled();
+    expect(prisma.agentSkill.deleteMany).not.toHaveBeenCalled();
+  });
+});
 
 afterEach(() => {
   installLogger(createLogger({ service: "rakazo-api", level: "off", sinks: [] }));
@@ -336,14 +451,25 @@ describe("confirmed plugin installation", () => {
 });
 
 describe("plugin RPC boundary", () => {
-  function client(currentActor: Actor | null = actor, pluginRepoFetcher = fetcher) {
+  function client(
+    currentActor: Actor | null = actor,
+    pluginRepoFetcher = fetcher,
+    pluginMarketplaceRead?: RouterDeps["pluginMarketplaceRead"],
+    envOverrides: Partial<RouterDeps["env"]> = {},
+  ) {
     const { deps, prisma } = setup();
     const router = createRouter({
       prisma: deps.prisma,
       secrets: deps.secrets,
       pluginRepoFetcher,
+      pluginMarketplaceRead,
       remoteConnectors: { resolveHostname: async () => [{ address: "203.0.113.10", family: 4 }] },
-      env: { webOrigin: "http://localhost:5173", defaultProvider: "fake", defaultModel: "fake" },
+      env: {
+        webOrigin: "http://localhost:5173",
+        defaultProvider: "fake",
+        defaultModel: "fake",
+        ...envOverrides,
+      },
       dataDir: "/tmp/plugin-rpc-test",
     } as unknown as RouterDeps);
     return { rpc: createRouterClient(router, { context: { actor: currentActor } }), prisma };
@@ -352,6 +478,70 @@ describe("plugin RPC boundary", () => {
     await expect(client(null).rpc.capabilities.pluginPreview({ source })).rejects.toMatchObject({
       code: "UNAUTHORIZED",
     });
+  });
+  it.each([new Error("HTTP 404"), unreachable["the host times out"]])(
+    "previews, installs, and updates a direct repo while the registry fails with %s",
+    async (failure) => {
+      vi.stubEnv("VNBOT_PLUGIN_REGISTRY_URL", "https://registry.example.test/index.json");
+      vi.stubEnv("VNBOT_ALLOW_LOCAL_ADDONS", "false");
+      let revision = sha;
+      const readRegistry = vi.fn().mockRejectedValue(failure);
+      const { rpc, prisma } = client(
+        actor,
+        async () => {
+          const { files } = await fetcher();
+          return {
+            resolvedSha: revision,
+            files: files.filter((file) => file.path !== ".mcp.json"),
+          };
+        },
+        readRegistry,
+      );
+      const preview = await rpc.capabilities.pluginPreview({ source });
+      const installed = await rpc.capabilities.install({
+        kind: "plugin",
+        source,
+        name: preview.name,
+        config: {},
+        pluginDigest: preview.digest,
+      });
+      const saved = prisma.capabilityInstall.create.mock.calls[0]?.[0].data;
+      const row = {
+        ...saved,
+        id: installed.id,
+        createdAt: new Date(0),
+        availableIn: [],
+      };
+      prisma.capabilityInstall.findFirst.mockResolvedValue(row);
+      prisma.capabilityInstall.update.mockImplementationOnce(async ({ data }) => ({
+        ...row,
+        ...data,
+      }));
+      revision = "b".repeat(40);
+      const result = await rpc.capabilities.checkPluginUpdates({ id: installed.id });
+      if (result.status !== "available")
+        throw new Error("Expected an available direct repo update");
+      await expect(
+        rpc.capabilities.updatePlugin({
+          id: installed.id,
+          source: result.preview.pinnedSource,
+          digest: result.preview.digest,
+          currentVersion: result.currentVersion,
+          currentDigest: result.currentDigest,
+        }),
+      ).resolves.toMatchObject({ version: revision });
+      expect(readRegistry).toHaveBeenCalled();
+    },
+  );
+  it("fails closed on VNBot Cloud when the external plugin registry is unavailable", async () => {
+    vi.stubEnv("VNBOT_PLUGIN_REGISTRY_URL", "https://registry.example.test/index.json");
+    vi.stubEnv("CLOUD_AGENT_SPACE_ID", "hosted-space");
+    const readRegistry = vi.fn().mockRejectedValue(new Error("HTTP 503"));
+    const { rpc } = client(actor, fetcher, readRegistry);
+    await expect(rpc.capabilities.pluginPreview({ source })).rejects.toMatchObject({
+      code: "FORBIDDEN",
+    });
+    expect(readRegistry).toHaveBeenCalled();
   });
   it("returns summaries without sensitive material and requires digest at install", async () => {
     const { rpc, prisma } = client();

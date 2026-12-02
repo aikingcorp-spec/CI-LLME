@@ -1,4 +1,6 @@
 /** First-run mailbox proof. The code and any session token stay in the main process. */
+import type { DiagnosticError } from "./diagnostic-report.js";
+import { classifyHttpFailure, classifyNetworkFailure } from "./diagnostic-report.js";
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const CODE = /^\d{6}$/;
@@ -16,6 +18,7 @@ export interface FirstRunResponse {
 }
 
 export type FirstRunFetch = (url: string, init: RequestInit) => Promise<FirstRunResponse>;
+export type FirstRunResult = "ok" | DiagnosticError;
 
 export interface CentralMailbox {
   authUrl: string;
@@ -93,7 +96,7 @@ export async function sendFirstRunCode(
   fetchImpl: FirstRunFetch,
   mailbox: CentralMailbox,
   email: string,
-): Promise<"ok" | "unreachable" | "rejected"> {
+): Promise<FirstRunResult> {
   const address = parseFirstRunEmail(email);
   try {
     const response = await postJson(
@@ -103,10 +106,9 @@ export async function sendFirstRunCode(
       { origin: mailbox.origin },
     );
     await discard(response);
-    if (response.status === 429 || response.status >= 500) return "unreachable";
-    return response.ok ? "ok" : "rejected";
-  } catch {
-    return "unreachable";
+    return response.ok ? "ok" : classifyHttpFailure(response.status);
+  } catch (error) {
+    return classifyNetworkFailure(error);
   }
 }
 
@@ -118,7 +120,7 @@ export async function proveCentralMailbox(
   fetchImpl: FirstRunFetch,
   mailbox: CentralMailbox,
   staged: FirstRunCode,
-): Promise<"ok" | "unreachable" | "rejected"> {
+): Promise<FirstRunResult> {
   const code = parseFirstRunCode(staged.email, staged.code);
   try {
     const response = await postJson(
@@ -129,8 +131,8 @@ export async function proveCentralMailbox(
     );
     const token = response.headers.get("set-auth-token");
     await discard(response);
-    if (response.status === 429 || response.status >= 500) return "unreachable";
-    if (!response.ok || !token) return "rejected";
+    if (!response.ok) return classifyHttpFailure(response.status);
+    if (!token) return "rejected";
     const signedOut = await postJson(
       fetchImpl,
       authPath(mailbox.authUrl, "/sign-out"),
@@ -139,8 +141,8 @@ export async function proveCentralMailbox(
     );
     await discard(signedOut);
     return signedOut.ok ? "ok" : "rejected";
-  } catch {
-    return "unreachable";
+  } catch (error) {
+    return classifyNetworkFailure(error);
   }
 }
 

@@ -1,6 +1,7 @@
 import { createHmac } from "node:crypto";
 import type { TransactionalEmailProvider } from "@rakazo/adapter-kit";
 import { describe, expect, it, vi } from "vitest";
+import { FREE_FOR_EVERYONE, lookupEdition } from "./email-allowlist.js";
 import {
   authRateLimitOptions,
   buildTrustedOrigins,
@@ -349,7 +350,9 @@ describe("email invite list", () => {
           return [{ bypass: "off", key: null, login: "rakazo_app" }];
         }),
         authEmailAllowlist: {
-          findUnique: vi.fn(async () => (kind === "listed" ? { email: "ada@example.test" } : null)),
+          findUnique: vi.fn(async (_query: { where: { email: string } }) =>
+            kind === "listed" ? { email: "ada@example.test", edition: "team" } : null,
+          ),
           create: vi.fn(async (input: unknown) => {
             created.push(input);
             return input;
@@ -360,11 +363,21 @@ describe("email invite list", () => {
           findFirst: vi.fn(async () => null),
         },
         spaceMember: { findFirst: vi.fn(async () => ({ userId: "user-1" })) },
+        verification: {
+          findFirst: vi.fn(async () => null),
+          findMany: vi.fn(async () => []),
+          create: vi.fn(async ({ data }) => data),
+          deleteMany: vi.fn(async () => ({ count: 0 })),
+        },
       },
     };
   }
 
-  function authFor(kind: "absent" | "listed" | "unavailable", emailAllowlist = true) {
+  function authFor(
+    kind: "absent" | "listed" | "unavailable",
+    emailAllowlist = true,
+    sendError?: Error,
+  ) {
     sent.length = 0;
     const prisma = prismaFor(kind);
     const auth = createAuth(prisma.client as never, {
@@ -382,6 +395,7 @@ describe("email invite list", () => {
           capabilities: { transactional: true },
         }),
         send: async (message) => {
+          if (sendError) throw sendError;
           sent.push(Array.isArray(message.to) ? message.to.join(",") : message.to);
         },
       } satisfies TransactionalEmailProvider,
@@ -398,6 +412,45 @@ describe("email invite list", () => {
       }),
     );
   }
+
+  it("admits arbitrary OTP requests as free while preserving exact Team entries", async () => {
+    const { auth, prisma } = authFor("absent");
+    const rows = new Map([
+      [FREE_FOR_EVERYONE, "free"],
+      ["team@example.test", "team"],
+    ]);
+    prisma.client.authEmailAllowlist.findUnique.mockImplementation(
+      async ({ where: { email } }: { where: { email: string } }) => {
+        const edition = rows.get(email);
+        return edition ? { email, edition } : null;
+      },
+    );
+    const send = (email: string) =>
+      post(auth, "/email-otp/send-verification-otp", { email, type: "sign-in" });
+    expect((await send("anyone@example.test")).status).toBe(200);
+    expect((await send("team@example.test")).status).toBe(200);
+    expect(sent).toEqual(["anyone@example.test", "team@example.test"]);
+    expect(await lookupEdition(prisma.client as never, "anyone@example.test")).toBe("free");
+    expect(await lookupEdition(prisma.client as never, "team@example.test")).toBe("team");
+
+    rows.delete(FREE_FOR_EVERYONE);
+    expect((await send("anyone@example.test")).status).toBe(403);
+    expect(await lookupEdition(prisma.client as never, "anyone@example.test")).toBeNull();
+    expect(await lookupEdition(prisma.client as never, "team@example.test")).toBe("team");
+  });
+
+  it("returns a retryable error when the SMTP transport rejects an OTP", async () => {
+    const { auth } = authFor("listed", true, new Error("SMTP 535 fake-secret@example.test"));
+    const response = await post(auth, "/email-otp/send-verification-otp", {
+      email: "ada@example.test",
+      type: "sign-in",
+    });
+    expect(response.status).toBe(503);
+    const body = await response.text();
+    expect(JSON.parse(body)).toMatchObject({ code: "EMAIL_DELIVERY_UNAVAILABLE" });
+    expect(body).not.toContain("fake-secret@example.test");
+    expect(sent).toEqual([]);
+  });
 
   it.each(["absent", "unavailable"] as const)(
     "refuses a sign-in code before mail when the invite list is %s",

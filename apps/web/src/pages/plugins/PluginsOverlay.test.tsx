@@ -15,7 +15,14 @@ const api = vi.hoisted(() => ({
     list: vi.fn(),
     tools: vi.fn(),
   },
-  capabilities: { list: vi.fn(), catalogSearch: vi.fn(), sourcePresets: vi.fn() },
+  capabilities: {
+    list: vi.fn(),
+    catalogSearch: vi.fn(),
+    sourcePresets: vi.fn(),
+    checkPluginUpdates: vi.fn(),
+    updatePlugin: vi.fn(),
+  },
+  agentSkills: { list: vi.fn() },
   mcp: { servers: { list: vi.fn() }, assignments: { list: vi.fn() } },
   marketplace: { catalog: vi.fn() },
   integrationSetup: {
@@ -202,6 +209,65 @@ function publicSearches() {
     .map(([input]) => input as { usePublicCatalog?: boolean })
     .filter((input) => input.usePublicCatalog);
 }
+
+it("checks and confirms an installed plugin update from Plugins", async () => {
+  const source = "https://github.com/example/notes";
+  const currentVersion = "a".repeat(40);
+  const currentDigest = `sha256:${"a".repeat(64)}`;
+  const digest = `sha256:${"b".repeat(64)}`;
+  const pinnedSource = `${source}@${"b".repeat(40)}`;
+  const install = {
+    id: "notes-install",
+    kind: "plugin",
+    name: "Notes",
+    source,
+    version: currentVersion,
+    digest: currentDigest,
+    config: { parts: ["skills"] },
+  };
+  api.capabilities.list.mockResolvedValue([install]);
+  api.capabilities.checkPluginUpdates.mockResolvedValue({
+    status: "available",
+    currentVersion,
+    currentDigest,
+    preview: { version: "2.0.0", pinnedSource, digest, mcpServers: [] },
+  });
+  api.capabilities.updatePlugin.mockImplementation(async () => {
+    api.capabilities.list.mockResolvedValue([{ ...install, version: "b".repeat(40), digest }]);
+  });
+  await act(async () =>
+    root.render(
+      <QueryClientProvider client={client}>
+        <PluginsOverlay onClose={() => {}} />
+      </QueryClientProvider>,
+    ),
+  );
+  const button = (label: string) =>
+    [...host.querySelectorAll("button")].find((el) => el.textContent === label);
+  const click = async (label: string) => {
+    const el = await vi.waitFor(() => {
+      const match = button(label);
+      if (!match) throw new Error(`Missing button ${label}`);
+      return match;
+    });
+    await act(async () => el.click());
+  };
+  await click("Plugins");
+  await click("Notes");
+  expect(button("Cập nhật")).toBeUndefined();
+  await click("Kiểm tra cập nhật");
+  await vi.waitFor(() => expect(host.textContent).toContain("2.0.0"));
+  expect(api.capabilities.updatePlugin).not.toHaveBeenCalled();
+  await click("Cập nhật");
+  expect(api.capabilities.updatePlugin).toHaveBeenCalledWith({
+    id: install.id,
+    source: pinnedSource,
+    digest,
+    currentVersion,
+    currentDigest,
+  });
+  await vi.waitFor(() => expect(button("Cập nhật")).toBeUndefined());
+});
 
 it("shows public catalog results inline and sends nothing there until asked", async () => {
   await act(async () =>
@@ -457,7 +523,7 @@ it("keeps Close outside the wrapping action group so narrow screens still reach 
   const close = host.querySelector('button[aria-label="Close integrations"]');
   expect(close).not.toBeNull();
   const templates = Array.from(host.querySelectorAll("button")).find((button) =>
-    button.textContent?.includes("Kho bot"),
+    button.textContent?.includes("Bot catalog"),
   )!;
   expect(templates.parentElement!.contains(close!)).toBe(false);
   expect(close!.compareDocumentPosition(templates) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();

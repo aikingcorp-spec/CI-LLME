@@ -1,8 +1,12 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import type { AgentSkillCatalogEntry, Bot, Group, ThreadSnapshot } from "@rakazo/contracts";
 import { channelMessageSender, otherAuthor } from "@rakazo/core";
+import { Button } from "@rakazo/ui-web";
+import { useQuery } from "@tanstack/react-query";
 import type { ComponentProps } from "react";
+import { appendComposerDraftText } from "../../../lib/composer/composer-draft";
 import type { ArtifactTarget } from "../../../lib/pages/artifact-open";
+import { useSpaceQueries } from "../../../lib/query/query";
 import type { Panel } from "../right-panel-state";
 import type { SettingsSection } from "../shell-overlay-url";
 import { Composer } from "./composer";
@@ -14,6 +18,7 @@ type ComposerProps = ComponentProps<typeof Composer>;
 /** The open chat's composer, under the transcript, with the teaching notice above it. */
 export function ChatComposerArea({
   composer,
+  focusComposer,
   inGroup,
   groupId,
   active,
@@ -38,6 +43,7 @@ export function ChatComposerArea({
   setPanel,
   setModelFocusRequest,
 }: {
+  focusComposer: () => void;
   composer: ReturnType<typeof useComposerActions>;
   inGroup: boolean;
   groupId: string | undefined;
@@ -81,6 +87,12 @@ export function ChatComposerArea({
   return (
     // Let messages continue behind the composer's rounded top corners.
     <div className="pointer-events-none relative z-30 -mt-7">
+      {active?.fromTemplate &&
+        !inGroup &&
+        activeSnapshot &&
+        !activeSnapshot.messages.some((message) => message.role === "user") && (
+          <FirstTemplateTask botId={active.id} focusComposer={focusComposer} />
+        )}
       {recordingSkill ? (
         <div className="pointer-events-auto bg-background px-6 pb-2 text-center text-body-sm text-destructive">
           <Trans>Teaching in progress. Stop teaching before sending a new message.</Trans>
@@ -158,6 +170,28 @@ export function ChatComposerArea({
           }
         }}
       />
+    </div>
+  );
+}
+
+function FirstTemplateTask({ botId, focusComposer }: { botId: string; focusComposer: () => void }) {
+  const queries = useSpaceQueries();
+  const catalog = useQuery({ ...queries.bots.templates.queryOptions(), staleTime: 60_000 });
+  const firstTask = catalog.data?.find((item) => item.botId === botId)?.firstTasks?.[0];
+  if (!firstTask) return null;
+  return (
+    <div className="mb-1 flex justify-center">
+      <Button
+        className="pointer-events-auto"
+        variant="outline"
+        size="sm"
+        onClick={() => {
+          appendComposerDraftText("bot:" + botId, firstTask);
+          focusComposer();
+        }}
+      >
+        {firstTask}
+      </Button>
     </div>
   );
 }
