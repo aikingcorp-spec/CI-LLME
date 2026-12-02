@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "lingui extract-template && node -e \"import('node:child_process').then(({spawnSync})=>{const r=spawnSync(process.execPath,['node_modules/vite/bin/vite.js','build'],{stdio:'inherit',env:{...process.env,NODE_ENV:'production'}});process.exit(r.status??1);})\"",
+    "build": "lingui extract-template && node -e \"process.env.NODE_ENV='production'; await import('./node_modules/vite/bin/vite.js')\" vite build",
     "preview": "vite preview",
     "check": "tsrs --noEmit -p tsconfig.json && tsrs --noEmit -p e2e/tsconfig.json",
     "test": "vitest run --root ../.. apps/web/src apps/web/server",
