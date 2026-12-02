@@ -786,6 +786,9 @@ importers:
       '@rakazo/ui-web':
         specifier: workspace:*
         version: link:../../packages/ui-web
+      '@rakazo/updater':
+        specifier: workspace:*
+        version: link:../../infra/updater
       '@vercel/functions':
         specifier: 3.11.0
         version: 3.11.0(@aws-sdk/credential-provider-web-identity@3.972.88)(ws@8.23.0)

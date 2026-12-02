@@ -88,6 +88,7 @@ vi.mock("react-native-reanimated", async () => {
 });
 
 vi.mock("expo-secure-store", () => ({}));
+vi.mock("expo-router", () => ({ Link: ({ children }: { children?: ReactNode }) => children }));
 vi.mock("../../lib/notifications/live-notifications", () => ({ resumeLiveNotifications: vi.fn() }));
 vi.mock("../../lib/api/network-cache", () => ({ clearNetworkCache: vi.fn() }));
 vi.mock("../../lib/artifacts/artifact-open", () => ({ openMobileArtifact: vi.fn() }));

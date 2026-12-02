@@ -230,4 +230,6 @@ export const HE_MESSAGES: Record<string, string> = {
   "Downloading Update…": "מוריד עדכון…",
   "Restart to Update…": "הפעלה מחדש לעדכון…",
   "Copy Link Address": "העתקת כתובת הקישור",
+  "Download the latest VNBot installer for Linux from vnbot.run.":
+    "הורידו את תוכנית ההתקנה העדכנית ביותר של VNBot ל-Linux מ-vnbot.run.",
 };

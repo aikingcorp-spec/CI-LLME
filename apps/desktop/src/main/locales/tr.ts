@@ -232,4 +232,6 @@ export const TR_MESSAGES: Record<string, string> = {
   "Downloading Update…": "Güncelleme İndiriliyor…",
   "Restart to Update…": "Güncellemek İçin Yeniden Başlat…",
   "Copy Link Address": "Bağlantı Adresini Kopyala",
+  "Download the latest VNBot installer for Linux from vnbot.run.":
+    "Linux için en son VNBot yükleyicisini vnbot.run adresinden indirin.",
 };

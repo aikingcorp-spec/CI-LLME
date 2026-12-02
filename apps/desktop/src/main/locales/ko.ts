@@ -233,4 +233,6 @@ export const KO_MESSAGES: Record<string, string> = {
   "Downloading Update…": "업데이트 다운로드 중…",
   "Restart to Update…": "재시작하여 업데이트…",
   "Copy Link Address": "링크 주소 복사",
+  "Download the latest VNBot installer for Linux from vnbot.run.":
+    "vnbot.run에서 Linux용 최신 VNBot 설치 프로그램을 다운로드하세요.",
 };

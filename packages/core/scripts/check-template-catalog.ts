@@ -1,14 +1,11 @@
 import { readFileSync } from "node:fs";
-import { PrivateTemplateContentSchema } from "../packages/contracts/src/bots/bot-template.js";
 import {
+  PrivateTemplateContentSchema,
   parseTemplateCatalog,
   TemplateCatalogSchema,
-} from "../packages/contracts/src/bots/template-catalog.js";
-import { catalogDependencyErrors } from "../packages/core/src/bots/validate-template-release.js";
-import {
-  hasMixedOneShotSchedule,
-  nextCronDateAcrossStrict,
-} from "../packages/core/src/routines/schedule.js";
+} from "@rakazo/contracts";
+import { catalogDependencyErrors } from "../src/bots/validate-template-release.js";
+import { hasMixedOneShotSchedule, nextCronDateAcrossStrict } from "../src/routines/schedule.js";
 
 function validate(path: string) {
   const raw: unknown = JSON.parse(readFileSync(path, "utf8"));

@@ -229,4 +229,6 @@ export const HI_MESSAGES: Record<string, string> = {
   "Downloading Update…": "अपडेट डाउनलोड हो रहा है…",
   "Restart to Update…": "अपडेट के लिए रीस्टार्ट करें…",
   "Copy Link Address": "लिंक का पता कॉपी करें",
+  "Download the latest VNBot installer for Linux from vnbot.run.":
+    "vnbot.run से Linux के लिए नवीनतम VNBot इंस्टॉलर डाउनलोड करें।",
 };

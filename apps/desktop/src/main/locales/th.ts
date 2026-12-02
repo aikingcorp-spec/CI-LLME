@@ -221,4 +221,6 @@ export const TH_MESSAGES: Record<string, string> = {
   "Copy Link Address": "คัดลอกที่อยู่ลิงก์",
   "VNBot stopped unexpectedly.": "VNBot หยุดทำงานโดยไม่คาดหมาย",
   Reload: "โหลดใหม่",
+  "Download the latest VNBot installer for Linux from vnbot.run.":
+    "ดาวน์โหลดตัวติดตั้ง VNBot เวอร์ชันล่าสุดสำหรับ Linux ได้ที่ vnbot.run",
 };

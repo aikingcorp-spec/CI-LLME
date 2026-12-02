@@ -217,4 +217,6 @@ export const ZH_CN_MESSAGES: Record<string, string> = {
   "Downloading Update…": "正在下载更新…",
   "Restart to Update…": "重新启动以更新…",
   "Copy Link Address": "拷贝链接地址",
+  "Download the latest VNBot installer for Linux from vnbot.run.":
+    "请前往 vnbot.run 下载适用于 Linux 的最新 VNBot 安装程序。",
 };

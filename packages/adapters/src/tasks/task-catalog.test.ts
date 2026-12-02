@@ -46,6 +46,7 @@ describe("task catalog", () => {
           },
         ]),
       },
+      capabilityInstall: { findFirst: vi.fn(async () => null) },
     };
 
     const result = await taskCatalogFromTool(
@@ -113,6 +114,7 @@ describe("task catalog", () => {
       routine: { findMany },
       taughtSkill: { findMany: vi.fn(async () => []) },
       agentSkill: { findMany: vi.fn(async () => []) },
+      capabilityInstall: { findFirst: vi.fn(async () => null) },
     };
     const result = await taskCatalogFromTool(
       { prisma: prisma as never },

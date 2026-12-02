@@ -237,4 +237,6 @@ export const FR_MESSAGES: Record<string, string> = {
   "Downloading Update…": "Téléchargement de la mise à jour…",
   "Restart to Update…": "Redémarrer pour mettre à jour…",
   "Copy Link Address": "Copier l’adresse du lien",
+  "Download the latest VNBot installer for Linux from vnbot.run.":
+    "Téléchargez le dernier programme d’installation VNBot pour Linux sur vnbot.run.",
 };

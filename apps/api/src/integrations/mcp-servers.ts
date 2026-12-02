@@ -91,7 +91,7 @@ export const MCP_OAUTH_PENDING_MESSAGE = "Connect this server's account to check
 
 /** Private server endpoints require explicit operator configuration. */
 export function mayUsePrivateEndpoint(deps: Pick<RouterDeps, "env">): boolean {
-  return deps.env.mcpAllowPrivateEndpoint === true;
+  return deps.env?.mcpAllowPrivateEndpoint === true;
 }
 
 export function mcpStdioPolicy(deps: Pick<RouterDeps, "env">): McpStdioPolicy {

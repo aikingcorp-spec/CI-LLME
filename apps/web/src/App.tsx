@@ -70,6 +70,7 @@ import { readRememberedCloud, rememberCloud } from "./lib/remembered-computer";
 import { machinePath, remoteFramePage } from "./lib/remote-frame";
 import { useRemotePortal } from "./lib/remote-portal-capability";
 import { subscribeWebAppRefusal, webAppRefused } from "./lib/web-app-access";
+import { IntegrationCallbackPage } from "./pages/integrations/IntegrationCallback";
 import { ShellPage } from "./pages/Shell";
 
 const RemoteMachinePage = lazyComponent(() =>
@@ -77,11 +78,6 @@ const RemoteMachinePage = lazyComponent(() =>
 );
 const DownloadsPage = lazyComponent(() =>
   import("./pages/Downloads").then((module) => module.DownloadsPage),
-);
-const IntegrationCallbackPage = lazyComponent(() =>
-  import("./pages/integrations/IntegrationCallback").then(
-    (module) => module.IntegrationCallbackPage,
-  ),
 );
 const IntegrationSetupPage = lazyComponent(() =>
   import("./pages/integrations/IntegrationSetup").then((module) => module.IntegrationSetupPage),

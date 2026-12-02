@@ -52,7 +52,7 @@ export function capabilitiesRoutes(ctx: RouterContext) {
   const runtime: PluginRuntime =
     deps.billing || deps.issueRemoteEnter || deps.remoteAccess || plugins.hostedDeployment
       ? "cloud"
-      : deps.env.desktopHostChoiceEnabled
+      : deps.env?.desktopHostChoiceEnabled
         ? "desktop"
         : "self-host";
   const privateEndpoints = runtime !== "cloud" && mayUsePrivateEndpoint(deps);

@@ -30,14 +30,7 @@ import { createUserDeviceAccess, deviceName } from "./auth/user-device.js";
 import { appWindowTargets, desktop, permissionTarget } from "./desktop-state.js";
 import { localSignInRequest, proveCentralMailbox, sendFirstRunCode } from "./first-run-email.js";
 import { openFirstRunLocalStack } from "./first-run-open.js";
-import {
-  createLocaleHandler,
-  desktopLocale,
-  errorDetail,
-  startDesktopLocale,
-  t,
-  withDetail,
-} from "./i18n.js";
+import { createLocaleHandler, errorDetail, startDesktopLocale, t, withDetail } from "./i18n.js";
 import type { IpcCaller } from "./ipc/ipc.js";
 import { handleIpc, sentFrom } from "./ipc/ipc.js";
 import { ensureSmokeUserData, runNativeSmoke, smokeLog } from "./native-smoke.js";
@@ -785,10 +778,7 @@ app.whenReady().then(async () => {
     if (!manualLinuxUpdates) return state;
     return {
       ...state,
-      message:
-        desktopLocale() === "vi"
-          ? "Tải bộ cài VNBot mới nhất cho Linux tại vnbot.run."
-          : t("Download the latest VNBot installer for Linux from vnbot.run."),
+      message: t("Download the latest VNBot installer for Linux from vnbot.run."),
     };
   };
   handleIpc("desktop.update.state", updateState, updateState);

@@ -44,6 +44,9 @@ function setup(rows: SavedSkillRow[] = []) {
       if (key === "availableIn") {
         return row.availableIn.some((entry) => entry.spaceId === where.availableIn?.some?.spaceId);
       }
+      if (key === "botLinks") {
+        return true;
+      }
       if (key === "files") {
         const expected = where.files?.equals;
         return expected === Prisma.AnyNull

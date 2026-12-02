@@ -225,4 +225,6 @@ export const VI_MESSAGES: Record<string, string> = {
   "Downloading Update…": "Đang tải bản cập nhật…",
   "Restart to Update…": "Khởi động lại để cập nhật…",
   "Copy Link Address": "Sao chép địa chỉ liên kết",
+  "Download the latest VNBot installer for Linux from vnbot.run.":
+    "Tải bộ cài VNBot mới nhất cho Linux tại vnbot.run.",
 };

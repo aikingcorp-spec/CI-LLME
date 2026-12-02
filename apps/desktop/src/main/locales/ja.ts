@@ -239,4 +239,6 @@ export const JA_MESSAGES: Record<string, string> = {
   "Downloading Update…": "アップデートをダウンロード中…",
   "Restart to Update…": "再起動してアップデート…",
   "Copy Link Address": "リンクアドレスをコピー",
+  "Download the latest VNBot installer for Linux from vnbot.run.":
+    "vnbot.run から Linux 向けの最新 VNBot インストーラーをダウンロードしてください。",
 };

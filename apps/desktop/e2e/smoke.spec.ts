@@ -119,6 +119,7 @@ test("launches with a narrow preload bridge and an isolated renderer", async () 
     "managesHostChoice",
     "onConfigure",
     "requestAccess",
+    "retryIsolation",
     "revokeAccess",
   ]);
   expect(renderer.deviceKeys).toEqual(["setAllowed", "state"]);

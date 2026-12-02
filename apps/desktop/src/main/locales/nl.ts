@@ -240,4 +240,6 @@ export const NL_MESSAGES: Record<string, string> = {
   "Downloading Update…": "Update downloaden…",
   "Restart to Update…": "Herstart om bij te werken…",
   "Copy Link Address": "Kopieer linkadres",
+  "Download the latest VNBot installer for Linux from vnbot.run.":
+    "Download het nieuwste VNBot-installatieprogramma voor Linux via vnbot.run.",
 };

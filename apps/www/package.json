@@ -18,6 +18,7 @@
     "@rakazo/contracts": "workspace:*",
     "@rakazo/core": "workspace:*",
     "@rakazo/ui-web": "workspace:*",
+    "@rakazo/updater": "workspace:*",
     "@vercel/functions": "3.11.0",
     "astro": "7.4.7",
     "posthog-js": "1.445.3",

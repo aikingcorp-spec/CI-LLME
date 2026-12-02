@@ -1,7 +1,7 @@
 // This module runs at build time. Desktop artifacts and a server release have
 // independent release cycles; a desktop installer cannot deploy a VPS.
 import { vi } from "./content.mjs";
-import { resolveCustomerRelease } from "../../../infra/updater/scripts/server-release.mjs";
+import { resolveCustomerRelease } from "@rakazo/updater/server-release";
 
 const server = process.env.LANDING_SERVER_COMPOSE_URL
   ? await resolveCustomerRelease(process.env.LANDING_SERVER_COMPOSE_URL)
