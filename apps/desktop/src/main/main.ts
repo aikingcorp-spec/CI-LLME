@@ -792,13 +792,12 @@ app.whenReady().then(async () => {
     showSetupWindow(null, destination === "cloud" && isManagedComputerRequest(event));
   });
   registerWindowControls();
-  handleIpc("desktop.diagnostics", async (_event, retry) => {
+  handleIpc("desktop.diagnostics", async (event, retry) => {
     const stack = desktop.localStack;
     if (retry === true && stack instanceof NativeStackController) await stack.retryWorker();
-    return desktopDiagnostics(
-      stack instanceof NativeStackController ? await stack.diagnostics() : null,
-      stack.state().phase === "failed",
-    );
+    const local = stack instanceof NativeStackController ? await stack.diagnostics() : null;
+    if (!sentFrom("app", event)) return null;
+    return desktopDiagnostics(local, stack.state().phase === "failed");
   });
   const updateState = () => {
     const state = desktop.desktopUpdater.state();

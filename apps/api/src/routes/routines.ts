@@ -23,6 +23,7 @@ import {
   expandSkillReferencesInPrompt,
   hasMixedOneShotSchedule,
   isOneShotRoutineCrons,
+  isPublicEmailDomain,
 } from "@rakazo/core";
 import type { PrismaClient } from "@rakazo/db";
 import { IsolationError, isRecordNotFound, Prisma } from "@rakazo/db";
@@ -154,6 +155,12 @@ export function routinesRoutes(ctx: RouterContext) {
         const bot = await repos.getBot(context.actor, input.botId);
         if (input.watch) await assertRoutineWatch(input.watch, context.actor, bot);
         if (input.emailSenders) {
+          if (input.emailSenders === "domain" && isPublicEmailDomain(context.actor.email)) {
+            throw new ClientError(
+              "BAD_REQUEST",
+              "Anyone can register at this email provider. Use only your exact sender address.",
+            );
+          }
           await assertEmailTrigger(deps.prisma, deps.env.inboundEmailDomain, bot.id);
         }
         await assertRoutineModel(deps, context.actor, input, codexCatalog);
@@ -200,6 +207,12 @@ export function routinesRoutes(ctx: RouterContext) {
         const emailSenders =
           input.emailSenders === undefined ? existing.emailSenders : input.emailSenders;
         if (input.emailSenders && input.emailSenders !== existing.emailSenders) {
+          if (input.emailSenders === "domain" && isPublicEmailDomain(context.actor.email)) {
+            throw new ClientError(
+              "BAD_REQUEST",
+              "Anyone can register at this email provider. Use only your exact sender address.",
+            );
+          }
           await assertEmailTrigger(deps.prisma, deps.env.inboundEmailDomain, bot.id);
         }
         const modelProvider =

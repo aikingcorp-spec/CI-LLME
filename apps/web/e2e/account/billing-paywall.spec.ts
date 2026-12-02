@@ -766,8 +766,8 @@ test("D06 prepaid plan cards at desktop and phone widths", async ({ page }, test
   expect(new Set(positions).size).toBe(1);
   await captureScreenshot(page, testInfo, "prepaid-plans-narrow");
   await page.getByRole("button", { name: "Năm tặng 2 tháng", exact: true }).click();
-  await expect(page.getByText("1.990.000đ", { exact: true })).toBeVisible();
-  await expect(page.getByText("≈ 5.500đ mỗi ngày", { exact: true })).toBeVisible();
+  await expect(page.getByText("1,990,000đ", { exact: true })).toBeVisible();
+  await expect(page.getByText("≈ 5,500 VND per day", { exact: true })).toBeVisible();
   status.state = "canceled";
   status.trialAvailable = false;
   status.retentionEndsAt = "2027-01-02T12:00:00Z";

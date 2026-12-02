@@ -16,6 +16,7 @@ export function PaywallPage({
   client,
   dismissible = false,
   onTrialStarted,
+  billingEnabled,
 }: {
   status: BillingStatus;
   /** The space `status` was read for, so a choice bills the organization whose prices show. */
@@ -24,6 +25,8 @@ export function PaywallPage({
   dismissible?: boolean;
   /** Called once a cardless phone-verified free trial activates. */
   onTrialStarted?: () => void;
+  /** Reflects server billing availability so CreditChoice shows a coming-soon state when off. */
+  billingEnabled?: boolean;
 }) {
   // A new plan would bill beside the overdue one, so only the billing portal is offered.
   return status.funding !== undefined && !(paymentOverdue(status) && !dismissible) ? (
@@ -32,6 +35,7 @@ export function PaywallPage({
       client={client}
       dismissible={dismissible}
       onTrialStarted={onTrialStarted}
+      billingEnabled={billingEnabled}
     />
   ) : (
     <LegacyPaywallPage status={status} client={client} />

@@ -1,5 +1,5 @@
 import type { DesktopUpdateState } from "@rakazo/contracts";
-import { desktopLocale, t } from "../i18n.js";
+import { t } from "../i18n.js";
 import { reportDesktopError } from "../system/monitoring.js";
 import { SignatureUnreachableError } from "./linux-update-signature.js";
 
@@ -21,10 +21,9 @@ export function updaterSupport(env: UpdaterEnvironment): { supported: boolean; r
   if (env.manualDebianUpdate) {
     return {
       supported: false,
-      reason:
-        desktopLocale() === "vi"
-          ? "Thoát VNBot rồi mở bộ cài .deb mới để nâng cấp. Dữ liệu trong ~/.config/VNBot vẫn được giữ."
-          : "Close VNBot, then open the new .deb installer to upgrade. Your data in ~/.config/VNBot is kept.",
+      reason: t(
+        "Close VNBot, then open the new .deb installer to upgrade. Your data in ~/.config/VNBot is kept.",
+      ),
     };
   }
   if (env.disabled === true) {

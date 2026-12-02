@@ -114,20 +114,21 @@ export async function portableBotSnapshot(
     bot.templateSnapshot != null
       ? await installedOfficialPackage(prisma, actor.spaceId, bot.id)
       : null;
-  const original =
-    pack?.template ??
-    (bot.templateSnapshot != null
+  const savedSnapshot =
+    bot.templateSnapshot != null
       ? readJsonColumn(
-          BotTemplateSchema.nullable(),
+          BotTemplateSchema,
           bot.templateSnapshot,
           { table: "bots", id: bot.id, column: "templateSnapshot" },
-          { fallback: null },
+          "reject",
         )
-      : null);
+      : null;
+  const original = pack?.template ?? savedSnapshot;
   let official = pack?.reference;
   if (!official && original) {
     const entry = (await readTemplateCatalog()).find((e) => e.id === original.id);
     if (entry) official = { ...officialPackageReference(entry), version: original.version };
+    else throw new ClientError("CONFLICT", "Chưa xác định được nguồn của Mẫu bot cũ.");
   }
   const linked = { botLinks: { some: { botId: bot.id } } };
   const candidates = await prisma.agentSkill.findMany({
@@ -200,12 +201,12 @@ export async function portableBotSnapshot(
       const basedOn =
         s.basedOn == null
           ? undefined
-          : (readJsonColumn(
-              OfficialPackageRefSchema.nullable(),
+          : readJsonColumn(
+              OfficialPackageRefSchema,
               s.basedOn,
               { table: "agent_skills", column: "basedOn", id: s.id },
-              { fallback: null },
-            ) ?? undefined);
+              "reject",
+            );
       const parent =
         basedOn && original?.skills.find((o) => o.name === s.name && buildSkillMd(o) === s.content);
       if (parent && basedOn?.ref === official?.ref) continue;
@@ -236,7 +237,9 @@ export async function portableBotSnapshot(
     return false;
   });
   const officialInstructions =
-    !!official && !!original && matchesOriginal(bot.instructions, original.instructions);
+    !!official &&
+    ((!!original && matchesOriginal(bot.instructions, original.instructions)) ||
+      (!!savedSnapshot && matchesOriginal(bot.instructions, savedSnapshot.instructions)));
   return buildBotShareSnapshot({
     bot: { ...bot, instructions: officialInstructions ? "" : bot.instructions },
     skills,

@@ -455,6 +455,7 @@ describe("plugin RPC boundary", () => {
     currentActor: Actor | null = actor,
     pluginRepoFetcher = fetcher,
     pluginMarketplaceRead?: RouterDeps["pluginMarketplaceRead"],
+    envOverrides: Partial<RouterDeps["env"]> = {},
   ) {
     const { deps, prisma } = setup();
     const router = createRouter({
@@ -463,7 +464,12 @@ describe("plugin RPC boundary", () => {
       pluginRepoFetcher,
       pluginMarketplaceRead,
       remoteConnectors: { resolveHostname: async () => [{ address: "203.0.113.10", family: 4 }] },
-      env: { webOrigin: "http://localhost:5173", defaultProvider: "fake", defaultModel: "fake" },
+      env: {
+        webOrigin: "http://localhost:5173",
+        defaultProvider: "fake",
+        defaultModel: "fake",
+        ...envOverrides,
+      },
       dataDir: "/tmp/plugin-rpc-test",
     } as unknown as RouterDeps);
     return { rpc: createRouterClient(router, { context: { actor: currentActor } }), prisma };
@@ -527,6 +533,16 @@ describe("plugin RPC boundary", () => {
       expect(readRegistry).toHaveBeenCalled();
     },
   );
+  it("fails closed on VNBot Cloud when the external plugin registry is unavailable", async () => {
+    vi.stubEnv("VNBOT_PLUGIN_REGISTRY_URL", "https://registry.example.test/index.json");
+    vi.stubEnv("CLOUD_AGENT_SPACE_ID", "hosted-space");
+    const readRegistry = vi.fn().mockRejectedValue(new Error("HTTP 503"));
+    const { rpc } = client(actor, fetcher, readRegistry);
+    await expect(rpc.capabilities.pluginPreview({ source })).rejects.toMatchObject({
+      code: "FORBIDDEN",
+    });
+    expect(readRegistry).toHaveBeenCalled();
+  });
   it("returns summaries without sensitive material and requires digest at install", async () => {
     const { rpc, prisma } = client();
     const result = await rpc.capabilities.pluginPreview({ source });

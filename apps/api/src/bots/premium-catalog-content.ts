@@ -28,22 +28,9 @@ export async function readPremiumCatalogContent(
   const path = process.env.VNBOT_PRIVATE_CATALOG_FILE?.trim();
   if (!path)
     throw new ClientError("NOT_FOUND", "Kho nội dung đặc quyền chưa được bật trên máy chủ này.");
-  let rawText: string;
-  try {
-    rawText = await readFile(path, "utf8");
-  } catch {
-    throw new ClientError("NOT_FOUND", "Không thể đọc tệp nội dung đặc quyền trên máy chủ.");
-  }
-  let parsedJson: unknown;
-  try {
-    parsedJson = JSON.parse(rawText);
-  } catch {
-    throw new ClientError("NOT_FOUND", "Tệp nội dung đặc quyền không đúng định dạng JSON.");
-  }
-  const parsed = PrivateTemplateContentSchema.array().safeParse(parsedJson);
-  if (!parsed.success)
-    throw new ClientError("NOT_FOUND", "Cấu trúc tệp nội dung đặc quyền không hợp lệ.");
-  const content = parsed.data;
+  const content = PrivateTemplateContentSchema.array().parse(
+    JSON.parse(await readFile(path, "utf8")),
+  );
   const row = content.find((r) => r.id === listing.id && r.version === listing.version);
   if (!row) throw new ClientError("NOT_FOUND", "Chưa có nội dung cho bản này.");
   const shared = (entry?.version === row.version ? sharedCatalogSkills(catalog, entry.id) : []).map(

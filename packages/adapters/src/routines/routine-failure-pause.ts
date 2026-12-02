@@ -1,6 +1,7 @@
 import { isServerRunError, normalizeRunError, translateServerCopy } from "@rakazo/core";
 import type { Prisma, PrismaClient, ThreadEvents } from "@rakazo/db";
 import { bestEffort, getLogger } from "@rakazo/logging";
+import { readUserLocale } from "../runs/lifecycle/run-notifications.js";
 import type { RoutineRunRef } from "./routine-backoff.js";
 import { routineGroupThreadId } from "./routine-thread.js";
 import { postRoutineWatchMessage } from "./routine-watch.js";
@@ -124,18 +125,12 @@ export async function pauseRoutineAfterRepeatedFailures(
       })
     )?.thread?.id;
   if (!threadId) return;
-  const savedLocale =
-    run.userLocale !== undefined
-      ? run.userLocale
-      : (
-          await bestEffort(
-            "routine failure user locale",
-            deps.prisma.user?.findUnique?.({
-              where: { id: run.userId },
-              select: { locale: true },
-            }) ?? Promise.resolve(null),
-          )
-        )?.locale;
+  const savedLocale = await readUserLocale(
+    deps.prisma,
+    run.userId,
+    "routine failure user locale",
+    run.userLocale,
+  );
   await postRoutineWatchMessage(deps, {
     spaceId: run.spaceId,
     threadId,

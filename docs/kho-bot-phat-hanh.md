@@ -20,7 +20,7 @@ Bản đầu của `demo-lich-thu` ghép thư Gmail với cuộc hẹn trên L�
 
 ## Bàn giao cho Landing và app · 080-07, 23, 08, 09
 
-**Nguồn cho card và modal** là `GET /kho-bot/packages.json`. Contract TypeScript nằm ở `packages/contracts/src/bots/template-catalog.ts`, kiểu `PublicCatalogPackages`, hàm `publicCatalogPackages`. Handler tại `apps/www/src/pages/kho-bot/packages.json.ts`. Feed trả `{ version: 1, collections, templates }`. Bật `COMMERCE_DEMO=1` lúc dựng feed để thêm 32 Mẫu bot demo bên cạnh bốn mẫu hiện hành.
+**Nguồn cho card và modal** là `GET /kho-bot/packages.json`. Contract TypeScript nằm ở `packages/contracts/src/bots/template-catalog.ts`, kiểu `PublicCatalogPackages`, hàm `publicCatalogPackages`. Handler tại `apps/www/src/pages/kho-bot/packages.json.ts`. Feed trả `{ version: 1, collections, templates }`. Catalog sản phẩm hiện hành phát hành sẵn **22 Mẫu bot tiếng Việt miễn phí** (4 mẫu nền + 18 mẫu vai trò trong 6 Bộ bot, `demo: false`, `access: "free"`). Các Mẫu bot thương mại hoặc nội dung đặc quyền do AIKING tự huấn luyện được tách riêng qua `VNBOT_PRIVATE_CATALOG_FILE`, và các mục thử nghiệm `demo: true` chỉ xuất hiện khi bật `COMMERCE_DEMO=1` trên môi trường staging/dev.
 
 | Chỗ Landing dùng           | Trường của từng Mẫu bot                                                                                                                                                                               |
 | -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -32,7 +32,7 @@ Bản đầu của `demo-lich-thu` ghép thư Gmail với cuộc hẹn trên L�
 | Kết nối                    | `integrations[]` là mã ứng dụng. `requires` trên từng năng lực cho biết ứng dụng, khả năng model, plugin hoặc loại Máy bot liên quan. Trạng thái kết nối thật thuộc Space trong app.                  |
 | Quyền, chia sẻ và Thêm bot | `access, accessLabel, basicEdition?` mô tả quyền của mẫu. Landing xử lý `detailPath` trên origin website. Mở `addPath` trên origin app tương ứng môi trường; đường dẫn có dạng `/app?templates=<id>`. |
 
-Mục rỗng có thể ẩn. Các feed tĩnh lấy từ cùng catalog đã kiểm schema. Feed modal chỉ chiếu trường hiển thị được duyệt. `GET /kho-bot/catalog.json` giữ dạng v2 cũ để client dùng schema strict tiếp tục nhập được. App mới lấy bản phát hành có thiết lập từ `GET /kho-bot/catalog-v2.json`; server vẫn đọc được v1 và v2 cũ. Đặt `VNBOT_BOT_CATALOG_URL` đúng feed phát hành ở staging.
+Mục rỗng có thể ẩn. Các feed tĩnh lấy từ cùng catalog đã kiểm schema. Feed modal chỉ chiếu trường hiển thị được duyệt. `GET /kho-bot/catalog.json` chiếu về schema v1 (`LegacyTemplateCatalogSchema`) để client đời cũ tiếp tục nhập được. App mới lấy bản phát hành có Bộ bot và thiết lập từ `GET /kho-bot/catalog-v2.json`; server vẫn đọc được cả v1 và v2. Đặt `VNBOT_BOT_CATALOG_URL` đúng feed phát hành ở staging.
 
 Sau đăng nhập và onboarding, app mở màn xác nhận đúng mã đã chọn. Người dùng chọn **Tạo bot** để nhập, hoặc **Mở** khi đã có bot. RPC `bots/templates` trả `collectionNames, firstTasks, requirements, installedVersion, releaseNote, setup, setupKnowledge` khi có dữ liệu. Quyền cài và quyền cập nhật được kiểm lại tại RPC ghi. Lịch mới ở trạng thái tắt.
 
@@ -40,7 +40,7 @@ Quà thuộc một Organization và một mã Mẫu bot. Lệnh quản trị `ca
 
 ### Nguồn tham khảo và quyền sử dụng
 
-32 vai trò, tình huống, kiến thức và hướng dẫn nghiệp vụ trong đợt demo do VNBot tự soạn. Các ảnh dùng registry linh vật sẵn có của VNBot.
+18 vai trò tiếng Việt trong 6 Bộ bot hiện hành (bên cạnh 4 mẫu nền = 22 Mẫu bot miễn phí) do VNBot tự soạn lại toàn bộ lời dặn, kỹ năng, lịch chạy và kiến thức nghiệp vụ cho thị trường Việt Nam. Các ảnh dùng registry linh vật sẵn có của VNBot.
 
 - Grok Bot Marketplace được dùng để đối chiếu cách khám phá và thêm nhân viên AI. Chưa xác định được giấy phép tái phân phối nội dung của từng bot. [Grok Marketplace](https://grok.com/marketplace)
 - LobeChat Agent Market được đối chiếu về cách tổ chức vai trò. Repo công bố giấy phép MIT. [Kho tác giả](https://github.com/lobehub/lobe-chat-agents) · [Giấy phép](https://github.com/lobehub/lobe-chat-agents/blob/main/LICENSE)

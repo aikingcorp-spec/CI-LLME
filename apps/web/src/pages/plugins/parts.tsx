@@ -18,14 +18,15 @@ import type { PluginConnections } from "./use-plugin-connections";
 
 export function ConnectorIcon({ name, logo }: { name: string; logo?: string | null }) {
   const { ready, placeholderRef } = useCatalogIconVisibility(Boolean(logo));
-  const [logoFailed, setLogoFailed] = useState(false);
+  const [failedLogo, setFailedLogo] = useState<string | null>(null);
+  const logoFailed = Boolean(logo) && failedLogo === logo;
   const ServiceIcon = serviceIconFor(name);
   return logo && ready && !logoFailed ? (
     <img
       src={logo}
       alt=""
       decoding="async"
-      onError={() => setLogoFailed(true)}
+      onError={() => setFailedLogo(logo)}
       className="h-9 w-9 shrink-0 rounded-xl bg-accent object-contain"
     />
   ) : (

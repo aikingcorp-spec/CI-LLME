@@ -1696,6 +1696,10 @@ msgstr "Amount"
 msgid "Ẩn"
 msgstr "Ẩn"
 
+#: apps/web/src/components/DesktopOnly.tsx
+msgid "An account without a Cloud plan runs in the VNBot desktop app on your computer, not in the hosted web workspace."
+msgstr "An account without a Cloud plan runs in the VNBot desktop app on your computer, not in the hosted web workspace."
+
 #: apps/web/src/pages/settings/MemorySettingsOverlay.tsx
 msgid "An external memory service for storing and recalling context across chats."
 msgstr "An external memory service for storing and recalling context across chats."
@@ -11741,6 +11745,7 @@ msgstr "Resume notifications"
 #: apps/web/src/components/bot-shares/bot-share-dialog.tsx
 #: apps/web/src/components/computers/CloudComputerSizes.tsx
 #: apps/web/src/components/computers/ComputerDeviceSettings.tsx
+#: apps/web/src/components/DesktopOnly.tsx
 #: apps/web/src/components/DesktopUpdates.tsx
 #: apps/web/src/components/integrations/plugin-marketplace.tsx
 #: apps/web/src/components/integrations/skills-dialog.tsx
@@ -13508,6 +13513,10 @@ msgstr "Summaries and facts"
 #: packages/i18n/src/cron.ts
 msgid "Sunday"
 msgstr "Sunday"
+
+#: apps/web/src/components/DesktopOnly.tsx
+msgid "Support"
+msgstr "Support"
 
 #: apps/web/src/components/DesktopUpdates.tsx
 msgid "Support info copied."
@@ -15327,6 +15336,14 @@ msgstr "VNBot"
 msgid "VNBot Cloud"
 msgstr "VNBot Cloud"
 
+#: apps/web/src/components/billing/Benefits.tsx
+msgid "VNBot Cloud is coming soon."
+msgstr "VNBot Cloud is coming soon."
+
+#: apps/web/src/components/DesktopOnly.tsx
+msgid "VNBot Cloud is coming soon. Download the free VNBot Desktop app for Windows, macOS, and Linux to start right away."
+msgstr "VNBot Cloud is coming soon. Download the free VNBot Desktop app for Windows, macOS, and Linux to start right away."
+
 #: apps/web/src/pages/auth/Auth.tsx
 msgid "VNBot community"
 msgstr "VNBot community"
@@ -15963,6 +15980,10 @@ msgstr "Your voice provider is out of credit."
 #: packages/i18n/src/user-error.ts
 msgid "Your voice provider key was rejected."
 msgstr "Your voice provider key was rejected."
+
+#: apps/web/src/components/DesktopOnly.tsx
+msgid "Zalo community"
+msgstr "Zalo community"
 
 #: apps/mobile/app/(settings)/model-connection.tsx
 #: apps/web/src/pages/model-settings/connection-controls.tsx

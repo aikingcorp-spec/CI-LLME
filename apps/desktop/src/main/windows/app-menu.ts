@@ -81,14 +81,9 @@ export async function confirmUpdateRestart() {
   }
   const options = {
     type: "warning",
-    message:
-      desktopLocale() === "vi"
-        ? active
-          ? "Bot vẫn đang làm việc. Khởi động lại ngay có thể gián đoạn tác vụ."
-          : "VNBot chưa kiểm tra được bot có đang làm việc không. Khởi động lại có thể gián đoạn tác vụ."
-        : active
-          ? "Bots are still working. Restarting now may interrupt their tasks."
-          : "VNBot could not check whether bots are still working. Restarting may interrupt tasks.",
+    message: active
+      ? t("Bots are still working. Restarting now may interrupt their tasks.")
+      : t("VNBot could not check whether bots are still working. Restarting may interrupt tasks."),
     buttons: [t("Later"), t("Restart")],
     defaultId: 0,
     cancelId: 0,

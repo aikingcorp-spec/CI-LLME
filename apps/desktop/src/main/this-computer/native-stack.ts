@@ -29,6 +29,7 @@ import {
   nativeBundleManifest as contractBundleManifest,
   isNativePostgresVersion,
 } from "../../../scripts/native-bundle-contract.mjs";
+import { t } from "../i18n.js";
 import { planLegacyUpgrade, readLegacyUpgradeReceipt } from "../legacy-upgrade.js";
 import { desktopMcpEnv } from "../mcp-stdio-defaults.js";
 import {
@@ -884,7 +885,7 @@ export class NativeStackController {
       onWorkerState: (state) => {
         if (state === "ready") this.update("ready");
         else if (state === "restarting") this.update("waiting-healthy");
-        else this.update("failed", "Tác vụ nền chưa chạy được. Hãy thử lại.");
+        else this.update("failed", t("Background work could not start. Try again."));
       },
       supervisor: {
         start: async (signal) => {

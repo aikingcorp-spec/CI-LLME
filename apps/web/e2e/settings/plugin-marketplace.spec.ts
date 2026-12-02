@@ -271,8 +271,11 @@ test("shows directly registered MCP servers in Integrations without catalog conn
     const server = servers.getByTestId("registered-mcp-server").filter({
       has: page.getByText(name, { exact: true }),
     });
+    const hasServiceIcon = ["GitHub", "Linear", "Notion", "Slack"].includes(name);
     await expect(server.getByText(label, { exact: true })).toBeVisible();
-    await expect(server.getByText(name.charAt(0), { exact: true })).toBeVisible();
+    if (!hasServiceIcon) {
+      await expect(server.getByText(name.charAt(0), { exact: true })).toBeVisible();
+    }
     await expect(server.getByRole("button")).toHaveCount(0);
     const tone =
       label === "Connected"
@@ -286,7 +289,7 @@ test("shows directly registered MCP servers in Integrations without catalog conn
       new RegExp(tone),
     );
     await expect(server.locator("svg[aria-hidden='true']")).toHaveCount(
-      label === "Not connected" || label === "Disabled" ? 0 : 1,
+      (label === "Not connected" || label === "Disabled" ? 0 : 1) + (hasServiceIcon ? 1 : 0),
     );
   }
   await expect(servers).not.toContainText("fake-mcp-credential");

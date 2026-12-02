@@ -13,7 +13,7 @@ test("a bot template previews what it adds, then creates a bot with a paused rou
   await page.getByRole("button", { name: "Thêm nhân viên từ Kho bot", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Kho bot", exact: true });
   const cards = dialog.getByTestId("bot-template-card");
-  await expect(cards).toHaveCount(4);
+  await expect(cards).toHaveCount(22);
   const briefing = dialog.getByRole("button", { name: "Bản tin buổi sáng", exact: true });
   await expect(briefing).toHaveAccessibleDescription(
     "Tóm tắt lịch, thư cần trả lời và tin đáng chú ý mỗi sáng.",

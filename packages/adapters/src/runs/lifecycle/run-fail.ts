@@ -16,7 +16,7 @@ import {
   userRunError,
 } from "@rakazo/core";
 import { isDatabaseUnavailable, retryWhileDatabaseUnavailable } from "@rakazo/db";
-import { bestEffort, getLogger } from "@rakazo/logging";
+import { getLogger } from "@rakazo/logging";
 import { sanitizedError } from "@rakazo/logging/monitoring";
 import { returnBotMessageOutcome } from "../../messaging/bot-messages.js";
 import {
@@ -43,6 +43,7 @@ import {
 import {
   delegatedRequestFailedText,
   notifyRun,
+  readUserLocale,
   runNotificationTitle,
   runSendsFinishNotification,
 } from "./run-notifications.js";
@@ -208,18 +209,12 @@ export async function failRun(
   }
   await enqueueSteeringContinuation(deps, failed.continuationRunId);
   if (run.trigger === "bot_message") {
-    const userLocale =
-      ctx.userLocale !== undefined
-        ? ctx.userLocale
-        : (
-            await bestEffort(
-              "delegated failure user locale",
-              deps.prisma.user?.findUnique?.({
-                where: { id: run.userId },
-                select: { locale: true },
-              }) ?? Promise.resolve(null),
-            )
-          )?.locale;
+    const userLocale = await readUserLocale(
+      deps.prisma,
+      run.userId,
+      "delegated failure user locale",
+      ctx.userLocale,
+    );
     await returnBotMessageOutcome(
       deps,
       { ...run, sourceMessageId: run.sourceMessageId },

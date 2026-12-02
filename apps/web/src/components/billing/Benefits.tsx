@@ -1,3 +1,4 @@
+import { Trans } from "@lingui/react/macro";
 import type { BenefitItem, CommerceBenefits } from "@rakazo/contracts";
 import { Badge, SectionHeading, Skeleton } from "@rakazo/ui-web";
 import { Disclosure } from "@rakazo/ui-web/components/ui/disclosure";
@@ -5,6 +6,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useSpaceQueries } from "../../lib/query/query";
 import type { RpcClient } from "../../lib/query/rpc";
 import { VNBOT_PRICING_URL } from "../../lib/vnbot-links";
+import { useBilling } from "./SubscriptionGate";
 
 export function useCommerceBenefits(client: RpcClient, enabled = true) {
   const queries = useSpaceQueries();
@@ -16,6 +18,7 @@ export function useCommerceBenefits(client: RpcClient, enabled = true) {
 }
 
 export function BenefitsPanel({ client }: { client: RpcClient }) {
+  const { status } = useBilling();
   const read = useCommerceBenefits(client);
   if (!read.data)
     return read.isError ? (
@@ -23,11 +26,17 @@ export function BenefitsPanel({ client }: { client: RpcClient }) {
     ) : (
       <Skeleton className="h-16" />
     );
-  return <BenefitsList benefits={read.data} />;
+  return <BenefitsList benefits={read.data} billingEnabled={status !== null} />;
 }
 
 const labels = { free: "Free", starter: "gói Starter", team: "gói Team", business: "Business" };
-export function BenefitsList({ benefits }: { benefits: CommerceBenefits }) {
+export function BenefitsList({
+  benefits,
+  billingEnabled = true,
+}: {
+  benefits: CommerceBenefits;
+  billingEnabled?: boolean;
+}) {
   const { plan, items, teamPreview, renewal, usagePercent, resetAt } = benefits;
   function group(title: string, rows: BenefitItem[]) {
     if (!rows.length) return null;
@@ -146,11 +155,16 @@ export function BenefitsList({ benefits }: { benefits: CommerceBenefits }) {
           </ul>
         </section>
       )}
-      {plan === "free" && (
-        <a className="underline" href={VNBOT_PRICING_URL}>
-          Khám phá gói Starter và gói Team →
-        </a>
-      )}
+      {plan === "free" &&
+        (billingEnabled ? (
+          <a className="underline" href={VNBOT_PRICING_URL}>
+            Khám phá gói Starter và gói Team →
+          </a>
+        ) : (
+          <p className="text-body-sm text-muted-foreground">
+            <Trans>VNBot Cloud is coming soon.</Trans>
+          </p>
+        ))}
     </div>
   );
 }

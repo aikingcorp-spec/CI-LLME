@@ -40,7 +40,7 @@ import type { TakeoverResumeCheckpoint } from "../turn/takeover-resume.js";
 import { continueRunClaimFence, TAKEOVER_RESUME_CHECKPOINTS } from "../turn/takeover-resume.js";
 import { wakeRun } from "../wakeups/wake-run.js";
 import { claimWaitsForChat, startRunsWaitingOnChat } from "./chat-wait.js";
-import { delegatedRequestFailedText, notifyRun } from "./run-notifications.js";
+import { delegatedRequestFailedText, notifyRun, readUserLocale } from "./run-notifications.js";
 import { RunOriginUnauthorizedError } from "./run-origin.js";
 
 /**
@@ -123,15 +123,11 @@ export async function failRunBeforeTurn(
   if (!failed) return false;
   await enqueueSteeringContinuation(deps, failed.continuationRunId);
   if (run.trigger === "bot_message") {
-    const userLocale = (
-      await bestEffort(
-        "delegated failure user locale",
-        deps.prisma.user?.findUnique?.({
-          where: { id: run.userId },
-          select: { locale: true },
-        }) ?? Promise.resolve(null),
-      )
-    )?.locale;
+    const userLocale = await readUserLocale(
+      deps.prisma,
+      run.userId,
+      "delegated failure user locale",
+    );
     await returnBotMessageOutcome(
       deps,
       run,

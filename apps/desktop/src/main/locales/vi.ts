@@ -227,4 +227,22 @@ export const VI_MESSAGES: Record<string, string> = {
   "Copy Link Address": "Sao chép địa chỉ liên kết",
   "Download the latest VNBot installer for Linux from vnbot.run.":
     "Tải bộ cài VNBot mới nhất cho Linux tại vnbot.run.",
+  "Close VNBot, then open the new .deb installer to upgrade. Your data in ~/.config/VNBot is kept.":
+    "Thoát VNBot rồi mở bộ cài .deb mới để nâng cấp. Dữ liệu trong ~/.config/VNBot vẫn được giữ.",
+  "Background work could not start. Try again.": "Tác vụ nền chưa chạy được. Hãy thử lại.",
+  "Access denied. Ask your VNBot administrator to invite your email, or use an invited address.":
+    "Bạn chưa có quyền truy cập. Hãy nhờ người quản trị VNBot gửi lời mời hoặc dùng email đã được mời.",
+  "Too many attempts. Wait a few minutes, then try again.":
+    "Bạn đã thử quá nhiều lần. Hãy đợi vài phút rồi thử lại.",
+  "VNBot is temporarily unavailable. Wait a few minutes, then try again.":
+    "Dịch vụ VNBot tạm thời chưa sẵn sàng. Hãy đợi vài phút rồi thử lại.",
+  "VNBot took too long to respond. Check your connection, then try again.":
+    "VNBot phản hồi quá lâu. Hãy kiểm tra kết nối rồi thử lại.",
+  "Your computer is offline. Reconnect to the internet, then try again.":
+    "Máy của bạn đang mất mạng. Hãy kết nối lại Internet rồi thử lại.",
+  "VNBot could not start. Try again.": "Chưa mở được VNBot. Hãy thử lại.",
+  "Bots are still working. Restarting now may interrupt their tasks.":
+    "Bot vẫn đang làm việc. Khởi động lại ngay có thể gián đoạn tác vụ.",
+  "VNBot could not check whether bots are still working. Restarting may interrupt tasks.":
+    "VNBot chưa kiểm tra được bot có đang làm việc không. Khởi động lại có thể gián đoạn tác vụ.",
 };

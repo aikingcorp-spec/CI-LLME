@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { inboundRoutineBlock, inboundRoutinePrompts } from "./inbound-routine.js";
+import {
+  inboundRoutineBlock,
+  inboundRoutinePrompts,
+  isPublicEmailDomain,
+} from "./inbound-routine.js";
 
 const digest = { name: "Digest", prompt: "Summarize https://status.example.com\n" };
 const triage = { name: "Triage", prompt: "Label the issue" };
@@ -40,5 +44,16 @@ describe("inboundRoutinePrompts", () => {
     ].join("\n");
     expect(inboundRoutinePrompts(task, [triage, digest])).toEqual(["Label the issue"]);
     expect(inboundRoutinePrompts(inboundRoutineBlock(forged), [digest])).toEqual([]);
+  });
+});
+
+describe("isPublicEmailDomain", () => {
+  it("flags consumer email providers and allows private company domains", () => {
+    expect(isPublicEmailDomain("user@gmail.com")).toBe(true);
+    expect(isPublicEmailDomain("USER@YAHOO.COM.VN")).toBe(true);
+    expect(isPublicEmailDomain("outlook.com")).toBe(true);
+    expect(isPublicEmailDomain("founder@aiking.vn")).toBe(false);
+    expect(isPublicEmailDomain("company.com.vn")).toBe(false);
+    expect(isPublicEmailDomain("")).toBe(false);
   });
 });

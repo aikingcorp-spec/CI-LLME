@@ -22,7 +22,8 @@ export function ConnectorDetail({
   onOpenChatApp?: () => void;
 }) {
   const { t } = useLingui();
-  const [logoFailed, setLogoFailed] = useState(false);
+  const [failedLogo, setFailedLogo] = useState<string | null>(null);
+  const logoFailed = Boolean(item.logo) && failedLogo === item.logo;
   const {
     connections,
     pending,
@@ -62,7 +63,7 @@ export function ConnectorDetail({
               alt=""
               loading="lazy"
               decoding="async"
-              onError={() => setLogoFailed(true)}
+              onError={() => setFailedLogo(item.logo ?? null)}
               className="h-9 w-9 shrink-0 rounded-xl bg-accent object-contain"
             />
           ) : (

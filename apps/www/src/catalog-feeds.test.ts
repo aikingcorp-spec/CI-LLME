@@ -20,42 +20,35 @@ const privateContent = PrivateTemplateContentSchema.array().parse(
   JSON.parse(readFileSync(new URL("demo-content.json", examples), "utf8")),
 );
 
-it("keeps /kho-bot/catalog.json v1-compatible and publishes descriptions only on v2", async () => {
+it("keeps /kho-bot/catalog.json v1-compatible and publishes all 22 free Vietnamese bots on v1 and v2", async () => {
   vi.stubEnv("COMMERCE_DEMO", "0");
   const productionV1 = await GET().text();
-  expect(productionV1).not.toContain("demo-");
-  expect(
-    LegacyTemplateCatalogSchema.parse(JSON.parse(productionV1)).templates.map((t) => t.id),
-  ).toEqual(["morning-briefing", "inbox-triage", "pr-reviewer", "topic-watch"]);
-  expect(LegacyTemplateCatalogSchema.parse(JSON.parse(productionV1)).version).toBe(1);
-
-  vi.stubEnv("COMMERCE_DEMO", "1");
-  const stagingV1 = await GET().text();
-  const parsedV1 = LegacyTemplateCatalogSchema.parse(JSON.parse(stagingV1));
+  const parsedV1 = LegacyTemplateCatalogSchema.parse(JSON.parse(productionV1));
+  expect(parsedV1.version).toBe(1);
+  expect(parsedV1.templates).toHaveLength(22);
+  expect(parsedV1.templates.slice(0, 4).map((t) => t.id)).toEqual([
+    "morning-briefing",
+    "inbox-triage",
+    "pr-reviewer",
+    "topic-watch",
+  ]);
+  expect(parsedV1.templates.every((t) => t.requiredPlan === "free")).toBe(true);
   expect(parsedV1.templates.some((t) => t.id === "demo-doi-chieu")).toBe(true);
-  expect(parsedV1.templates.find((t) => t.id === "demo-doi-chieu")?.skills).toEqual([]);
 
   const output = await releaseFeed().text();
-  const catalog = parseTemplateCatalog(JSON.parse(output), true);
+  const catalog = parseTemplateCatalog(JSON.parse(output), false);
   expect(catalog.collections).toHaveLength(6);
-  expect(catalog.templates.filter((t) => t.demo)).toHaveLength(18);
+  expect(catalog.templates).toHaveLength(22);
+  expect(catalog.templates.every((t) => t.access === "free" && !t.demo)).toBe(true);
   const entry = catalog.templates.find((t) => t.id === "demo-doi-chieu")!;
-  expect(entry).toHaveProperty("basicEdition", "inbox-triage");
-  for (const row of privateContent) {
-    expect(stagingV1).not.toContain(row.instructions);
-    expect(output).not.toContain(row.instructions);
-    for (const skill of row.skills) {
-      for (const instruction of skill.body.split(". ")) {
-        expect(stagingV1).not.toContain(instruction);
-        expect(output).not.toContain(instruction);
-      }
-    }
-  }
+  expect(entry.access).toBe("free");
+  if (entry.access === "free") expect(entry.instructions.length).toBeGreaterThan(0);
+  expect(entry.skills.length).toBeGreaterThanOrEqual(3);
 });
 
-it("keeps stable collection and template ids across the two demo releases", () => {
+it("keeps stable collection and template ids across releases", () => {
   const first = parseTemplateCatalog(demoV1, true);
-  const latest = parseTemplateCatalog(bundled, true);
+  const latest = parseTemplateCatalog(bundled, false);
   expect(first.collections.map((c) => c.name)).toEqual(latest.collections.map((c) => c.name));
   for (const collection of first.collections) {
     expect(collection.version).toBe(1);
@@ -67,7 +60,11 @@ it("keeps stable collection and template ids across the two demo releases", () =
   for (const t of first.templates.filter((item) => item.demo)) {
     expect(t.version).toBe(1);
     const next = latest.templates.find((item) => item.id === t.id)!;
-    expect(next).toMatchObject({ version: t.id === "demo-doi-chieu" ? 3 : 2, demo: true });
+    expect(next).toMatchObject({
+      version: t.id === "demo-doi-chieu" ? 3 : 2,
+      access: "free",
+      demo: false,
+    });
     expect(next.changelog[next.version]).toBeTruthy();
     if (t.access === "free" && next.access === "free")
       expect(next.routines[0]?.prompt).not.toBe(t.routines[0]?.prompt);
@@ -75,16 +72,16 @@ it("keeps stable collection and template ids across the two demo releases", () =
 });
 
 it("uses the website discovery feed for the app's install listing", async () => {
-  vi.stubEnv("COMMERCE_DEMO", "1");
+  vi.stubEnv("COMMERCE_DEMO", "0");
   const wire = await releaseFeed().json();
-  const catalog = parseTemplateCatalog(wire, true);
+  const catalog = parseTemplateCatalog(wire, false);
   const entry = catalog.templates.find((t) => t.id === "demo-doi-chieu")!;
   expect(wire.templates).toContainEqual(
     expect.objectContaining({
       id: entry.id,
       name: entry.name,
       description: entry.description,
-      accessLabel: "Đặc quyền gói Starter, Team",
+      access: "free",
       sampleResult: entry.sampleResult,
       firstTasks: entry.firstTasks,
       skills: entry.skills,
@@ -96,18 +93,17 @@ it("uses the website discovery feed for the app's install listing", async () => 
 
 it("publishes reviewed setup for 18 roles and no executable or account data in modal metadata", async () => {
   vi.stubEnv("COMMERCE_DEMO", "0");
-  expect((await packagesFeed().json()).templates).toHaveLength(4);
-  vi.stubEnv("COMMERCE_DEMO", "1");
   const feed = (await packagesFeed().json()) as PublicCatalogPackages;
+  expect(feed.templates).toHaveLength(22);
   const librarian = feed.templates.find((entry) => entry.id === "demo-doc-nguon");
   expect(librarian?.skills).toContainEqual(
     expect.objectContaining({ name: "Doc nguon", displayName: "Đọc nguồn tin" }),
   );
-  const demos = feed.templates.filter((t) => t.demo);
-  expect(demos).toHaveLength(18);
-  expect(new Set(demos.map((t) => t.category)).size).toBe(6);
-  expect(new Set(demos.map((t) => t.avatar.shape)).size).toBe(5);
-  for (const t of demos) {
+  const roles = feed.templates.filter((t) => t.id.startsWith("demo-"));
+  expect(roles).toHaveLength(18);
+  expect(new Set(roles.map((t) => t.category)).size).toBe(6);
+  expect(new Set(roles.map((t) => t.avatar.shape)).size).toBe(5);
+  for (const t of roles) {
     expect(t.addPath).toBe(`/app?templates=${t.id}`);
     expect(t.detailPath).toBe(`/kho-bot/${t.id}/`);
     expect(t.setup.length).toBeGreaterThan(0);

@@ -144,18 +144,19 @@ function waitForDocumentLoad(): Promise<void> {
 }
 
 let leavingSpace: Promise<void> | null = null;
+let leavingSpaceReload = false;
 
 /**
  * The server answers 401 when the selected space is no longer one of the user's, for instance
  * after they are removed from it, and every request would keep failing. Ask without a space which
  * spaces the user has in any organization; if the selected one is not among them, clear it and
- * reload into their default space (unless the caller recovers inline).
+ * reload into their default space (unless every concurrent caller recovers inline).
  */
 export function leaveUnavailableSpace(
   spaceId: string,
   options: { reload?: boolean } = {},
 ): Promise<void> {
-  const shouldReload = options.reload ?? true;
+  leavingSpaceReload ||= options.reload ?? true;
   leavingSpace ??= (async () => {
     try {
       const { organizations } = await rpc.organizations.list(undefined, {
@@ -171,7 +172,7 @@ export function leaveUnavailableSpace(
       } catch {
         // Without storage the reload keeps asking without a Space.
       }
-      if (shouldReload) {
+      if (leavingSpaceReload) {
         await waitForDocumentLoad();
         window.location.reload();
       }
@@ -179,6 +180,7 @@ export function leaveUnavailableSpace(
       // Signed out or unreachable: leave the selection for the next request to try again.
     } finally {
       leavingSpace = null;
+      leavingSpaceReload = false;
     }
   })();
   return leavingSpace;

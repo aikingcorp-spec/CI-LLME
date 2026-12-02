@@ -8,6 +8,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 const here = dirname(fileURLToPath(import.meta.url));
 const distDir = join(here, "dist");
 const workerPath = join(here, "dist-worker.mjs");
+const manifestVersion = JSON.parse(readFileSync(join(here, "../../desktop/package.json"), "utf8")).version;
 
 function runBuild(envOverrides = {}) {
   const env = { ...process.env };
@@ -98,11 +99,11 @@ test("Public Free Release 03/12 build serves all routes cleanly without 404s or 
   );
   assert.match(homeVi.text, /id="tai-ve"/);
   for (const artifact of [
-    "VNBot-0.6.0.msi",
-    "VNBot-Setup-0.6.0.exe",
-    "VNBot-0.6.0-universal.dmg",
-    "VNBot-0.6.0.AppImage",
-    "vnbot_0.6.0_amd64.deb",
+    `VNBot-${manifestVersion}.msi`,
+    `VNBot-Setup-${manifestVersion}.exe`,
+    `VNBot-${manifestVersion}-universal.dmg`,
+    `VNBot-${manifestVersion}.AppImage`,
+    `vnbot_${manifestVersion}_amd64.deb`,
     "SHA256SUMS.txt",
   ]) {
     assert.ok(homeVi.text.includes(artifact), `Missing installer artifact ${artifact} in #tai-ve`);
@@ -172,7 +173,6 @@ test("Public Free Release 03/12 build serves all routes cleanly without 404s or 
     assert.doesNotMatch(html, /cloud free/i, `Forbidden phrase "Cloud Free" in ${htmlFile}`);
     assert.doesNotMatch(html, /vX\.Y\.Z/i, `Placeholder vX.Y.Z in ${htmlFile}`);
     assert.doesNotMatch(html, /rakazo/i, `Legacy brand rakazo in ${htmlFile}`);
-    assert.doesNotMatch(html, /\b0\.5\.1\b/, `Stale version 0.5.1 in ${htmlFile}`);
     assert.doesNotMatch(html, /LANDING_SERVER_COMPOSE_URL/, `Internal env var leaked in ${htmlFile}`);
     assert.doesNotMatch(
       html,
@@ -200,4 +200,20 @@ test("Commercial toggle LANDING_CLOUD_COMMERCIAL_ENABLED=true enables Cloud sign
     const res = await fetchWorkerText(worker, legalRoute);
     assert.equal(res.status, 200, `Expected HTTP 200 for ${legalRoute} in commercial build`);
   }
+});
+
+test("LANDING_DESKTOP_VERSION synchronizes download artifacts and release copy cleanly for 0.6.0", async () => {
+  runBuild({ LANDING_DESKTOP_VERSION: "0.6.0" });
+  const worker = await loadWorker("v060");
+  const homeVi = await fetchWorkerText(worker, "/");
+  for (const artifact of [
+    "VNBot-0.6.0.msi",
+    "VNBot-Setup-0.6.0.exe",
+    "VNBot-0.6.0-universal.dmg",
+    "VNBot-0.6.0.AppImage",
+    "vnbot_0.6.0_amd64.deb",
+  ]) {
+    assert.ok(homeVi.text.includes(artifact), `Missing 0.6.0 artifact ${artifact}`);
+  }
+  assert.doesNotMatch(homeVi.text, /\b0\.5\.1\b/, "No stale 0.5.1 version when cutting 0.6.0");
 });

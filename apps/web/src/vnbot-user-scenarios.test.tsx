@@ -247,8 +247,8 @@ describe("VNBot 0.5.1 web user scenarios", () => {
     const view = await renderNode(<DesktopOnlyPage />);
     const text = view.container.textContent ?? "";
     expect(text).toContain("Use VNBot on your computer");
-    expect(text.toLowerCase()).toContain("tài khoản chưa có gói cloud");
-    expect(text.toLowerCase()).toContain("sắp ra mắt");
+    expect(text.toLowerCase()).toContain("account without a cloud plan");
+    expect(text.toLowerCase()).toContain("coming soon");
     expect(text.toLowerCase()).not.toContain("cloud free");
     expect(text.toLowerCase()).not.toContain("rakazo");
 
@@ -260,7 +260,7 @@ describe("VNBot 0.5.1 web user scenarios", () => {
     expect(anchors).toContain("https://zalo.me/g/qd14ki3pghxb5u3enjxh");
 
     const buttons = Array.from(view.container.querySelectorAll("button")).map((b) => b.textContent);
-    expect(buttons).toContain("Thử lại");
+    expect(buttons).toContain("Retry");
     expect(buttons).toContain("Log out");
     await view.unmount();
   });

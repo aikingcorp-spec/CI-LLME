@@ -100,6 +100,7 @@ test("launches with a narrow preload bridge and an isolated renderer", async () 
     "clipboard",
     "computer",
     "device",
+    "diagnostics",
     "locale",
     "mcpBrowser",
     "menu",

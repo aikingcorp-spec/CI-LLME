@@ -146,8 +146,8 @@ async function launch(mode: FakeDockerMode | "missing") {
   const env: NodeJS.ProcessEnv = { ...process.env, RAKAZO_PERFORMANCE_USER_DATA: userData };
   // A stale RAKAZO_WEB_URL from the developer's shell would bypass setup entirely.
   delete env.RAKAZO_WEB_URL;
-  // A first launch stays in setup. These specs remain offline.
-  if (!existsSync(path.join(userData, "setup.json"))) env.RAKAZO_FORCE_SETUP = "1";
+  // A first launch stays in setup with the server picker visible. These specs remain offline.
+  if (!existsSync(path.join(userData, "setup.json"))) env.RAKAZO_FORCE_SETUP = "picker";
   return electron.launch({
     args: ["."],
     cwd: path.resolve(import.meta.dirname, ".."),

@@ -7,7 +7,7 @@ import {
   assertProductionDistribution,
   planStagingDesktop,
   runInstallerSmoke,
-} from "../../../.github/scripts/staging-desktop-verify.mjs";
+} from "./staging-desktop-verify.mjs";
 
 test("rejects a blank production identity pin before packaging", () => {
   for (const pin of [undefined, "", "  \n"]) {
@@ -19,7 +19,9 @@ test("rejects a blank production identity pin before packaging", () => {
 });
 
 test("requires an x64 MSI plus EXE for staging and production Windows artifacts", async () => {
-  const { build } = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8"));
+  const { build } = JSON.parse(
+    await readFile(new URL("../../apps/desktop/package.json", import.meta.url), "utf8"),
+  );
   for (const channel of ["staging", "production"]) {
     const plan = planStagingDesktop(build, "windows-2025", channel);
     assert.deepEqual(plan.extensions, [".exe", ".msi"]);

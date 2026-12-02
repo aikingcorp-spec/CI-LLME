@@ -1,6 +1,7 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import type { Routine, RoutineEmailSenders } from "@rakazo/contracts";
 import { ROUTINE_WATCH_MIN_MINUTES } from "@rakazo/contracts";
+import { isPublicEmailDomain } from "@rakazo/core";
 import {
   Button,
   cn,
@@ -242,20 +243,6 @@ export function MessageTriggerCard({
   );
 }
 
-const publicEmailDomains = new Set([
-  "gmail.com",
-  "googlemail.com",
-  "yahoo.com",
-  "yahoo.com.vn",
-  "outlook.com",
-  "hotmail.com",
-  "live.com",
-  "icloud.com",
-  "me.com",
-  "proton.me",
-  "protonmail.com",
-]);
-
 export function EmailTriggerCard({
   bot,
   domain,
@@ -275,7 +262,7 @@ export function EmailTriggerCard({
   const { t } = useLingui();
   const ownerEmail = authClient.useSession().data?.user.email ?? "";
   const ownerDomain = ownerEmail.trim().split("@")[1]?.toLowerCase();
-  const publicDomain = ownerDomain ? publicEmailDomains.has(ownerDomain) : false;
+  const publicDomain = ownerDomain ? isPublicEmailDomain(ownerDomain) : false;
 
   return (
     <div className="rounded-xl border border-border p-3">

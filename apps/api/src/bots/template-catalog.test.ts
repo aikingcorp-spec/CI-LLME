@@ -141,18 +141,18 @@ it("reads private content only after a grant and degrades cleanly when private c
   await expect(readPremiumCatalogContent(listing, () => true, paidBundled)).rejects.toMatchObject({
     kind: "NOT_FOUND",
   });
-  // Non-existent or invalid JSON file produces a clean ClientError("NOT_FOUND") instead of ENOENT/SyntaxError
+  // A configured private catalog file that is missing or invalid must surface as a server error, not a caller 404.
   const dir = await mkdtemp(join(tmpdir(), "vnbot-private-bad-"));
   try {
     vi.stubEnv("VNBOT_PRIVATE_CATALOG_FILE", join(dir, "missing.json"));
     await expect(readPremiumCatalogContent(listing, () => true, paidBundled)).rejects.toMatchObject(
-      { kind: "NOT_FOUND" },
+      { code: "ENOENT" },
     );
     const badJson = join(dir, "bad.json");
     await writeFile(badJson, "{not-json");
     vi.stubEnv("VNBOT_PRIVATE_CATALOG_FILE", badJson);
-    await expect(readPremiumCatalogContent(listing, () => true, paidBundled)).rejects.toMatchObject(
-      { kind: "NOT_FOUND" },
+    await expect(readPremiumCatalogContent(listing, () => true, paidBundled)).rejects.toThrow(
+      SyntaxError,
     );
   } finally {
     await rm(dir, { recursive: true, force: true });
@@ -256,45 +256,86 @@ it("evaluates installation and update grants independently", async () => {
   ).toMatchObject({ install: false, updates: true });
 });
 
-it("handles legacy bot snapshots missing optional metadata in portableBotSnapshot", async () => {
+it("rejects malformed K4 metadata and never emits kept paid instructions verbatim on export", async () => {
   const { portableBotSnapshot } = await import("./portable-bot-snapshot.js");
-  const prisma = {
+  const baseBot = {
+    id: "bot-k4",
+    userId: "u-1",
+    name: "Paid Bot",
+    description: "Paid desc",
+    instructions: "Old v1 paid instructions",
+    color: "#2A92FE",
+    avatarSet: "vnbot",
+  };
+  const corruptSnapshotPrisma = {
     bot: {
       findFirst: vi.fn(async () => ({
-        id: "bot-legacy",
-        userId: "u-1",
-        name: "Legacy Bot",
-        description: "Legacy desc",
-        instructions: "Keep going",
-        color: "#2A92FE",
-        avatarSet: "vnbot",
-        // Missing summary/sample/apps/etc. from older templateSnapshot versions
+        ...baseBot,
         templateSnapshot: { id: "retired-template", version: 1 },
       })),
     },
     routine: { findMany: vi.fn(async () => []) },
-    agentSkill: {
-      findMany: vi.fn(async () => [
-        {
-          id: "skill-1",
-          name: "Legacy Skill",
-          description: "Desc",
-          content: "---\nname: Legacy Skill\n---\nBody",
-          basedOn: { broken: true },
-          source: "user",
-          botLinks: [{ botId: "bot-legacy" }],
-          install: null,
-        },
-      ]),
-    },
+    agentSkill: { findMany: vi.fn(async () => []) },
     capabilityInstall: { findFirst: vi.fn(async () => null) },
   } as never;
-  const snapshot = await portableBotSnapshot(
-    prisma,
+  await expect(
+    portableBotSnapshot(
+      corruptSnapshotPrisma,
+      { userId: "u-1", spaceId: "s-1", email: "u@example.test", isDeploymentOwner: false },
+      { botId: "bot-k4" },
+    ),
+  ).rejects.toMatchObject({ row: { table: "bots", column: "templateSnapshot" } });
+
+  const oldTemplate = {
+    id: "paid-template",
+    version: 1,
+    name: "Paid Bot",
+    summary: "Paid summary",
+    sample: "Paid sample",
+    description: "Paid desc",
+    instructions: "Old v1 paid instructions",
+    skills: [],
+    routines: [],
+    apps: [],
+  };
+  const newTemplate = { ...oldTemplate, version: 2, instructions: "New v2 paid instructions" };
+  const keptPaidPrisma = {
+    bot: {
+      findFirst: vi.fn(async () => ({
+        ...baseBot,
+        // After update with instructions: "keep", bot.templateSnapshot holds old instructions while
+        // the installed official package holds v2 instructions.
+        templateSnapshot: { ...newTemplate, instructions: oldTemplate.instructions },
+      })),
+    },
+    routine: { findMany: vi.fn(async () => []) },
+    agentSkill: { findMany: vi.fn(async () => []) },
+    capabilityInstall: {
+      findFirst: vi.fn(async () => ({
+        id: "cap-1",
+        version: "2",
+        config: {
+          template: newTemplate,
+          reference: {
+            kind: "official",
+            ref: "paid-template",
+            version: 2,
+            access: { plans: ["pro"] },
+          },
+          skillRequirements: {},
+          routineRequirements: {},
+        },
+      })),
+    },
+  } as never;
+  const exported = await portableBotSnapshot(
+    keptPaidPrisma,
     { userId: "u-1", spaceId: "s-1", email: "u@example.test", isDeploymentOwner: false },
-    { botId: "bot-legacy" },
+    { botId: "bot-k4" },
   );
-  expect(snapshot.name).toBe("Legacy Bot");
-  expect(snapshot.instructions).toBe("Keep going");
-  expect(snapshot.skills).toHaveLength(1);
+  expect(exported).toMatchObject({
+    version: 2,
+    officialInstructions: true,
+    instructions: "",
+  });
 });

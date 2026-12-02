@@ -201,7 +201,7 @@ export const viPages = {
       : {
           title: "Dùng miễn phí & Tự vận hành",
           items: [
-            "VNBot Desktop bản 0.6.0 miễn phí 100%, không cần thẻ thanh toán.",
+            `VNBot Desktop bản ${desktopRelease.version} miễn phí 100%, không cần thẻ thanh toán.`,
             "Nếu có tài khoản chưa có gói Cloud, bạn vẫn có thể tự vận hành VNBot bằng Docker trên VPS Linux của mình.",
             "Liên hệ AIKING nếu doanh nghiệp cần tư vấn triển khai riêng.",
           ],
@@ -362,7 +362,7 @@ export const viPages = {
         title: "4. An toàn vận hành và trách nhiệm người dùng",
         paragraphs: [
           "VNBot hỗ trợ cơ chế phê duyệt trước đối với các thao tác quan trọng (gửi tin nhắn ra ngoài, xóa dữ liệu, thao tác trình duyệt). Bạn có trách nhiệm kiểm tra cấu hình quyền và không sử dụng VNBot vào mục đích vi phạm pháp luật, gửi thư rác hoặc xâm phạm hệ thống của bên thứ ba.",
-          "Bản cài đặt Desktop 0.6.0 hiện là bản phát hành sớm chưa ký chứng chỉ số thương mại; bạn nên tải từ nguồn chính thức tại vnbot.run và kiểm tra mã băm SHA-256 trước khi chạy.",
+          `Bản cài đặt Desktop ${desktopRelease.version} hiện là bản phát hành sớm chưa ký chứng chỉ số thương mại; bạn nên tải từ nguồn chính thức tại vnbot.run và kiểm tra mã băm SHA-256 trước khi chạy.`,
         ],
       },
       {
@@ -424,7 +424,7 @@ export const viPages = {
       },
       {
         title: "Email hỗ trợ kỹ thuật",
-        text: "Gửi mô tả lỗi, hệ điều hành, phiên bản VNBot (ví dụ 0.6.0) và ảnh chụp màn hình đã che thông tin nhạy cảm tới hello@vnbot.run.",
+        text: `Gửi mô tả lỗi, hệ điều hành, phiên bản VNBot (ví dụ ${desktopRelease.version}) và ảnh chụp màn hình đã che thông tin nhạy cảm tới hello@vnbot.run.`,
         cta: "Gửi email hello@vnbot.run",
         href: "mailto:hello@vnbot.run",
         external: false,
@@ -658,7 +658,7 @@ export const enPages = {
       : {
           title: "Free Desktop & Self-hosting",
           items: [
-            "VNBot Desktop 0.6.0 is 100% free with no credit card required.",
+            `VNBot Desktop ${desktopRelease.version} is 100% free with no credit card required.`,
             "With an account without a Cloud plan, you can still self-host VNBot with Docker on any Linux VPS.",
             "Contact AIKING for dedicated Business infrastructure deployments.",
           ],
@@ -841,7 +841,7 @@ export const enPages = {
         title: "4. Safe operation and early-access installers",
         paragraphs: [
           "VNBot includes approval prompts for sensitive actions such as sending external messages or deleting files. You are responsible for reviewing permissions and using VNBot lawfully.",
-          "Desktop 0.6.0 installers are early-access builds without commercial code-signing certificates; always download from vnbot.run and verify SHA-256 checksums before running.",
+          `Desktop ${desktopRelease.version} installers are early-access builds without commercial code-signing certificates; always download from vnbot.run and verify SHA-256 checksums before running.`,
         ],
       },
       {
@@ -903,7 +903,7 @@ export const enPages = {
       },
       {
         title: "Technical Support Email",
-        text: "Send your OS, VNBot version (e.g. 0.6.0), and redacted screenshots or error details to hello@vnbot.run.",
+        text: `Send your OS, VNBot version (e.g. ${desktopRelease.version}), and redacted screenshots or error details to hello@vnbot.run.`,
         cta: "Email hello@vnbot.run",
         href: "mailto:hello@vnbot.run",
         external: false,
