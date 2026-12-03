@@ -1,6 +1,7 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { LOCAL_SETTINGS_TOKEN_HEADER } from "@rakazo/contracts";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AppHandles } from "../app.js";
 import { createApp } from "../app.js";
@@ -9,6 +10,7 @@ import { anonymousRequests, rawRoutes, systemContextRoutes } from "./raw-routes.
 import { SESSIONLESS_ROUTES } from "./sessionless-routes.js";
 
 const databaseUrl = process.env.VERIFY_DATABASE === "1" ? process.env.DATABASE_URL : undefined;
+const desktopStackToken = "a".repeat(64);
 
 describe.skipIf(!databaseUrl)("raw routes", () => {
   const reviewed = Object.keys(SESSIONLESS_ROUTES);
@@ -41,6 +43,7 @@ describe.skipIf(!databaseUrl)("raw routes", () => {
       userDevicesEnabled: true,
       emailEmulator: true,
       nodeEnv: "development",
+      desktopStackToken,
     });
   });
 
@@ -92,6 +95,24 @@ describe.skipIf(!databaseUrl)("raw routes", () => {
       body: "{}",
     });
     expect(response.status).toBe(401);
+  });
+
+  it("reports desktop update activity only to the native app with the stack token", async () => {
+    const path = "/internal/desktop-active-runs";
+    for (const request of anonymousRequests(`GET ${path}`)) {
+      expect((await handles.app.request(request)).status).toBe(404);
+    }
+    const wrong = await handles.app.request(path, {
+      headers: { [LOCAL_SETTINGS_TOKEN_HEADER]: "b".repeat(64) },
+    });
+    expect(wrong.status).toBe(404);
+
+    const authorized = await handles.app.request(path, {
+      headers: { [LOCAL_SETTINGS_TOKEN_HEADER]: desktopStackToken },
+    });
+    expect(authorized.status).toBe(200);
+    expect(authorized.headers.get("cache-control")).toBe("no-store");
+    expect(await authorized.json()).toEqual({ active: false });
   });
 
   it("refuses meeting media access without a grant", async () => {

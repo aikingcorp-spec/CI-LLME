@@ -50,9 +50,11 @@ import { postgresReady } from "../postgres-ready.js";
 import { readPrivateFile, writePrivateFile } from "../setup/setup-store.js";
 import { prepareWindowsNativeBundle } from "../windows-links.js";
 import { allocateLoopbackPort, portFreeOnLoopback } from "./local-stack.js";
+import { childEnvironment, nativeEnvironment } from "./native-environment.js";
 import { readNativeActiveRuns, workerHeartbeatIsFresh } from "./native-health.js";
 import { startManagedSupervisor } from "./native-supervisor.js";
 
+export { nativeEnvironment } from "./native-environment.js";
 export type { NativeSandboxEnv } from "./native-sandbox-provider.js";
 export { detectNativeSandboxProvider } from "./native-sandbox-provider.js";
 
@@ -117,41 +119,6 @@ function loopbackHostComputer(
   hostComputer: { url: string; token: string } | undefined,
 ): { url: string; token: string } | undefined {
   return managedLoopbackHost(hostComputer);
-}
-
-/** Native children receive no ambient database, provider, credential or Node injection settings. */
-export function nativeEnvironment(source: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
-  const env: NodeJS.ProcessEnv = { NODE_ENV: "production", RAKAZO_LOAD_ROOT_ENV: "false" };
-  for (const name of [
-    "PATH",
-    "Path",
-    "SystemRoot",
-    "SYSTEMROOT",
-    "HOME",
-    "USERPROFILE",
-    "TEMP",
-    "TMP",
-    "TMPDIR",
-    "LANG",
-    "LC_ALL",
-    // Windows programs (Node, Prisma, PostgreSQL) expect these system locations.
-    "windir",
-    "ComSpec",
-    "PATHEXT",
-    "APPDATA",
-    "LOCALAPPDATA",
-    "ProgramData",
-    "HOMEDRIVE",
-    "HOMEPATH",
-    "NUMBER_OF_PROCESSORS",
-    "PROCESSOR_ARCHITECTURE",
-  ]) {
-    if (source[name] !== undefined) env[name] = source[name];
-  }
-  // Windows names are case-insensitive; keep one PATH so a child cannot read the other copy.
-  if (process.platform === "win32" && env.Path !== undefined) delete env.PATH;
-  if (process.platform === "win32") delete env.SYSTEMROOT;
-  return env;
 }
 
 async function exists(file: string) {
@@ -531,21 +498,6 @@ export async function validateNativeBundle(
   return root;
 }
 
-function childEnvironment(source: NodeJS.ProcessEnv, bundle: string, home: string) {
-  const env = nativeEnvironment(source);
-  const bin = path.join(bundle, "pg", "bin");
-  const lib = path.join(bundle, "pg", "lib");
-  env.HOME = home;
-  env.USERPROFILE = home;
-  env.LD_LIBRARY_PATH = lib;
-  const pathName = process.platform === "win32" ? "Path" : "PATH";
-  const current = env[pathName] ?? env.PATH ?? env.Path;
-  if (process.platform === "win32") delete env.PATH;
-  const prefix = process.platform === "win32" ? `${bin}${path.delimiter}${lib}` : lib;
-  env[pathName] = current ? `${prefix}${path.delimiter}${current}` : prefix;
-  return env;
-}
-
 /**
  * The first start after an install reads thousands of files that antivirus scans on first
  * touch, which can take minutes on an ordinary Windows machine; later starts take seconds.
@@ -777,10 +729,16 @@ export class NativeStackController {
       : await readNativeDeviceConfig(this.input.profile);
     this.stage = "bundle";
     const bundle = await validateNativeBundle(this.input.bundle, this.input.env, signal);
+    const cacheStarted = performance.now();
     const jsBundle =
       process.platform === "win32"
         ? await prepareWindowsNativeBundle({ bundle, profile: this.input.profile, signal })
         : bundle;
+    if (process.platform === "win32") {
+      smokeLog(
+        `RAKAZO_DESKTOP_SMOKE duration=native-js ms=${Math.round(performance.now() - cacheStarted)}`,
+      );
+    }
     const executable = (name: string) =>
       path.join(bundle, "pg", "bin", `${name}${process.platform === "win32" ? ".exe" : ""}`);
     for (const file of [path.join(bundle, "pg", "lib"), path.join(bundle, "pg", "share")]) {

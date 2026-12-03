@@ -1,7 +1,6 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 import {
   ComposioConnector,
   FakeComposioClient,
@@ -19,11 +18,15 @@ import type {
   ImportBotShareOutput,
 } from "@rakazo/contracts";
 import { buildSkillMd } from "@rakazo/core";
-import bundled from "@rakazo/core/bot-template-catalog.json" with { type: "json" };
 import type { PrismaClient } from "@rakazo/db";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { sessionCookieHeader } from "../index.js";
 import { asSystem } from "../system-db.js";
+import {
+  catalogWithPaidComparison,
+  paidComparisonTemplate,
+  privateDemoContent,
+} from "./bot-catalog.test-support.js";
 
 type App = { request: (input: string, init?: RequestInit) => Response | Promise<Response> };
 
@@ -363,22 +366,17 @@ describeIntegration("bot share links (postgres)", () => {
     await trial(c.spaceId);
     vi.stubEnv("COMMERCE_DEMO", "1");
     vi.stubEnv("VNBOT_BOT_CATALOG_URL", "https://catalog.invalid/share-roles");
-    vi.stubEnv(
-      "VNBOT_PRIVATE_CATALOG_FILE",
-      fileURLToPath(
-        new URL("../../../../docs/examples/kho-bot/demo-content.json", import.meta.url),
-      ),
-    );
+    vi.stubEnv("VNBOT_PRIVATE_CATALOG_FILE", privateDemoContent);
     const originalFetch = fetch;
     vi.stubGlobal("fetch", (url: RequestInfo | URL, init?: RequestInit) =>
       String(url).startsWith("https://catalog.invalid/")
-        ? Promise.resolve(Response.json(bundled))
+        ? Promise.resolve(Response.json(catalogWithPaidComparison))
         : originalFetch(url, init),
     );
     try {
       const { bot } = await rpc<{ bot: Bot }>(app, sender, "bots/createFromTemplate", {
-        templateId: "demo-doi-chieu",
-        version: 3,
+        templateId: paidComparisonTemplate.id,
+        version: paidComparisonTemplate.version,
       });
       const name = "Doi chieu";
       const copy = await rpc<{ skillId: string }>(app, sender, "bots/copyOfficialSkill", {

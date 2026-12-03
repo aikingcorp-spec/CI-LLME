@@ -132,8 +132,8 @@ function smokeOutput(input: {
 }
 
 /**
- * A server log this account cannot append to, such as one an elevated launch created, makes
- * pg_ctl refuse to start. Replace it, or log beside it, rather than keep the app from opening.
+ * A previously elevated launch may leave a log this account cannot append to. Log beside it
+ * if the app cannot replace it.
  */
 export function serverLog(file: string): string {
   for (const attempt of [() => undefined, () => rmSync(file, { force: true })]) {
@@ -180,17 +180,28 @@ export function createPostgresProcess(input: {
   let started = false;
   const control = (args: string[], timeoutMs: number) =>
     new Promise<number>((resolve, reject) => {
-      const child = spawn(pgCtl, args, {
-        cwd: input.cwd,
-        env: input.env,
-        shell: false,
-        windowsHide: true,
-        stdio: smokeOutput({ executable: pgCtl, args: [args[0] ?? ""] }),
-      });
-      if (args[0] === "start") started = true;
+      const starting = args[0] === "start";
+      // pg_ctl forwards these handles to its restricted child. Its -l option instead
+      // makes cmd.exe reopen the log under the restricted token, which can be denied.
+      const output = starting
+        ? openSync(serverLog(path.join(input.dataDir, "..", "postgres-server.log")), "a")
+        : smokeOutput({ executable: pgCtl, args: [args[0] ?? ""] });
+      let child: ChildProcess;
+      try {
+        child = spawn(pgCtl, args, {
+          cwd: input.cwd,
+          env: input.env,
+          shell: false,
+          windowsHide: true,
+          stdio: typeof output === "number" ? ["ignore", output, output] : output,
+        });
+      } finally {
+        if (output !== "ignore") closeSync(typeof output === "number" ? output : output[1]);
+      }
+      if (starting) started = true;
       const timer = setTimeout(() => child.kill(), timeoutMs);
       child.once("error", (error) => {
-        if (args[0] === "start" && child.pid === undefined) started = false;
+        if (starting && child.pid === undefined) started = false;
         clearTimeout(timer);
         reject(error);
       });
@@ -204,24 +215,23 @@ export function createPostgresProcess(input: {
     async start(signal) {
       if (started) throw new Error("Native process already exists.");
       signal.throwIfAborted();
+      const timeoutMs = input.startupTimeoutMs ?? 30_000;
       try {
         await control(
           [
             "start",
             "-D",
             input.dataDir,
-            "-W",
+            "-w",
+            "-t",
+            String(Math.ceil(timeoutMs / 1000)),
             "-s",
-            "-l",
-            serverLog(path.join(input.dataDir, "..", "postgres-server.log")),
             "-o",
             windowsCommandLine(input.options),
           ],
-          Math.max(60_000, input.startupTimeoutMs ?? 60_000),
+          timeoutMs + 10_000,
         );
-        await input.ready(
-          AbortSignal.any([signal, AbortSignal.timeout(input.startupTimeoutMs ?? 30_000)]),
-        );
+        await input.ready(AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]));
       } catch (error) {
         throw new Error("Native process did not become ready.", { cause: error });
       }

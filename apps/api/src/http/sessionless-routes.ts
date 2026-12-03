@@ -25,6 +25,7 @@ export const INBOUND_DELIVERY_ROUTES = {
 export const SESSIONLESS_ROUTES: Readonly<Record<string, string>> = {
   ...INBOUND_DELIVERY_ROUTES,
   "GET /api/auth/capabilities": "public: sign-in options from configuration, no database",
+  "GET /api/desktop-downloads": "public: installer metadata from the public release feed",
   "GET /api/auth/*": "the auth library: its own credential and session checks, on account tables",
   "POST /api/auth/*": "the auth library: its own credential and session checks, on account tables",
   "GET /api/auth/scim/v2/*": "the directory's bearer token",
@@ -72,4 +73,6 @@ export const SESSIONLESS_ROUTES: Readonly<Record<string, string>> = {
   "GET /ready": "public: readiness, no deployment details",
   "GET /internal/health":
     "operators on the deployment's own network: 404 for a public or proxy-forwarded caller",
+  "GET /internal/desktop-active-runs":
+    "the native app's desktop stack token; 404 without the token",
 };

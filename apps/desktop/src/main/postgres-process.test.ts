@@ -48,6 +48,44 @@ it("logs beside a server log this account cannot replace instead of refusing to 
   }
 });
 
+it("waits for Windows PostgreSQL with server output inherited from the app", async () => {
+  const root = await mkdtemp(path.join(tmpdir(), "vnbot-pg-start-"));
+  try {
+    const control = path.join(root, "pg_ctl.exe");
+    if (process.platform === "win32") await copyFile(process.execPath, control);
+    else await symlink(process.execPath, control);
+    await writeFile(
+      path.join(root, "start"),
+      'process.stderr.write(JSON.stringify(process.argv.slice(2)) + "\\n");',
+    );
+    const dataDir = path.join(root, "data");
+    const service = createPostgresProcess({
+      platform: "win32",
+      bin: root,
+      dataDir,
+      options: [],
+      cwd: root,
+      env: {},
+      startupTimeoutMs: 20_000,
+      ready: async () => {
+        expect(JSON.parse(await readFile(path.join(root, "postgres-server.log"), "utf8"))).toEqual([
+          "-D",
+          dataDir,
+          "-w",
+          "-t",
+          "20",
+          "-s",
+          "-o",
+          "",
+        ]);
+      },
+    });
+    await service.start(new AbortController().signal);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
 it("retries stopping an owned Windows cluster after both stop commands fail", async () => {
   const root = await mkdtemp(path.join(tmpdir(), "vnbot-pg-control-"));
   try {

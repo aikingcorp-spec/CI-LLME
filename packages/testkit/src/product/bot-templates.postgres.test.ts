@@ -1,7 +1,6 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 import {
   BillingEmulator,
   ComposioConnector,
@@ -12,12 +11,16 @@ import {
 import type { Bot, BotTemplateListing, MessageBlock } from "@rakazo/contracts";
 import { BOT_TEMPLATE_CHANGED } from "@rakazo/contracts";
 import { buildSkillMd, findBotTemplate } from "@rakazo/core";
-import bundled from "@rakazo/core/bot-template-catalog.json" with { type: "json" };
 import type { PrismaClient } from "@rakazo/db";
 import { createDb, installedOfficialPackage } from "@rakazo/db";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { sessionCookieHeader } from "../index.js";
 import { asSystem } from "../system-db.js";
+import {
+  catalogWithPaidComparison,
+  paidComparisonTemplate,
+  privateDemoContent,
+} from "./bot-catalog.test-support.js";
 
 type App = { request: (input: string, init?: RequestInit) => Response | Promise<Response> };
 type Created = { bot: Bot; created: boolean };
@@ -77,7 +80,7 @@ describeIntegration("bot templates", () => {
     const localFetch = fetch;
     vi.stubGlobal("fetch", (url: RequestInfo | URL, init?: RequestInit) =>
       String(url).startsWith("https://catalog.invalid/")
-        ? Promise.resolve(Response.json(bundled))
+        ? Promise.resolve(Response.json(catalogWithPaidComparison))
         : localFetch(url, init),
     );
     const listings = await rpc<BotTemplateListing[]>(app, cookie, "bots/templates");
@@ -103,19 +106,14 @@ describeIntegration("bot templates", () => {
     expect(await db.routine.findMany({ where: { botId: bot.id } })).toEqual([
       expect.objectContaining({ active: false }),
     ]);
-    const locked = listings.find((t) => t.id === "demo-doi-chieu")!;
+    const locked = listings.find((t) => t.id === paidComparisonTemplate.id)!;
     const premiumInput = { templateId: locked.id, version: locked.version };
     expect(locked.locked).toBe(true);
     expect((await raw(app, cookie, "bots/createFromTemplate", premiumInput)).status).toBe(403);
     const space = await db.space.findUniqueOrThrow({ where: { id: owner.spaceId } });
     await db.$executeRaw`INSERT INTO catalog_content_gifts ("organizationId","packageRef",owns,updates) VALUES (${space.organizationId},${locked.id},true,'forever')`;
     vi.stubEnv("COMMERCE_DEMO", "1");
-    vi.stubEnv(
-      "VNBOT_PRIVATE_CATALOG_FILE",
-      fileURLToPath(
-        new URL("../../../../docs/examples/kho-bot/demo-content.json", import.meta.url),
-      ),
-    );
+    vi.stubEnv("VNBOT_PRIVATE_CATALOG_FILE", privateDemoContent);
     const gift = await rpc<Created>(app, cookie, "bots/createFromTemplate", premiumInput);
     expect(gift.bot.name).toBe(locked.name);
     expect(await db.routine.findFirst({ where: { botId: gift.bot.id } })).toMatchObject({

@@ -10,7 +10,7 @@ import type {
   ThinkingLevel,
 } from "@rakazo/contracts";
 import { cancelModelOAuthAttempt, finishModelOAuthAttempt } from "@rakazo/core";
-import { bestEffort } from "@rakazo/logging";
+import { bestEffort } from "@rakazo/logging/best-effort";
 import { useEffect, useRef, useState } from "react";
 import { writeClipboard } from "../copy-text";
 import {
