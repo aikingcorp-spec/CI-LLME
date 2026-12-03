@@ -78,13 +78,14 @@ async function freePort() {
   }
 }
 
-async function withProfileDatabase(profile, query) {
+async function withProfileDatabase(profile, query, { migrate = false } = {}) {
   const root = path.join(profile, "native-040");
   const dataDir = path.join(root, "data");
-  const { owner } = JSON.parse(await readFile(path.join(root, "credentials.json"), "utf8"));
+  const { owner, runtime } = JSON.parse(await readFile(path.join(root, "credentials.json"), "utf8"));
   assert(typeof owner === "string" && owner.length > 0, "The app created a database owner credential");
   const port = await freePort();
-  const pg = path.join(path.dirname(windowsInstalledExe(localAppData)), "resources", "native", "pg");
+  const bundle = path.join(path.dirname(windowsInstalledExe(localAppData)), "resources", "native");
+  const pg = path.join(bundle, "pg");
   const bin = path.join(pg, "bin");
   const lib = path.join(pg, "lib");
   const env = {
@@ -107,6 +108,26 @@ async function withProfileDatabase(profile, query) {
   });
   try {
     await server.start(new AbortController().signal);
+    if (migrate) {
+      assert(typeof runtime === "string" && runtime.length > 0, "The app created a runtime credential");
+      await run(path.join(bundle, "node.exe"), [
+        path.join(bundle, "apps", "api", "dist", "cli", "migrate-database.js"),
+        "--desktop-computer-host",
+      ], {
+        cwd: bundle,
+        env: {
+          ...env,
+          NODE_ENV: "production",
+          RAKAZO_LOAD_ROOT_ENV: "false",
+          RAKAZO_DB_PACKAGE_DIR: path.join(bundle, "packages", "db"),
+          DATABASE_URL: `postgresql://rakazo_app:${runtime}@127.0.0.1:${port}/postgres`,
+          DATABASE_MIGRATION_URL: `postgresql://postgres:${owner}@127.0.0.1:${port}/postgres`,
+        },
+        timeout: 90_000,
+        windowsHide: true,
+      });
+      console.log("Applied the migrations shipped with 0.6.0 to its original profile.");
+    }
     await client.connect();
     await query(client);
   } finally {
@@ -138,9 +159,10 @@ try {
   const marker = randomUUID();
   if (scenario === "retained-data") {
     await withProfileDatabase(profile, async (client) => {
-      await client.query("create table vnbot_upgrade_smoke (marker text primary key)");
-      await client.query("insert into vnbot_upgrade_smoke values ($1)", [marker]);
-    });
+      await client.query("create schema vnbot_upgrade_smoke");
+      await client.query("create table vnbot_upgrade_smoke.markers (marker text primary key)");
+      await client.query("insert into vnbot_upgrade_smoke.markers values ($1)", [marker]);
+    }, { migrate: !oldOpened });
     console.log("Inserted a test row in the original 0.6.0 PostgreSQL profile.");
   }
   const newApp = await install(newInstaller, "0.6.1");
@@ -148,7 +170,7 @@ try {
   assert(await deviceId(profile) === previousId, "The original profile device ID survived");
   if (scenario === "retained-data") {
     await withProfileDatabase(profile, async (client) => {
-      const result = await client.query("select marker from vnbot_upgrade_smoke");
+      const result = await client.query("select marker from vnbot_upgrade_smoke.markers");
       assert(result.rowCount === 1 && result.rows[0]?.marker === marker,
         "The original database marker survived");
     });
