@@ -205,7 +205,10 @@ function downloads(t) {
     }
     return `<span class="unavailable">${content}<small>${vi ? "Chờ phát hành" : "Awaiting release"}</small></span>`;
   });
-  return `<details name="navigation" data-flyout class="download-menu"><summary>${vi ? "Tải VNBot" : "Download VNBot"}${lucide("chevron-down", 15)}</summary><div class="flyout download-options">${links.join("")}
+  const previewNoticeHtml = desktopRelease.previewNotice
+    ? `<p class="guide-subnote dl-preview-notice" role="note">${esc(desktopRelease.previewNotice)}</p>`
+    : "";
+  return `<details name="navigation" data-flyout class="download-menu"><summary>${vi ? "Tải VNBot" : "Download VNBot"}${lucide("chevron-down", 15)}</summary><div class="flyout download-options">${previewNoticeHtml}${links.join("")}
     <a class="download-guide" href="${t.path}#tai-ve">${lucide("shield-check", 19)}<span>${vi ? "Tất cả bộ cài & mã SHA-256" : "All installers & SHA-256"}</span>${lucide("arrow-right", 15)}</a>
     <a class="download-guide" href="${t.path}tu-van-hanh/#linux-docker">${lucide("terminal", 19)}<span>${vi ? "Lệnh Docker Compose (VPS Linux)" : "Docker Compose (Linux VPS)"}</span>${lucide("arrow-right", 15)}</a>
     <a class="download-guide" href="${t.path}hostinger/install/">${lucide("book-open", 19)}<span>${vi ? "Hướng dẫn Hostinger Docker Manager" : "Hostinger Docker Manager guide"}</span>${lucide("arrow-right", 15)}</a></div></details>`;
@@ -544,8 +547,12 @@ function downloadsBand(t) {
         `<div class="dl-cmd-item"><strong>${esc(item.os)}</strong>${codeBlock(t, item.cmd)}</div>`,
     )
     .join("");
+  const previewNoticeHtml = desktopRelease.previewNotice
+    ? `<p class="release-notice dl-preview-notice" role="note">${esc(desktopRelease.previewNotice)}</p>`
+    : "";
   return `<section id="tai-ve" class="dl-section"><div class="w">
     <div class="sec-head rv"><span class="kicker">${esc(d.eyebrow)}</span><h2>${esc(d.title)}</h2><p>${esc(d.sub)}</p></div>
+    ${previewNoticeHtml}
     <div class="dl-grid">${cards}</div>
     <div class="dl-safety rv">
       <div class="dl-panel">

@@ -93,6 +93,7 @@ export const desktopRelease = {
   version: desktopVersion,
   baseUrl: desktopBaseUrl,
   sha256sumsUrl: `${desktopBaseUrl}/SHA256SUMS.txt`,
+  previewNotice: process.env.LANDING_DESKTOP_PREVIEW_NOTICE?.trim() || null,
   formats: rawFormats.map((f) => ({
     ...f,
     url: `${desktopBaseUrl}/${f.filename}`,

@@ -7,7 +7,7 @@ name: staging-desktop
 # ubuntu-24.04 and windows-2025 are x64. macos-26-intel is Intel. macos-26 is arm64.
 # Desktop package targets are x64 on Linux and Windows, so arm runners are not added.
 
-# A branch named staging/vnbot-040-production* or staging/vnbot-050-production* builds the production channel: pinned to the
+# A branch named staging/vnbot-040-production*, staging/vnbot-050-production* or staging/vnbot-060-production* builds the production channel: pinned to the
 # production portal (vars RAKAZO_*_PRODUCTION) and keeping the update feed in package.json.
 on:
   push:
@@ -30,7 +30,7 @@ jobs:
     env:
       CSC_IDENTITY_AUTO_DISCOVERY: "false"
       STAGING_RUNNER: ${{ matrix.os }}
-      VNBOT_CHANNEL: ${{ (startsWith(github.ref_name, 'staging/vnbot-040-production') || startsWith(github.ref_name, 'staging/vnbot-050-production')) && 'production' || 'staging' }}
+      VNBOT_CHANNEL: ${{ (startsWith(github.ref_name, 'staging/vnbot-040-production') || startsWith(github.ref_name, 'staging/vnbot-050-production') || startsWith(github.ref_name, 'staging/vnbot-060-production')) && 'production' || 'staging' }}
     strategy:
       fail-fast: false
       matrix:
@@ -62,8 +62,8 @@ jobs:
       - name: Require the public staging pin
         shell: bash
         env:
-          RAKAZO_IDENTITY_PIN: ${{ (startsWith(github.ref_name, 'staging/vnbot-040-production') || startsWith(github.ref_name, 'staging/vnbot-050-production')) && vars.RAKAZO_IDENTITY_PIN_PRODUCTION || vars.RAKAZO_IDENTITY_PIN }}
-          RAKAZO_CLOUD_URL: ${{ (startsWith(github.ref_name, 'staging/vnbot-040-production') || startsWith(github.ref_name, 'staging/vnbot-050-production')) && vars.RAKAZO_CLOUD_URL_PRODUCTION || vars.RAKAZO_CLOUD_URL }}
+          RAKAZO_IDENTITY_PIN: ${{ (startsWith(github.ref_name, 'staging/vnbot-040-production') || startsWith(github.ref_name, 'staging/vnbot-050-production') || startsWith(github.ref_name, 'staging/vnbot-060-production')) && vars.RAKAZO_IDENTITY_PIN_PRODUCTION || vars.RAKAZO_IDENTITY_PIN }}
+          RAKAZO_CLOUD_URL: ${{ (startsWith(github.ref_name, 'staging/vnbot-040-production') || startsWith(github.ref_name, 'staging/vnbot-050-production') || startsWith(github.ref_name, 'staging/vnbot-060-production')) && vars.RAKAZO_CLOUD_URL_PRODUCTION || vars.RAKAZO_CLOUD_URL }}
         run: node .github/scripts/staging-desktop-verify.mjs require-public --channel "$VNBOT_CHANNEL"
 
       - name: Generate the database client
@@ -141,8 +141,8 @@ jobs:
           DATABASE_URL: postgres://rakazo:rakazo@127.0.0.1:5433/rakazo
           BETTER_AUTH_SECRET: ci-build-auth-secret-at-least-32-characters
           ENCRYPTION_KEY: ci-build-encryption-key-at-least-32-characters
-          RAKAZO_IDENTITY_PIN: ${{ (startsWith(github.ref_name, 'staging/vnbot-040-production') || startsWith(github.ref_name, 'staging/vnbot-050-production')) && vars.RAKAZO_IDENTITY_PIN_PRODUCTION || vars.RAKAZO_IDENTITY_PIN }}
-          RAKAZO_CLOUD_URL: ${{ (startsWith(github.ref_name, 'staging/vnbot-040-production') || startsWith(github.ref_name, 'staging/vnbot-050-production')) && vars.RAKAZO_CLOUD_URL_PRODUCTION || vars.RAKAZO_CLOUD_URL }}
+          RAKAZO_IDENTITY_PIN: ${{ (startsWith(github.ref_name, 'staging/vnbot-040-production') || startsWith(github.ref_name, 'staging/vnbot-050-production') || startsWith(github.ref_name, 'staging/vnbot-060-production')) && vars.RAKAZO_IDENTITY_PIN_PRODUCTION || vars.RAKAZO_IDENTITY_PIN }}
+          RAKAZO_CLOUD_URL: ${{ (startsWith(github.ref_name, 'staging/vnbot-040-production') || startsWith(github.ref_name, 'staging/vnbot-050-production') || startsWith(github.ref_name, 'staging/vnbot-060-production')) && vars.RAKAZO_CLOUD_URL_PRODUCTION || vars.RAKAZO_CLOUD_URL }}
 
       - name: Assemble the native bundle
         shell: bash

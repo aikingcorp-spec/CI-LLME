@@ -108,6 +108,7 @@ test("Public Free Release 03/12 build serves all routes cleanly without 404s or 
   ]) {
     assert.ok(homeVi.text.includes(artifact), `Missing installer artifact ${artifact} in #tai-ve`);
   }
+  assert.doesNotMatch(homeVi.text, /dl-preview-notice/, "Official landing must not show preview installer notice");
   assert.match(homeVi.text, /More info/);
   assert.match(homeVi.text, /Run anyway/);
   assert.match(homeVi.text, /Open Anyway/);
@@ -137,10 +138,14 @@ test("Public Free Release 03/12 build serves all routes cleanly without 404s or 
   assert.equal(hostingerVi.status, 200);
   assert.match(hostingerVi.text, /id="aiking-hostinger"/);
   assert.doesNotMatch(hostingerVi.text, /LANDING_SERVER_COMPOSE_URL/);
+  assert.doesNotMatch(hostingerVi.text, /href="https:\/\/dl\.vnbot\.run\/server\//);
+  assert.match(hostingerVi.text, /chưa có/);
 
   const hostingerInstallVi = await fetchWorkerText(worker, "/hostinger/install/");
   assert.equal(hostingerInstallVi.status, 200);
   assert.doesNotMatch(hostingerInstallVi.text, /LANDING_SERVER_COMPOSE_URL/);
+  assert.doesNotMatch(hostingerInstallVi.text, /href="https:\/\/dl\.vnbot\.run\/server\//);
+  assert.match(hostingerInstallVi.text, /chưa có/);
 
   assert.match(homeVi.text, /id="aiking-hostinger"/, "Home must always display the AIKING x Hostinger partner section");
   assert.match(homeEn.text, /id="aiking-hostinger"/, "EN home must always display the AIKING x Hostinger partner section");
