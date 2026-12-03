@@ -14,5 +14,5 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup-workspace
         with:
-          filter: "@rakazo/auth"
+          filter: "@rakazo/desktop..."
       - run: node --experimental-strip-types --test --test-name-pattern="Windows smoke denies" .github/scripts/staging-desktop-verify.test.mjs
