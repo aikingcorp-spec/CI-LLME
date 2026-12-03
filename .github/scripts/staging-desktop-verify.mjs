@@ -561,14 +561,19 @@ export async function withReadOnlyWindowsResources(native, launch, baseEnv = pro
   const target = path.win32.basename(native);
   const icacls = (...args) =>
     captureCommand("icacls.exe", args, baseEnv, SMOKE_TIMEOUT_MS, resources);
-  const identity = await captureCommand("whoami.exe", ["/user", "/fo", "csv", "/nh"], baseEnv);
-  const sid = identity.stdout.trim().match(/,"(S-\d+(?:-\d+)+)"$/i)?.[1];
-  if (identity.code !== 0 || !sid) throw new Error("Could not identify the Windows smoke account.");
-  const groups = await captureCommand("whoami.exe", ["/groups", "/fo", "csv", "/nh"], baseEnv);
-  if (groups.code !== 0) throw new Error("Could not inspect the Windows smoke token.");
-  const administrator = groups.stdout
-    .split(/\r?\n/)
-    .some((line) => line.includes('"S-1-5-32-544"') && !/deny only/i.test(line));
+  const identity = await captureCommand(
+    "powershell.exe",
+    [
+      "-NoProfile",
+      "-NonInteractive",
+      "-Command",
+      "[System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value",
+    ],
+    baseEnv,
+  );
+  const sid = identity.stdout.trim();
+  if (identity.code !== 0 || !/^S-\d+(?:-\d+)+$/i.test(sid))
+    throw new Error("Could not identify the Windows smoke account.");
   const expectedEntries = 1 + (await readdir(native, { recursive: true })).length;
   const summary = (operation, output) => {
     const counts = output.stdout.match(
@@ -589,7 +594,7 @@ export async function withReadOnlyWindowsResources(native, launch, baseEnv = pro
 
   let result;
   let restored;
-  let diagnostics = `smoke: Windows administrator token=${administrator}\n${saved.text}`;
+  let diagnostics = saved.text;
   try {
     // Pass each argument directly to icacls under the native process working directory.
     const protectedInstall = summary(

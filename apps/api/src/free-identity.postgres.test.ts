@@ -135,12 +135,19 @@ it.skipIf(!databaseUrl || !migrationUrl).each(["on", "team"] as const)(
       if (!otp) throw new Error("The fixture mailbox did not receive a sign-in code");
       return { email, otp };
     };
-    const sendDeviceAction = (accountId: string, deviceId: string, email: string) =>
+    const provision = vi.fn(async () => ({ objectId: "test-tunnel" }));
+    const release = vi.fn(async () => {});
+    const sendDeviceAction = (
+      accountId: string,
+      deviceId: string,
+      email: string,
+      request: { action: string; enabled?: boolean; confirmed?: boolean } = { action: "present" },
+    ) =>
       actSignedRemoteHost({
         prisma: central.prisma,
-        provider: unavailableRemoteAccessProvider(),
-        tokens: new Map(),
-        signed: { accountId, deviceId, request: { action: "present" } },
+        provider: { provision, release },
+        tokens: new Map([["test-tunnel", "test-connector"]]),
+        signed: { accountId, deviceId, request },
         editionFor: () => lookupEdition(central.prisma, email, "team-only"),
       });
     await admin.query(`CREATE DATABASE "${dbName}"`);
@@ -192,6 +199,11 @@ it.skipIf(!databaseUrl || !migrationUrl).each(["on", "team"] as const)(
       expect((await sendDeviceAction(owner.accountId, ownerDevice, freeEmail)).body).toMatchObject({
         portal: { edition: "free", devices: [] },
       });
+      const enable = { action: "set", enabled: true, confirmed: true };
+      const refused = await sendDeviceAction(owner.accountId, ownerDevice, freeEmail, enable);
+      expect(refused.body).toMatchObject({ kind: "conflict", changed: false });
+      expect(refused.connectorToken).toBeUndefined();
+      expect(provision).not.toHaveBeenCalled();
       expect((await post(desktop, localOrigin, "/sign-out", {}, localCookie)).status).toBe(200);
       expect(
         await desktop.api.getSession({ headers: new Headers({ cookie: localCookie }) }),
@@ -227,6 +239,10 @@ it.skipIf(!databaseUrl || !migrationUrl).each(["on", "team"] as const)(
       expect((await sendDeviceAction(teamId, teamDevice, teamEmail)).body).toMatchObject({
         portal: { edition: "team", devices: [{ deviceId: teamDevice }] },
       });
+      expect(provision).not.toHaveBeenCalled();
+      const enabled = await sendDeviceAction(teamId, teamDevice, teamEmail, enable);
+      expect(enabled.body).toMatchObject({ kind: "enabled", changed: true });
+      expect(enabled.connectorToken).toBe("test-connector");
 
       // A local host checks Space membership even for a fresh ticket from its pinned issuer.
       const ownerSpace = await runAsSystem("find the fixture host's Space", () =>
@@ -279,6 +295,20 @@ it.skipIf(!databaseUrl || !migrationUrl).each(["on", "team"] as const)(
       expect(
         (await post(desktop, localOrigin, "/remote-enter", { ticket: await guestTicket() })).status,
       ).toBe(401);
+      await runAsSystem("withdraw the test owner's tunnel access", () =>
+        removeAllowlistEmail(central.prisma, teamEmail, "team-only"),
+      );
+      const withdrawn = await sendDeviceAction(teamId, teamDevice, teamEmail);
+      expect(withdrawn.body).toMatchObject({ portal: { edition: "free", devices: [] } });
+      expect(withdrawn.connectorToken).toBeUndefined();
+      expect(release).toHaveBeenCalledWith({ objectId: "test-tunnel" });
+      expect(
+        (
+          await issuer.api.getSession({
+            headers: new Headers({ authorization: `Bearer ${teamToken}` }),
+          })
+        )?.user.id,
+      ).toBe(teamId);
     } finally {
       vi.unstubAllGlobals();
       await runAsSystem("remove the tunnel fixture invite", () =>
