@@ -52,7 +52,7 @@ async function open(app, profile, timeout) {
 
 async function openOldVersion(app, profile) {
   try {
-    await open(app, profile, 90_000);
+    await open(app, profile, 60_000);
     console.log("VNBot 0.6.0 completed startup.");
     return true;
   } catch (error) {
@@ -112,7 +112,6 @@ async function withProfileDatabase(profile, query, { migrate = false } = {}) {
       assert(typeof runtime === "string" && runtime.length > 0, "The app created a runtime credential");
       await run(path.join(bundle, "node.exe"), [
         path.join(bundle, "apps", "api", "dist", "cli", "migrate-database.js"),
-        "--desktop-computer-host",
       ], {
         cwd: bundle,
         env: {
@@ -186,6 +185,14 @@ try {
     const log = await readFile(path.join(profile, "desktop-smoke.log"), "utf8");
     for (const line of log.split(/\r?\n/)) {
       if (/^RAKAZO_DESKTOP_SMOKE (?:stage|service|duration|fail|reason)=?[a-z -]+[0-9 ]*$/i.test(line)) {
+        console.error(line);
+      }
+    }
+  } catch {}
+  try {
+    const postgresLog = await readFile(path.join(profile, "native-040", "postgres-server.log"), "utf8");
+    for (const line of postgresLog.split(/\r?\n/)) {
+      if (/database system is (?:ready|shut down)|starting PostgreSQL|received .*shutdown request|terminating any other active server processes/i.test(line)) {
         console.error(line);
       }
     }
