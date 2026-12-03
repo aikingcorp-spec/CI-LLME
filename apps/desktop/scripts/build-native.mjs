@@ -23,9 +23,11 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { build } from "esbuild";
 import {
   COMPUTER_IMAGE_CONTEXT_FILES,
+  inspectWindowsRuntime,
   isNativePostgresVersion,
   nativeBundleFiles,
   nativeBundleManifest,
+  validateWindowsRuntimeLinks,
   WINDOWS_LINKS_FILE,
   WINDOWS_MSVC_RUNTIME_DLLS,
 } from "./native-bundle-contract.mjs";
@@ -118,7 +120,7 @@ function validateRequest(input) {
 
 export async function assembleNativeBundle(input) {
   const request = validateRequest(input);
-  windowsLinks = [];
+  const windowsLinks = request.platform === "win32" ? [] : undefined;
   if (
     request.platform !== process.platform ||
     (request.arch !== process.arch && request.arch !== "universal")
@@ -157,18 +159,19 @@ export async function assembleNativeBundle(input) {
     const databaseIds = await databasePackageIds(request.repoRoot);
     for (const id of databaseIds.values()) server.ids.add(id);
     const closure = await pnpmClosure(request.repoRoot, server.ids);
-    for (const id of closure) await copyPnpmPackage(request.repoRoot, staging, id, closure);
-    await bundlePrismaCli(request.repoRoot, staging, closure);
+    for (const id of closure)
+      await copyPnpmPackage(request.repoRoot, staging, id, closure, windowsLinks);
+    await bundlePrismaCli(request.repoRoot, staging, closure, windowsLinks);
     await writeServer(request.repoRoot, staging, server.files);
     await copyWebAndDatabase(request.repoRoot, staging);
-    await linkDatabasePackages(staging, databaseIds);
+    await linkDatabasePackages(staging, databaseIds, windowsLinks);
     await stageNode(request, staging);
     await stagePostgres(request, staging);
     await confineSymlinks(staging);
     if (request.arch === "universal") await assertUniversalExecutables(staging);
     await probeBundle(request, staging);
-    if (request.platform === "win32") {
-      await recordWindowsLinks(staging);
+    if (windowsLinks) {
+      await recordWindowsLinks(staging, windowsLinks);
       await assertWindowsPathLengths(staging);
     }
     const manifest = nativeBundleManifest({
@@ -389,7 +392,7 @@ function packageMatches(specifier, names) {
  * holding their dependencies, so the bundle skips the thousands of files those span. The CLI
  * finds its wasm next to itself, which stays true in place.
  */
-async function bundlePrismaCli(repoRoot, staging, closure) {
+async function bundlePrismaCli(repoRoot, staging, closure, windowsLinks) {
   const ids = [...closure];
   const cli = ids.find((id) => PRISMA_CLI.test(id));
   if (!cli) return;
@@ -457,7 +460,7 @@ async function bundlePrismaCli(repoRoot, staging, closure) {
   if (!loader) throw new Error("Missing native bundle dependency: jiti");
   const link = path.join(staging, PNPM_DIR, storeName(cli), "node_modules/jiti");
   const linked = path.join(staging, PNPM_DIR, storeName(loader), "node_modules/jiti");
-  if (process.platform === "win32") {
+  if (windowsLinks) {
     await symlink(linked, link, "junction");
     windowsLinks.push({ link, target: linked });
   } else {
@@ -465,11 +468,15 @@ async function bundlePrismaCli(repoRoot, staging, closure) {
   }
 }
 
-async function copyPnpmPackage(repoRoot, staging, id, closure) {
-  const source = path.join(repoRoot, "node_modules", ".pnpm", id);
-  const destination = path.join(staging, "node_modules", ".pnpm", storeName(id));
-  const pnpmRoot = path.join(repoRoot, "node_modules", ".pnpm");
-  await copyPreservingStoreLinks(source, destination, pnpmRoot, closure);
+async function copyPnpmPackage(repoRoot, staging, id, closure, windowsLinks) {
+  const pnpmRoot = path.join(repoRoot, PNPM_DIR);
+  const stagedStore = path.join(staging, PNPM_DIR);
+  await copyPreservingStoreLinks(path.join(pnpmRoot, id), path.join(stagedStore, storeName(id)), {
+    pnpmRoot,
+    stagedStore,
+    closure,
+    windowsLinks,
+  });
 }
 
 const PNPM_DIR = path.join("node_modules", ".pnpm");
@@ -513,21 +520,21 @@ async function assertWindowsPathLengths(root) {
     }
   }
 }
-/** Junctions made while staging a Windows bundle; removed before packaging. */
-let windowsLinks = [];
-
-/** Replaces the staging junctions with a list the app turns back into junctions. */
-async function recordWindowsLinks(staging) {
-  const links = windowsLinks.map(({ link, target }) => ({
-    link: path.relative(staging, link).split(path.sep).join("/"),
-    target: path.relative(staging, target).split(path.sep).join("/"),
-  }));
+/** Seal the link-free tree the installer carries. */
+async function recordWindowsLinks(staging, windowsLinks) {
+  const links = validateWindowsRuntimeLinks(
+    windowsLinks.map(({ link, target }) => ({
+      link: path.relative(staging, link).split(path.sep).join("/"),
+      target: path.relative(staging, target).split(path.sep).join("/"),
+    })),
+  );
   for (const { link } of windowsLinks) await rmdir(link);
-  windowsLinks = [];
-  await writeFile(path.join(staging, WINDOWS_LINKS_FILE), `${JSON.stringify(links)}\n`);
+  const digest = await inspectWindowsRuntime(staging, links);
+  await writeFile(path.join(staging, WINDOWS_LINKS_FILE), `${JSON.stringify({ links, digest })}\n`);
 }
 
-async function copyPreservingStoreLinks(source, destination, pnpmRoot, closure) {
+async function copyPreservingStoreLinks(source, destination, store) {
+  const { pnpmRoot, stagedStore, closure, windowsLinks } = store;
   await mkdir(destination, { recursive: true });
   for (const entry of await readdir(source, { withFileTypes: true })) {
     const from = path.join(source, entry.name);
@@ -539,12 +546,9 @@ async function copyPreservingStoreLinks(source, destination, pnpmRoot, closure) 
         // A dependency the bundle leaves out, such as one the migration CLI carries inside itself.
         if (closure && !closure.has(path.relative(pnpmRoot, resolved).split(path.sep)[0])) continue;
         // Windows installers carry no links. A junction serves the probe below, then is
-        // listed in windows-links.json and recreated by the app on first start.
-        if (process.platform === "win32") {
-          const staged = path.join(
-            destination.slice(0, destination.indexOf(PNPM_DIR) + PNPM_DIR.length),
-            storePath(path.relative(pnpmRoot, resolved)),
-          );
+        // listed in windows-links.json and recreated by the app in the user's profile.
+        if (windowsLinks) {
+          const staged = path.join(stagedStore, storePath(path.relative(pnpmRoot, resolved)));
           await symlink(staged, to, "junction");
           windowsLinks.push({ link: to, target: staged });
         } else {
@@ -559,8 +563,8 @@ async function copyPreservingStoreLinks(source, destination, pnpmRoot, closure) 
       await cp(real, to, { recursive: true, dereference: true });
       continue;
     }
-    if (entry.isDirectory()) await copyPreservingStoreLinks(from, to, pnpmRoot, closure);
-    else if (entry.isFile() && !(process.platform === "win32" && BUILD_ONLY_FILE.test(entry.name)))
+    if (entry.isDirectory()) await copyPreservingStoreLinks(from, to, store);
+    else if (entry.isFile() && !(windowsLinks && BUILD_ONLY_FILE.test(entry.name)))
       await cp(from, to);
   }
 }
@@ -675,13 +679,13 @@ async function copyDereferenced(source, destination, allowedRoot) {
   }
 }
 
-async function linkDatabasePackages(staging, ids) {
+async function linkDatabasePackages(staging, ids, windowsLinks) {
   for (const [name, id] of ids) {
     const destination = path.join(staging, "packages/db/node_modules", name);
     const target = path.join(staging, "node_modules", ".pnpm", storeName(id), "node_modules", name);
     if (!(await exists(target))) throw new Error(`Missing native bundle dependency: ${id}`);
     await mkdir(path.dirname(destination), { recursive: true });
-    if (process.platform === "win32") {
+    if (windowsLinks) {
       // Packaging copies a link's contents, where Prisma could not reach its own dependencies.
       await symlink(target, destination, "junction");
       windowsLinks.push({ link: destination, target });

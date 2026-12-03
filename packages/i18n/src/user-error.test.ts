@@ -58,6 +58,20 @@ describe("authErrorText", () => {
     ).toBe("This email is not approved for VNBot yet");
   });
 
+  it.each([
+    ["EMAIL_INVITE_UNAVAILABLE", "Không thể hoàn tất đăng nhập. Vui lòng thử lại."],
+    ["EMAIL_DELIVERY_UNAVAILABLE", "Hiện chưa thể gửi mã. Vui lòng thử lại sau."],
+    ["IDENTITY_EXCHANGE_REJECTED", "Không thể hoàn tất đăng nhập. Yêu cầu mã mới."],
+    ["REMOTE_DEVICE_CONFLICT", "Không thể hoàn tất đăng nhập. Liên hệ hỗ trợ."],
+    ["REMOTE_DEVICE_REVOKED", "Không thể hoàn tất đăng nhập. Liên hệ hỗ trợ."],
+  ])("shows translated recovery copy for %s", (code, expected) => {
+    i18n.load("vi", vi);
+    i18n.activate("vi");
+    expect(authErrorText({ code, message: "private upstream diagnostics" }, "Fallback")).toBe(
+      expected,
+    );
+  });
+
   it("says when a deactivated account tries to sign in", () => {
     expect(authErrorText({ code: "ACCOUNT_DEACTIVATED" }, "Fallback")).toBe(
       "This account is deactivated",

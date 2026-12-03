@@ -1,7 +1,12 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
 import type { DesktopReachability, DesktopSetup } from "@rakazo/contracts";
-import { parseServerHeaders } from "@rakazo/contracts";
+import {
+  IDENTITY_EXCHANGE_REJECTED,
+  parseServerHeaders,
+  REMOTE_DEVICE_CONFLICT,
+  REMOTE_DEVICE_REVOKED,
+} from "@rakazo/contracts";
 import type { Session } from "electron";
 import { app, BrowserWindow, clipboard, net, screen, shell } from "electron";
 import { desktopDiagnostics, setupDiagnosticError } from "../desktop-diagnostics.js";
@@ -157,6 +162,14 @@ export function registerSetupIpc({
     if (kind === "invalid-email") return t("Enter a valid email address.");
     if (kind === "invalid-code") return t("Enter the 6-digit code.");
     if (kind === "missing") return t("Enter the email code first.");
+    if (kind === IDENTITY_EXCHANGE_REJECTED)
+      return t("Could not finish signing in. Request a new code.");
+    if (kind === "EMAIL_VERIFICATION_REQUIRED")
+      return t("Email verification is required. Request a new code.");
+    if (kind === REMOTE_DEVICE_CONFLICT)
+      return t("Sign in with the email already linked to this device.");
+    if (kind === REMOTE_DEVICE_REVOKED)
+      return t("This device's access was revoked. Contact VNBot support.");
     return setupDiagnosticError(kind === "unreachable" && !net.isOnline() ? "offline" : kind);
   };
 

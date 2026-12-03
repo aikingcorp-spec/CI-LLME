@@ -74,6 +74,11 @@ export type AuthCapabilities = z.infer<typeof authCapabilitiesSchema>;
 
 /** Admission denied by the backend's email invite list. */
 export const EMAIL_NOT_INVITED = "EMAIL_NOT_INVITED";
+export const EMAIL_INVITE_UNAVAILABLE = "EMAIL_INVITE_UNAVAILABLE";
+export const IDENTITY_EXCHANGE_REJECTED = "IDENTITY_EXCHANGE_REJECTED";
+export const IDENTITY_EXCHANGE_UNAVAILABLE = "IDENTITY_EXCHANGE_UNAVAILABLE";
+export const REMOTE_DEVICE_CONFLICT = "REMOTE_DEVICE_CONFLICT";
+export const REMOTE_DEVICE_REVOKED = "REMOTE_DEVICE_REVOKED";
 
 /** The account is listed for the desktop app only, so the hosted web app refuses it. */
 export const WEB_APP_NOT_INCLUDED = "WEB_APP_NOT_INCLUDED";

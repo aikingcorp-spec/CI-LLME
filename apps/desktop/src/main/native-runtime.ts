@@ -12,6 +12,9 @@ export interface NativeRuntimeService {
 export interface NativeRuntimeOptions {
   /** Optional managed sandbox supervisor owned for the lifetime of this runtime. */
   supervisor?: NativeRuntimeService;
+  onStartStage?: (
+    stage: "cleanup" | "postgres" | "migrate" | "supervisor" | "api" | "worker",
+  ) => void;
   postgres: NativeRuntimeService;
   /** Use the approved upstream migration entry point, never a second migration runner. */
   migrate(signal: AbortSignal): Promise<void>;
@@ -180,20 +183,26 @@ export class NativeRuntime {
 
   private async boot(signal: AbortSignal): Promise<NativeBootResult> {
     try {
+      this.options.onStartStage?.("cleanup");
       // Retry retained cleanup before starting replacements.
       await this.cleanup();
       signal.throwIfAborted();
+      this.options.onStartStage?.("postgres");
       smokeLog("RAKAZO_DESKTOP_SMOKE service=postgres");
       await this.startService(this.options.postgres, signal);
+      this.options.onStartStage?.("migrate");
       smokeLog("RAKAZO_DESKTOP_SMOKE service=migrate");
       await this.options.migrate(signal);
       signal.throwIfAborted();
       if (this.options.supervisor) {
+        this.options.onStartStage?.("supervisor");
         smokeLog("RAKAZO_DESKTOP_SMOKE service=supervisor");
         await this.startService(this.options.supervisor, signal);
       }
+      this.options.onStartStage?.("api");
       smokeLog("RAKAZO_DESKTOP_SMOKE service=api");
       await this.startService(this.options.api, signal);
+      this.options.onStartStage?.("worker");
       smokeLog("RAKAZO_DESKTOP_SMOKE service=worker");
       await this.startService(this.options.worker, signal);
       this.state = "ready";
@@ -208,7 +217,7 @@ export class NativeRuntime {
       this.state = "failed";
       await this.cleanup().catch(() => undefined);
       // Child output and connection strings must not escape through UI errors.
-      throw new Error("Native runtime could not start.");
+      throw new Error("Native runtime could not start.", { cause: error });
     }
   }
 

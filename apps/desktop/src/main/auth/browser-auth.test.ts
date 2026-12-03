@@ -2,7 +2,9 @@ import { get } from "node:http";
 import { createServer, Server } from "node:net";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { desktopLocale, startDesktopLocale } from "../i18n.js";
-import { openBrowserAuth } from "./browser-auth.js";
+import { createBrowserAuthHandlers, openBrowserAuth } from "./browser-auth.js";
+
+vi.mock("../ipc/ipc.js", () => ({ sentFrom: () => true }));
 
 const controllers: AbortController[] = [];
 afterEach(() => {
@@ -258,5 +260,101 @@ describe("system browser authentication", () => {
     const second = await setup();
     await expect(openBrowserAuth(authorization.href, second.options)).rejects.toThrow();
     expect(second.options.openExternal).not.toHaveBeenCalled();
+  });
+});
+
+describe("desktop.oauth.open handler", () => {
+  function fakeEvent() {
+    const sent: unknown[] = [];
+    const sender = {
+      once: vi.fn(),
+      removeListener: vi.fn(),
+      isDestroyed: () => false,
+      send: vi.fn((_channel: string, payload: unknown) => sent.push(payload)),
+    };
+    return { event: { sender } as never, sent };
+  }
+
+  it("replaces a prior attempt on the same loopback port instead of colliding with itself", async () => {
+    const { authorization, callback } = await setup();
+    const openExternal = vi.fn(async () => undefined);
+    const handlers = createBrowserAuthHandlers(openExternal);
+    const { event, sent } = fakeEvent();
+    try {
+      await handlers.open(event, authorization.href);
+      const retry = new URL(authorization.href);
+      retry.searchParams.set("state", "second-state");
+      await handlers.open(event, retry.href);
+      expect(openExternal).toHaveBeenCalledTimes(2);
+      expect((await fetch(`${callback}?code=old&state=test-state`)).status).toBe(400);
+      expect((await fetch(`${callback}?code=fresh&state=second-state`)).status).toBe(200);
+      expect(sent).toEqual([{ code: "fresh", state: "second-state" }]);
+    } finally {
+      handlers.cancelAll();
+    }
+  });
+});
+
+describe("native sign-in recovery", () => {
+  const event = { sender: { once: vi.fn(), removeListener: vi.fn(), send: vi.fn() } } as never;
+
+  it("opens HTTPS code pages without a listener, and redacts browser errors", async () => {
+    const openExternal = vi
+      .fn()
+      .mockRejectedValueOnce(new Error("launcher contained private state"))
+      .mockResolvedValue(undefined);
+    const { openExternalPage } = createBrowserAuthHandlers(openExternal);
+    const url =
+      "https://provider.example.com/authorize?redirect_uri=https%3A%2F%2Fprovider.example.com%2Fcode";
+    await expect(openExternalPage(event, url)).rejects.not.toThrow("private state");
+    await openExternalPage(event, url);
+    expect(openExternal).toHaveBeenCalledTimes(2);
+
+    for (const unsafe of [
+      "javascript:alert(1)",
+      "https://user:password@provider.example.com/authorize",
+      `${url}&redirect_uri=https%3A%2F%2Fprovider.example.com%2Fother`,
+      "https://provider.example.com/authorize?redirect_uri=http%3A%2F%2Flocalhost%3A53692%2Fcallback",
+    ]) {
+      await expect(openExternalPage(event, unsafe)).rejects.toThrow();
+    }
+    expect(openExternal).toHaveBeenCalledTimes(2);
+  });
+
+  it("cancels an intermediate retry during listener teardown and delivers the current calendar callback", async () => {
+    const { callback, authorization } = await setup();
+    const calendarCallback = callback.replace(/\/callback$/, "/meeting-calendar/callback");
+    const port = new URL(calendarCallback).port;
+    const calendarState = `desktop-${port}-00000000-0000-0000-0000-000000000001`;
+    const launch = new URL("https://app.example.com/meeting-calendar/desktop/launch");
+    launch.searchParams.set("state", calendarState);
+    launch.searchParams.set("redirect_uri", calendarCallback);
+    const openExternal = vi.fn().mockResolvedValue(undefined);
+    const handlers = createBrowserAuthHandlers(openExternal);
+    const sender = { once: vi.fn(), removeListener: vi.fn(), send: vi.fn() };
+    const app = { sender } as never;
+
+    try {
+      await handlers.open(app, authorization.href);
+      const retry = new URL(authorization.href);
+      retry.searchParams.set("state", "second-state");
+      const superseded = handlers.open(app, retry.href);
+      const rejected = expect(superseded).rejects.toThrow();
+      handlers.cancel(app, retry.href);
+      await handlers.open(app, launch.href);
+      await rejected;
+
+      expect(openExternal.mock.calls).toEqual([[authorization.href], [launch.href]]);
+      expect((await fetch(`${callback}?code=old&state=test-state`)).status).toBe(400);
+      const response = await fetch(`${calendarCallback}?code=calendar-code&state=${calendarState}`);
+      expect(response.status).toBe(200);
+      await response.text();
+      expect(sender.send).toHaveBeenCalledExactlyOnceWith("desktop.oauth.callback", {
+        code: "calendar-code",
+        state: calendarState,
+      });
+    } finally {
+      handlers.cancelAll();
+    }
   });
 });

@@ -29,8 +29,13 @@ import { installSessionPermissions } from "./auth/session-permissions.js";
 import { createUserDeviceAccess, deviceName } from "./auth/user-device.js";
 import { desktopDiagnostics, noteDiagnosticError } from "./desktop-diagnostics.js";
 import { appWindowTargets, desktop, permissionTarget } from "./desktop-state.js";
-import { classifyHttpFailure, classifyNetworkFailure } from "./diagnostic-report.js";
-import { localSignInRequest, proveCentralMailbox, sendFirstRunCode } from "./first-run-email.js";
+import { classifyNetworkFailure } from "./diagnostic-report.js";
+import {
+  firstRunResponse,
+  localSignInRequest,
+  proveCentralMailbox,
+  sendFirstRunCode,
+} from "./first-run-email.js";
 import { openFirstRunLocalStack } from "./first-run-open.js";
 import { createLocaleHandler, errorDetail, startDesktopLocale, t, withDetail } from "./i18n.js";
 import type { IpcCaller } from "./ipc/ipc.js";
@@ -712,6 +717,7 @@ app.whenReady().then(async () => {
   const browserAuth = createBrowserAuthHandlers((target) => shell.openExternal(target));
   app.on("before-quit", browserAuth.cancelAll);
   handleIpc("desktop.oauth.open", browserAuth.open);
+  handleIpc("desktop.oauth.openExternal", browserAuth.openExternalPage);
   handleIpc("desktop.oauth.cancel", browserAuth.cancel);
   // Signing an MCP server in again with another account starts from an empty
   // browser: no cookies, no cached login pages, no stored site data.
@@ -839,8 +845,7 @@ app.whenReady().then(async () => {
         const request = localSignInRequest(origin, staged);
         const { value } = await resolveSessionForTarget(origin);
         const response = await value.fetch(request.url, request.init);
-        await response.arrayBuffer().catch(() => undefined);
-        return response.ok ? "ok" : classifyHttpFailure(response.status);
+        return await firstRunResponse(response);
       } catch (error) {
         return classifyNetworkFailure(error, net.isOnline());
       }

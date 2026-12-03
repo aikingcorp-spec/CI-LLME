@@ -119,6 +119,25 @@ describe("userErrorMessage", () => {
     expect(userErrorMessage({ message: "Bot not found" }, copy)).toBe(copy.fallback);
     expect(userErrorMessage("Bot not found", copy)).toBe("Bot not found");
   });
+
+  it("strips Electron IPC invocation prefixes while still hiding technical inner errors", () => {
+    expect(
+      userErrorMessage(
+        new Error(
+          "Error invoking remote method 'desktop.oauth.open': Error: Không mở được đăng nhập trên trình duyệt. Đóng lần khác rồi thử lại.",
+        ),
+        copy,
+      ),
+    ).toBe("Không mở được đăng nhập trên trình duyệt. Đóng lần khác rồi thử lại.");
+    expect(
+      userErrorMessage(
+        new Error(
+          "Error invoking remote method 'desktop.oauth.open': TypeError: Cannot read properties of undefined",
+        ),
+        copy,
+      ),
+    ).toBe(copy.fallback);
+  });
 });
 
 describe("credentialIssue", () => {

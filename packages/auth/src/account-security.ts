@@ -140,10 +140,13 @@ export function accountSecurity(
 export const signedBearer = bearer({ requireSignature: true });
 
 /** Hook results are applied after all before hooks, so native bearer conversion is explicit here. */
-export async function sessionForAuthHook(ctx: Parameters<typeof getSessionFromCtx>[0]) {
+export async function sessionForAuthHook(
+  ctx: Parameters<typeof getSessionFromCtx>[0],
+  { disableRefresh = false } = {},
+) {
   const converted = await signedBearer.hooks.before[0]!.handler({ ...ctx, returnHeaders: false });
   return getSessionFromCtx(
     { ...ctx, headers: converted?.context.headers ?? ctx.headers },
-    { disableCookieCache: true },
+    { disableCookieCache: true, disableRefresh },
   );
 }

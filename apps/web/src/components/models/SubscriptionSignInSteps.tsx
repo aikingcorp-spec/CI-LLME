@@ -4,7 +4,8 @@ import type { StepperStep } from "@rakazo/ui-web";
 import { Button, buttonVariants, Input, Stepper } from "@rakazo/ui-web";
 import { ArrowUpRight, Check } from "lucide-react";
 import type { ReactNode } from "react";
-import { desktopBridge, usesLoopbackOAuthRedirect } from "../../lib/platform/desktop";
+import { useState } from "react";
+import { desktopBridge, oauthPageOf } from "../../lib/platform/desktop";
 
 /**
  * Signing in with a subscription, one step at a time: any setting the provider needs turned on,
@@ -25,6 +26,8 @@ export function SubscriptionSignInSteps({
   onPasteCodeChange,
   onSubmitCode,
   onPageOpened,
+  onReopenPage,
+  onCopyLink,
 }: {
   oauth: ModelOAuthBegin | null;
   setup: ModelCatalogEntry["signInSetup"];
@@ -41,14 +44,19 @@ export function SubscriptionSignInSteps({
   onPasteCodeChange: (code: string) => void;
   onSubmitCode: () => void;
   onPageOpened: () => void;
+  onReopenPage?: () => Promise<void>;
+  onCopyLink?: () => Promise<boolean>;
 }) {
   const { t } = useLingui();
+  const [copiedLogin, setCopiedLogin] = useState<string | null>(null);
+  const page = oauth && oauthPageOf(oauth.verificationUri);
+  const desktop = desktopBridge();
   const start = (
     <Button className="mt-2" disabled={disabled} onClick={onStart}>
       {starting ? <Trans>Starting…</Trans> : startLabel}
     </Button>
   );
-  if (!oauth && !setup) return start;
+  if ((!oauth || !page) && !setup) return start;
 
   const setupStep: StepperStep[] = setup
     ? [
@@ -75,7 +83,7 @@ export function SubscriptionSignInSteps({
     : [];
 
   let steps: StepperStep[];
-  if (!oauth) {
+  if (!oauth || !page) {
     steps = [
       ...setupStep,
       { id: "start", status: "upcoming", title: t`Get a sign-in code`, description: start },
@@ -93,19 +101,32 @@ export function SubscriptionSignInSteps({
             <span className="mt-1 block font-mono text-heading2 tracking-[0.2em] text-foreground">
               {oauth.userCode}
             </span>
-            <a
-              href={oauth.verificationUri}
-              target="_blank"
-              rel="noreferrer"
-              className={buttonVariants({ className: "mt-3" })}
-              onClick={() => {
-                onCopyCode(oauth.userCode);
-                onPageOpened();
-              }}
-            >
-              {codeCopied ? <Check aria-hidden="true" /> : null}
-              {codeCopied ? <Trans>Copied, open again</Trans> : <Trans>Copy code and open</Trans>}
-            </a>
+            {onReopenPage ? (
+              <Button
+                className="mt-3"
+                onClick={() => {
+                  onCopyCode(oauth.userCode);
+                  void onReopenPage();
+                }}
+              >
+                {codeCopied ? <Check aria-hidden="true" /> : null}
+                {codeCopied ? <Trans>Copied, open again</Trans> : <Trans>Copy code and open</Trans>}
+              </Button>
+            ) : (
+              <a
+                href={page.url.href}
+                target="_blank"
+                rel="noreferrer"
+                className={buttonVariants({ className: "mt-3" })}
+                onClick={() => {
+                  onCopyCode(oauth.userCode);
+                  if (!desktop) onPageOpened();
+                }}
+              >
+                {codeCopied ? <Check aria-hidden="true" /> : null}
+                {codeCopied ? <Trans>Copied, open again</Trans> : <Trans>Copy code and open</Trans>}
+              </a>
+            )}
           </>
         ),
       },
@@ -129,7 +150,7 @@ export function SubscriptionSignInSteps({
       },
     ];
   } else {
-    const host = new URL(oauth.verificationUri).hostname;
+    const host = page.url.hostname;
     steps = [
       ...setupStep,
       {
@@ -137,16 +158,41 @@ export function SubscriptionSignInSteps({
         status: "current",
         title: <Trans>Sign in at {host}</Trans>,
         description: (
-          <a
-            href={oauth.verificationUri}
-            target="_blank"
-            rel="noreferrer"
-            className={buttonVariants({ className: "mt-2" })}
-            onClick={onPageOpened}
-          >
-            <Trans>Open {host}</Trans>
-            <ArrowUpRight aria-hidden="true" />
-          </a>
+          <span className="mt-2 flex flex-wrap items-center gap-2">
+            {onReopenPage ? (
+              <Button onClick={() => void onReopenPage()}>
+                <Trans>Open {host}</Trans>
+                <ArrowUpRight aria-hidden="true" />
+              </Button>
+            ) : (
+              <a
+                href={page.url.href}
+                target="_blank"
+                rel="noreferrer"
+                className={buttonVariants()}
+                onClick={desktop ? undefined : onPageOpened}
+              >
+                <Trans>Open {host}</Trans>
+                <ArrowUpRight aria-hidden="true" />
+              </a>
+            )}
+            {onCopyLink && page.kind === "external" ? (
+              <Button
+                variant="text"
+                size="sm"
+                onClick={async () => {
+                  setCopiedLogin(null);
+                  if (await onCopyLink()) setCopiedLogin(oauth.loginId);
+                }}
+              >
+                {copiedLogin === oauth.loginId ? (
+                  <Trans>Link copied</Trans>
+                ) : (
+                  <Trans>Copy link</Trans>
+                )}
+              </Button>
+            ) : null}
+          </span>
         ),
       },
       {
@@ -155,7 +201,7 @@ export function SubscriptionSignInSteps({
         title: t`Paste the code it shows you`,
         description: (
           <>
-            {!desktopBridge() && usesLoopbackOAuthRedirect(oauth.verificationUri) ? (
+            {!desktop && page.kind === "loopback" ? (
               <span className="mt-1.5 block text-caption text-muted-foreground">
                 <Trans>
                   If the browser cannot reach localhost after sign-in, copy the full localhost URL

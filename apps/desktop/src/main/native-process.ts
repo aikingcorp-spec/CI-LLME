@@ -48,6 +48,7 @@ export function createNativeProcess(input: {
       const current = { child, exited, done: false, ready: false, stopping: false };
       owned = current;
       const startup = new AbortController();
+      let spawnError: Error | undefined;
       const finish = () => {
         if (current.done) return;
         current.done = true;
@@ -55,7 +56,8 @@ export function createNativeProcess(input: {
         resolveExit();
         if (current.ready && !current.stopping) input.onUnexpectedExit?.();
       };
-      child.once("error", () => {
+      child.once("error", (error) => {
+        spawnError = error;
         startup.abort();
         // A failed signal does not prove the process exited.
         if (child.pid === undefined) finish();
@@ -72,8 +74,8 @@ export function createNativeProcess(input: {
         combined.throwIfAborted();
         if (current.done) throw new Error("Native process exited.");
         current.ready = true;
-      } catch {
-        throw new Error("Native process did not become ready.");
+      } catch (error) {
+        throw new Error("Native process did not become ready.", { cause: spawnError ?? error });
       }
     },
     async stop() {
@@ -175,8 +177,9 @@ export function createPostgresProcess(input: {
     });
   }
   const pgCtl = path.join(input.bin, "pg_ctl.exe");
+  let started = false;
   const control = (args: string[], timeoutMs: number) =>
-    new Promise<void>((resolve, reject) => {
+    new Promise<number>((resolve, reject) => {
       const child = spawn(pgCtl, args, {
         cwd: input.cwd,
         env: input.env,
@@ -184,23 +187,23 @@ export function createPostgresProcess(input: {
         windowsHide: true,
         stdio: smokeOutput({ executable: pgCtl, args: [args[0] ?? ""] }),
       });
+      if (args[0] === "start") started = true;
       const timer = setTimeout(() => child.kill(), timeoutMs);
       child.once("error", (error) => {
+        if (args[0] === "start" && child.pid === undefined) started = false;
         clearTimeout(timer);
         reject(error);
       });
       child.once("exit", (code) => {
         clearTimeout(timer);
-        if (code === 0) resolve();
+        if (code === 0 || (args[0] === "status" && code === 3)) resolve(code);
         else reject(new Error("PostgreSQL control failed."));
       });
     });
-  let started = false;
   return {
     async start(signal) {
       if (started) throw new Error("Native process already exists.");
       signal.throwIfAborted();
-      started = true;
       try {
         await control(
           [
@@ -219,22 +222,22 @@ export function createPostgresProcess(input: {
         await input.ready(
           AbortSignal.any([signal, AbortSignal.timeout(input.startupTimeoutMs ?? 30_000)]),
         );
-      } catch {
-        throw new Error("Native process did not become ready.");
+      } catch (error) {
+        throw new Error("Native process did not become ready.", { cause: error });
       }
     },
     async stop() {
       if (!started) return;
-      started = false;
       const timeout = input.stopTimeoutMs ?? 5_000;
       await control(
         ["stop", "-D", input.dataDir, "-m", "fast", "-w", "-t", String(Math.ceil(timeout / 1000))],
         timeout + 10_000,
-      ).catch(() =>
-        control(["stop", "-D", input.dataDir, "-m", "immediate", "-w"], 30_000).catch(() => {
-          throw new Error("Native process did not stop.");
-        }),
-      );
+      ).catch(async () => {
+        // pg_ctl status returns 3 when the cluster is already stopped.
+        if ((await control(["status", "-D", input.dataDir], timeout)) === 3) return;
+        await control(["stop", "-D", input.dataDir, "-m", "immediate", "-w"], 30_000);
+      });
+      started = false;
     },
   };
 }

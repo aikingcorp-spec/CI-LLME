@@ -234,6 +234,7 @@ describe("handleIpc", () => {
       "desktop.computer.requestAccess",
       "desktop.mcpBrowser.clear",
       "desktop.oauth.open",
+      "desktop.oauth.openExternal",
       "desktop.setup.stack.start",
       "desktop.setup.stack.state",
       "desktop.setup.state",

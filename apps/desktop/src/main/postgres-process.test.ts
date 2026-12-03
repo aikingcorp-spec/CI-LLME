@@ -1,8 +1,8 @@
-import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { copyFile, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { expect, it } from "vitest";
-import { serverLog, windowsCommandLine } from "./native-process.js";
+import { createPostgresProcess, serverLog, windowsCommandLine } from "./native-process.js";
 
 it("quotes server options with spaces, cmd metacharacters, or empty values for pg_ctl", () => {
   expect(
@@ -43,6 +43,47 @@ it("logs beside a server log this account cannot replace instead of refusing to 
     expect(serverLog(blocked)).toBe(
       path.join(root, "blocked", `postgres-server-${process.pid}.log`),
     );
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+it("retries stopping an owned Windows cluster after both stop commands fail", async () => {
+  const root = await mkdtemp(path.join(tmpdir(), "vnbot-pg-control-"));
+  try {
+    const control = path.join(root, "pg_ctl.exe");
+    if (process.platform === "win32") await copyFile(process.execPath, control);
+    else await symlink(process.execPath, control);
+    for (const command of ["start", "status", "stop"]) {
+      await writeFile(
+        path.join(root, command),
+        `const fs = require("node:fs");
+          fs.appendFileSync("calls", "${command}\\n");
+          process.exit("${command}" === "stop" && !fs.existsSync("allow-stop") ? 1 : 0);
+        `,
+      );
+    }
+    const service = createPostgresProcess({
+      platform: "win32",
+      bin: root,
+      dataDir: path.join(root, "data"),
+      options: [],
+      cwd: root,
+      env: {},
+      ready: async () => {},
+    });
+    await service.start(new AbortController().signal);
+    await expect(service.stop()).rejects.toThrow();
+    await writeFile(path.join(root, "allow-stop"), "");
+    await service.stop();
+    await service.stop();
+    expect((await readFile(path.join(root, "calls"), "utf8")).trim().split("\n")).toEqual([
+      "start",
+      "stop",
+      "status",
+      "stop",
+      "stop",
+    ]);
   } finally {
     await rm(root, { recursive: true, force: true });
   }

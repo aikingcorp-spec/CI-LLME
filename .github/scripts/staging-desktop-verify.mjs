@@ -8,6 +8,7 @@ import {
   readdir,
   readFile,
   realpath,
+  rmdir,
   stat,
   writeFile,
 } from "node:fs/promises";
@@ -551,6 +552,80 @@ export async function copyLogFiles(directory, dest, prefix = "") {
   }
 }
 
+async function launchReadOnlyWindowsApp(exe, installDir, env, baseEnv) {
+  const native = path.win32.join(installDir, "resources", "native");
+  const target = quotePowerShell(native);
+  const powershell = (script) =>
+    captureCommand(
+      "powershell.exe",
+      ["-NoProfile", "-NonInteractive", "-Command", `$ErrorActionPreference = 'Stop'; ${script}`],
+      baseEnv,
+    );
+  const saved = await powershell(`(Get-Acl -LiteralPath ${target}).Sddl`);
+  if (saved.code !== 0 || !saved.stdout.trim()) {
+    throw new Error("Could not read the Windows smoke install permissions.");
+  }
+
+  let result;
+  let restored;
+  try {
+    const protectedInstall = await powershell(
+      [
+        "$sid = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value",
+        `& icacls.exe ${target} /deny ('*' + $sid + ':(OI)(CI)(WD,AD,WEA,WA,DE,DC)') /Q`,
+        "exit $LASTEXITCODE",
+      ].join("; "),
+    );
+    if (protectedInstall.code !== 0)
+      throw new Error("Could not protect the Windows smoke install.");
+    const probe = path.win32.join(native, "node_modules", ".pnpm", ".smoke-write-probe");
+    let writable = true;
+    try {
+      await mkdir(probe);
+    } catch (error) {
+      if (error?.code !== "EACCES" && error?.code !== "EPERM") throw error;
+      writable = false;
+    }
+    if (writable) {
+      await rmdir(probe);
+      throw new Error("The Windows smoke install is still writable.");
+    }
+    const first = await captureCommand(exe, [], env);
+    result = first;
+    if (acceptSmokeOutput(first.stdout, first.code).ok) {
+      const reopened = await captureCommand(exe, [], env);
+      const verdict = acceptSmokeOutput(reopened.stdout, reopened.code);
+      result = {
+        stdout: reopened.stdout,
+        stderr: `smoke: first launch passed with read-only resources\n${first.stderr}${reopened.stderr}`,
+        code: verdict.ok ? 0 : 1,
+      };
+    }
+  } catch (error) {
+    result = {
+      stdout: "",
+      stderr: `${error instanceof Error ? error.message : String(error)}\n`,
+      code: 1,
+    };
+  } finally {
+    restored = await powershell(
+      [
+        `$acl = Get-Acl -LiteralPath ${target}`,
+        `$acl.SetSecurityDescriptorSddlForm(${quotePowerShell(saved.stdout.trim())}, [System.Security.AccessControl.AccessControlSections]::Access)`,
+        `Set-Acl -LiteralPath ${target} -AclObject $acl`,
+      ].join("; "),
+    );
+  }
+  if (restored.code !== 0) {
+    return {
+      code: 1,
+      stdout: result.stdout,
+      stderr: `${result.stderr}Could not restore the Windows smoke install permissions.\n`,
+    };
+  }
+  return result;
+}
+
 export async function launchPackagedApp(plan, baseEnv = process.env) {
   if (plan.kind === "appimage") {
     await chmod(plan.installer, 0o755);
@@ -569,7 +644,12 @@ export async function launchPackagedApp(plan, baseEnv = process.env) {
     let launched;
     let removed;
     try {
-      launched = await captureCommand(path.win32.join(installDir, "VNBot.exe"), [], plan.env);
+      launched = await launchReadOnlyWindowsApp(
+        path.win32.join(installDir, "VNBot.exe"),
+        installDir,
+        plan.env,
+        baseEnv,
+      );
     } finally {
       removed = await captureCommand(
         "msiexec.exe",
@@ -606,7 +686,7 @@ export async function launchPackagedApp(plan, baseEnv = process.env) {
       };
     }
     try {
-      const launched = await captureCommand(exe, [], plan.env);
+      const launched = await launchReadOnlyWindowsApp(exe, installDir, plan.env, baseEnv);
       return { ...launched, stderr: `${installed.stderr}${launched.stderr}` };
     } finally {
       const uninstall = windowsUninstallCommand(installDir);

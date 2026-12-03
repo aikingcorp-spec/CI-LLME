@@ -355,6 +355,8 @@ function SubscriptionSignIn({ model }: { model: OnboardingModel }) {
     codeCopied,
     copyOAuthCode,
     reportSignInStep,
+    reopenOAuthPage,
+    copyOAuthLink,
     oauth,
     oauthPending,
     pasteCode,
@@ -381,6 +383,8 @@ function SubscriptionSignIn({ model }: { model: OnboardingModel }) {
         pasteCode={pasteCode}
         onPasteCodeChange={setPasteCode}
         onSubmitCode={() => void submitOAuthCode()}
+        onReopenPage={reopenOAuthPage}
+        onCopyLink={copyOAuthLink}
         onPageOpened={() => reportSignInStep("page_opened")}
       />
     </div>

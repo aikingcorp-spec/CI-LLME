@@ -1,4 +1,4 @@
-import { EMAIL_NOT_INVITED } from "@rakazo/contracts";
+import { EMAIL_INVITE_UNAVAILABLE, EMAIL_NOT_INVITED } from "@rakazo/contracts";
 import type { PrismaClient } from "@rakazo/db";
 import { runAsSystemInTransaction } from "@rakazo/db";
 import { APIError } from "better-auth/api";
@@ -35,6 +35,19 @@ export function notInvited(): APIError {
     code: EMAIL_NOT_INVITED,
     message: EMAIL_NOT_INVITED_MESSAGE,
   });
+}
+
+export function inviteUnavailable(): APIError {
+  return new APIError("SERVICE_UNAVAILABLE", {
+    code: EMAIL_INVITE_UNAVAILABLE,
+    message: "Could not check the sign-in invite list",
+  });
+}
+
+export async function requireEmailInvite(prisma: PrismaClient, email: unknown): Promise<void> {
+  const lookup = await lookupInvite(prisma, email);
+  if (lookup === "unavailable") throw inviteUnavailable();
+  if (lookup === "absent") throw notInvited();
 }
 
 /** A live session whose address left the invite list: 401 with the same code. */

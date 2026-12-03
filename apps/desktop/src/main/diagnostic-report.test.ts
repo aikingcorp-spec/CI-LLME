@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { redactSupportDiagnostics } from "./diagnostic-report.js";
+import { bootSystemCode, redactSupportDiagnostics } from "./diagnostic-report.js";
 
 it("copies version, platform, check statuses and the classified failure", () => {
   expect(
@@ -57,4 +57,16 @@ it.each([
       lastError: "unknown",
     }),
   );
+});
+
+it("copies only recognized startup stages and operating-system codes", () => {
+  const cause = Object.assign(new Error("/private/profile"), { code: "EACCES" });
+  expect(bootSystemCode(new Error("startup", { cause }))).toBe("EACCES");
+  const report = redactSupportDiagnostics({ stage: "initdb", systemCode: bootSystemCode(cause) });
+  expect(report).toContain("Startup stage: initdb");
+  expect(report).toContain("System code: EACCES");
+  expect(report).not.toContain(cause.message);
+  expect(
+    redactSupportDiagnostics({ stage: cause.message, systemCode: cause.message }),
+  ).not.toContain(cause.message);
 });

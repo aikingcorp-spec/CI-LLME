@@ -619,6 +619,44 @@ it("lets the user immediately resend after TOO_MANY_ATTEMPTS and localizes rate 
   vi.useRealTimers();
 });
 
+it.each([
+  ["EMAIL_INVITE_UNAVAILABLE", 503, false, "Could not finish sign-in. Please try again."],
+  ["IDENTITY_EXCHANGE_REJECTED", 401, false, "Could not finish sign-in. Request a new code."],
+  ["EMAIL_NOT_INVITED", 401, true, "This email is not approved for VNBot yet"],
+  ["REMOTE_DEVICE_CONFLICT", 409, true, "Could not finish sign-in. Contact support."],
+  ["REMOTE_DEVICE_REVOKED", 403, true, "Could not finish sign-in. Contact support."],
+] as const)(
+  "recovers from %s without showing issuer diagnostics",
+  async (code, status, backToEmail, copy) => {
+    vi.mocked(fetchAuthCapabilities).mockResolvedValue(codeCapabilities);
+    vi.mocked(authClient.emailOtp.sendVerificationOtp).mockResolvedValue({
+      data: { success: true },
+      error: null,
+    } as never);
+    vi.mocked(authClient.signIn.emailOtp).mockResolvedValueOnce({
+      data: null,
+      error: { code, status, message: "private issuer diagnostics" },
+    } as never);
+    await render();
+    await enter(host.querySelector('input[name="email"]'), "person@example.test");
+    await submit();
+    expect(button("Gửi lại mã")).toBeUndefined();
+    await enter(host.querySelector('input[aria-label="Code"]'), "111111");
+
+    expect(host.querySelector('[role="alert"]')?.textContent).toBe(copy);
+    expect(clearSpaceSelection).not.toHaveBeenCalled();
+    if (backToEmail) {
+      expect(host.querySelector<HTMLInputElement>('input[name="email"]')?.value).toBe(
+        "person@example.test",
+      );
+      expect(button("Gửi lại mã")).toBeUndefined();
+    } else {
+      await act(async () => button("Gửi lại mã").click());
+      expect(authClient.emailOtp.sendVerificationOtp).toHaveBeenCalledTimes(2);
+    }
+  },
+);
+
 it("keeps the 0.5.1 h-12 height on the sign-in email field and submit button via size='xl'", async () => {
   vi.mocked(fetchAuthCapabilities).mockResolvedValue(codeCapabilities);
   await render();

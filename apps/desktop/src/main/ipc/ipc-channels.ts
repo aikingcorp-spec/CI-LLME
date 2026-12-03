@@ -94,6 +94,7 @@ export const ipcChannels = {
   "desktop.monitoring.enabled": appPage<Desktop["monitoring"]["enabled"]>(false),
   "desktop.oauth.cancel": appPage<NonNullable<Desktop["oauth"]["cancel"]>>(undefined),
   "desktop.oauth.open": appPage<NonNullable<Desktop["oauth"]["open"]>>(REJECTS),
+  "desktop.oauth.openExternal": appPage<NonNullable<Desktop["oauth"]["openExternal"]>>(REJECTS),
   "desktop.passkeys.rpIds": appPage<Desktop["passkeys"]["rpIds"]>([]),
   "desktop.server.change": appPage<Desktop["server"]["change"]>(undefined),
   "desktop.speech.abort": appPage<Desktop["speech"]["abort"]>(undefined),

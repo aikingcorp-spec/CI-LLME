@@ -1,6 +1,7 @@
 import { createHmac, generateKeyPairSync } from "node:crypto";
 import { betterAuth } from "better-auth";
 import { memoryAdapter } from "better-auth/adapters/memory";
+import { APIError } from "better-auth/api";
 import { emailOTP } from "better-auth/plugins";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { accountSecurity, signedBearer } from "./account-security.js";
@@ -149,6 +150,8 @@ function servers(
   const localData: typeof centralData = { user: [], session: [], account: [], verification: [] };
   let code = "";
   let failAccount = false;
+  let deviceEnrollment: "enrolled" | "revoked" | "conflict" = "enrolled";
+  let sessionDenied = false;
   const options = {
     secret: "offline-test-secret-with-at-least-32-characters",
     trustedOrigins: [local.centralOrigin, "https://local.example.test"],
@@ -167,8 +170,8 @@ function servers(
       }),
       identityExchange(issuer, {
         enrollRemoteDevice: async (input) => {
-          enrolled.push(input);
-          return { kind: "enrolled" };
+          if (deviceEnrollment === "enrolled") enrolled.push(input);
+          return { kind: deviceEnrollment };
         },
       }),
     ],
@@ -178,6 +181,14 @@ function servers(
     baseURL: "https://local.example.test",
     database: memoryAdapter(localData),
     databaseHooks: {
+      session: {
+        create: {
+          before: async () => {
+            if (sessionDenied)
+              throw new APIError("SERVICE_UNAVAILABLE", { code: "EMAIL_INVITE_UNAVAILABLE" });
+          },
+        },
+      },
       account: {
         create: {
           before: async () => {
@@ -228,6 +239,12 @@ function servers(
     enrolled,
     call,
     code: () => code,
+    setDeviceEnrollment: (kind: typeof deviceEnrollment) => {
+      deviceEnrollment = kind;
+    },
+    setSessionDenied: (denied: boolean) => {
+      sessionDenied = denied;
+    },
     failAccount: (value: boolean) => {
       failAccount = value;
     },
@@ -254,6 +271,14 @@ it("runs in-app OTP through the issuer and local session caller, then logs out l
   expect(session?.user.email).toBe(source.email);
   expect((await f.call("/sign-out", {}, cookie)).status).toBe(200);
   expect(f.localData.session).toHaveLength(0);
+
+  await f.call("/email-otp/send-verification-otp", { email: source.email });
+  const again = await f.call("/sign-in/email-otp", { email: source.email, otp: f.code() });
+  expect(again.status).toBe(200);
+  expect(await again.json()).toMatchObject({ user: { id: session?.user.id } });
+  expect(f.localData.user).toHaveLength(1);
+  expect(f.localData.account).toHaveLength(1);
+  expect(f.centralData.session).toHaveLength(0);
   expect(f.seen.every((r) => !r.url.includes("token") && !r.url.includes("?"))).toBe(true);
 });
 
@@ -266,12 +291,12 @@ it("passes on the issuer refusing an address it has not approved, OTP errors, an
   expect(refused.status).toBe(403);
   expect(await refused.json()).toMatchObject({ code: "EMAIL_NOT_INVITED" });
   for (const [status, code, message] of [
-    [400, "INVALID_OTP", "Invalid OTP"],
+    [400, "INVALID_OTP", "Invalid code"],
     [400, "OTP_EXPIRED", "Request a new code"],
     [403, "TOO_MANY_ATTEMPTS", "Too many attempts"],
     [429, "TOO_MANY_REQUESTS", "Too many attempts. Try again later."],
   ] as const) {
-    refuse(status, { code, message });
+    refuse(status, { code, message: "private upstream diagnostics" });
     const forwarded = await f.call("/sign-in/email-otp", {
       email: source.email,
       otp: "123456",
@@ -283,7 +308,10 @@ it("passes on the issuer refusing an address it has not approved, OTP errors, an
   const bareRateLimit = await f.call("/email-otp/send-verification-otp", { email: source.email });
   expect(bareRateLimit.status).toBe(429);
   expect(await bareRateLimit.json()).toMatchObject({ code: "TOO_MANY_REQUESTS" });
-  refuse(503, { message: "SMTP credentials and account details" });
+  refuse(503, {
+    code: "EMAIL_DELIVERY_UNAVAILABLE",
+    message: "SMTP credentials and account details",
+  });
   const unavailable = await f.call("/email-otp/send-verification-otp", { email: source.email });
   expect(unavailable.status).toBe(503);
   expect(await unavailable.json()).toMatchObject({
@@ -292,11 +320,96 @@ it("passes on the issuer refusing an address it has not approved, OTP errors, an
   });
   const verification = await f.call("/sign-in/email-otp", { email: source.email, otp: "123456" });
   expect(verification.status).toBe(503);
-  expect(await verification.text()).not.toContain("SMTP credentials");
+  expect(await verification.json()).toEqual({
+    code: "IDENTITY_EXCHANGE_UNAVAILABLE",
+    message: "Sign-in is temporarily unavailable. Try again shortly.",
+  });
+  refuse(503, { code: "EMAIL_INVITE_UNAVAILABLE", message: "private upstream diagnostics" });
+  const inviteOutage = await f.call("/email-otp/send-verification-otp", { email: source.email });
+  expect(inviteOutage.status).toBe(503);
+  expect(await inviteOutage.json()).toEqual({
+    code: "EMAIL_INVITE_UNAVAILABLE",
+    message: "Could not check the sign-in invite list",
+  });
+  refuse(403, { code: "REMOTE_DEVICE_REVOKED" });
+  const wrongEndpoint = await f.call("/sign-in/email-otp", { email: source.email, otp: "123456" });
+  expect(wrongEndpoint.status).toBe(401);
+  expect(await wrongEndpoint.json()).toMatchObject({ code: "IDENTITY_EXCHANGE_REJECTED" });
   refuse(403, { code: "SOMETHING_ELSE" });
   const other = await f.call("/email-otp/send-verification-otp", { email: source.email });
   expect(other.status).toBe(401);
   expect(await other.json()).not.toMatchObject({ code: "EMAIL_NOT_INVITED" });
+});
+
+it.each([
+  [401, "EMAIL_NOT_INVITED"],
+  [503, "EMAIL_INVITE_UNAVAILABLE"],
+  [403, "EMAIL_VERIFICATION_REQUIRED"],
+] as const)("preserves an issuer proof refusal (%s %s) and cleans up", async (status, code) => {
+  const f = servers();
+  vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+    if (url.endsWith("/identity/issue"))
+      return Response.json({ code, message: "private upstream diagnostics" }, { status });
+    return f.central.handler(new Request(url, init));
+  });
+  await f.call("/email-otp/send-verification-otp", { email: source.email });
+  const refused = await f.call("/sign-in/email-otp", { email: source.email, otp: f.code() });
+  expect(refused.status).toBe(status);
+  const body = await refused.json();
+  expect(body).toMatchObject({ code });
+  expect(JSON.stringify(body)).not.toContain("private upstream diagnostics");
+  expect(refused.headers.get("set-cookie")).toBeNull();
+  expect(f.localData.user).toHaveLength(0);
+  expect(f.localData.verification).toHaveLength(0);
+  expect(f.centralData.session).toHaveLength(0);
+});
+
+it.each([
+  ["conflict", 409, "REMOTE_DEVICE_CONFLICT"],
+  ["revoked", 403, "REMOTE_DEVICE_REVOKED"],
+] as const)("stops at device enrollment when it is %s", async (kind, status, code) => {
+  const f = servers(createRemoteDeviceKey().privateKey);
+  f.setDeviceEnrollment(kind);
+  await f.call("/email-otp/send-verification-otp", { email: source.email });
+  const refused = await f.call("/sign-in/email-otp", { email: source.email, otp: f.code() });
+  expect(refused.status).toBe(status);
+  expect(await refused.json()).toMatchObject({ code });
+  expect(refused.headers.get("set-cookie")).toBeNull();
+  expect(f.localData.user).toHaveLength(0);
+  expect(f.localData.verification).toHaveLength(0);
+  expect(f.centralData.session).toHaveLength(0);
+
+  const replay = await f.call("/sign-in/email-otp", { email: source.email, otp: f.code() });
+  expect(await replay.json()).toMatchObject({ code: "INVALID_OTP" });
+  await f.call("/email-otp/send-verification-otp", { email: source.email });
+  const repeated = await f.call("/sign-in/email-otp", { email: source.email, otp: f.code() });
+  expect(await repeated.json()).toMatchObject({ code });
+  expect(f.enrolled).toHaveLength(0);
+  expect(f.localData.session).toHaveLength(0);
+});
+
+it("preserves a refusal from local session creation after a valid issuer proof", async () => {
+  const f = servers();
+  f.setSessionDenied(true);
+  await f.call("/email-otp/send-verification-otp", { email: source.email });
+  const refused = await f.call("/sign-in/email-otp", { email: source.email, otp: f.code() });
+  expect(refused.status).toBe(503);
+  expect(await refused.json()).toMatchObject({ code: "EMAIL_INVITE_UNAVAILABLE" });
+  expect(refused.headers.get("set-cookie")).toBeNull();
+  expect(f.localData.session).toHaveLength(0);
+  expect(f.localData.verification).toHaveLength(0);
+  expect(f.centralData.session).toHaveLength(0);
+
+  const existingId = f.localData.user[0]?.id;
+  expect(existingId).toBeTruthy();
+  f.setSessionDenied(false);
+  await f.call("/email-otp/send-verification-otp", { email: source.email });
+  const retry = await f.call("/sign-in/email-otp", { email: source.email, otp: f.code() });
+  expect(retry.status).toBe(200);
+  expect(await retry.json()).toMatchObject({ user: { id: existingId } });
+  expect(f.localData.user).toHaveLength(1);
+  expect(f.localData.account).toHaveLength(1);
+  expect(f.localData.session).toHaveLength(1);
 });
 
 it("enrolls only the device public key and then closes the central session", async () => {
@@ -544,7 +657,7 @@ it("keeps the old user and session usable if persisting their identity binding f
   expect(
     (await f.call("/sign-in/email-otp", { email: source.email, otp: f.code() }, legacy.cookie))
       .status,
-  ).toBe(401);
+  ).toBe(500);
   expect(f.localData.account).toHaveLength(0);
   expect(f.localData.user).toHaveLength(1);
   expect(
@@ -576,29 +689,32 @@ it("consumes persisted challenges once across receiver instances", async () => {
   ).rejects.toThrow();
 });
 
-it("does not issue a proof from an unverified authenticated session", async () => {
-  const { createHmac } = await import("node:crypto");
-  const f = servers();
-  const ctx = await f.central.$context;
-  const user = await ctx.internalAdapter.createUser(
-    { name: "Test", email: source.email, emailVerified: false },
-    { method: "email-otp" },
-  );
-  const session = await ctx.internalAdapter.createSession(user.id);
-  const token = `${session.token}.${createHmac("sha256", ctx.secret).update(session.token).digest("base64url")}`;
-  const response = await f.central.handler(
-    new Request(`${local.centralAuthUrl}/identity/issue`, {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        authorization: `Bearer ${token}`,
-        origin: local.centralOrigin,
-      },
-      body: JSON.stringify({ device: local.deviceId, nonce: "nonce" }),
-    }),
-  );
-  expect(response.status).toBe(401);
-});
+it.each(["/identity/issue", "/remote-device"])(
+  "requires verified email on %s even with a signed session",
+  async (path) => {
+    const f = servers();
+    const ctx = await f.central.$context;
+    const user = await ctx.internalAdapter.createUser(
+      { name: "Test", email: source.email, emailVerified: false },
+      { method: "email-otp" },
+    );
+    const session = await ctx.internalAdapter.createSession(user.id);
+    const token = `${session.token}.${createHmac("sha256", ctx.secret).update(session.token).digest("base64")}`;
+    const response = await f.central.handler(
+      new Request(`${local.centralAuthUrl}${path}`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          authorization: `Bearer ${token}`,
+          origin: local.centralOrigin,
+        },
+        body: JSON.stringify({ device: local.deviceId, nonce: "nonce" }),
+      }),
+    );
+    expect(response.status).toBe(403);
+    expect(await response.json()).toMatchObject({ code: "EMAIL_VERIFICATION_REQUIRED" });
+  },
+);
 
 it("expires a local session through the official session reader", async () => {
   const f = servers();
@@ -675,9 +791,9 @@ it("rolls back a failed identity binding and safely retries account provisioning
   const f = servers();
   await f.call("/email-otp/send-verification-otp", { email: source.email });
   f.failAccount(true);
-  expect((await f.call("/sign-in/email-otp", { email: source.email, otp: f.code() })).status).toBe(
-    401,
-  );
+  const failed = await f.call("/sign-in/email-otp", { email: source.email, otp: f.code() });
+  expect(failed.status).toBe(500);
+  expect(await failed.text()).not.toContain("offline binding persistence failure");
   expect(f.localData.user).toHaveLength(0);
   expect(f.localData.account).toHaveLength(0);
   expect(f.localData.session).toHaveLength(0);

@@ -1,11 +1,18 @@
 import { createHash, randomBytes } from "node:crypto";
-import { EMAIL_NOT_INVITED } from "@rakazo/contracts";
+import {
+  EMAIL_INVITE_UNAVAILABLE,
+  EMAIL_NOT_INVITED,
+  IDENTITY_EXCHANGE_REJECTED,
+  IDENTITY_EXCHANGE_UNAVAILABLE,
+  REMOTE_DEVICE_CONFLICT,
+  REMOTE_DEVICE_REVOKED,
+} from "@rakazo/contracts";
 import { bestEffort } from "@rakazo/logging";
 import type { BetterAuthPlugin } from "better-auth";
 import { APIError, createAuthEndpoint } from "better-auth/api";
 import { setSessionCookie } from "better-auth/cookies";
 import { sessionForAuthHook } from "./account-security.js";
-import { notInvited } from "./email-allowlist.js";
+import { inviteUnavailable, notInvited, sessionNotInvited } from "./email-allowlist.js";
 import type { IdentityExchangeConfig } from "./identity-exchange-config.js";
 import { remoteDevicePublicKey } from "./remote-device-key.js";
 import { consumeRemoteEnterTicket, verifyRemoteEnterTicket } from "./remote-enter-ticket.js";
@@ -16,13 +23,31 @@ export { parseIdentityExchangeConfig } from "./identity-exchange-config.js";
 const AGE = 60;
 const CLOCK_SKEW_SECONDS = 30;
 const hash = (value: string) => createHash("sha256").update(value).digest("hex");
-const denied = () => new APIError("UNAUTHORIZED", { message: "Identity exchange rejected" });
-const FORWARDED_OTP_CODES = new Set([
-  "INVALID_OTP",
-  "OTP_EXPIRED",
-  "TOO_MANY_ATTEMPTS",
-  "TOO_MANY_REQUESTS",
-]);
+const denied = () =>
+  new APIError("UNAUTHORIZED", {
+    code: IDENTITY_EXCHANGE_REJECTED,
+    message: "Identity exchange rejected",
+  });
+const unavailable = () =>
+  new APIError("SERVICE_UNAVAILABLE", {
+    code: IDENTITY_EXCHANGE_UNAVAILABLE,
+    message: "Sign-in is temporarily unavailable. Try again shortly.",
+  });
+const verifiedEmailRequired = () =>
+  new APIError("FORBIDDEN", {
+    code: "EMAIL_VERIFICATION_REQUIRED",
+    message: "Email verification required",
+  });
+const deviceConflict = () =>
+  new APIError("CONFLICT", {
+    code: REMOTE_DEVICE_CONFLICT,
+    message: "This device belongs to another account",
+  });
+const deviceRevoked = () =>
+  new APIError("FORBIDDEN", {
+    code: REMOTE_DEVICE_REVOKED,
+    message: "This device was revoked",
+  });
 
 function stringField(body: unknown, key: string): string {
   const value = optionalField(body, key);
@@ -47,7 +72,7 @@ export async function issueIdentityProof(
   source: { id: string; email: string; emailVerified: boolean },
   binding: { device: string; nonce: string },
 ) {
-  if (!source.emailVerified) throw denied();
+  if (!source.emailVerified) throw verifiedEmailRequired();
   const { importPKCS8, SignJWT } = await import("jose");
   // Center the 60s window around server time so existing 0.5.0 desktop clients
   // (which run jwtVerify with maxTokenAge=60 and zero clockTolerance) tolerate +/-30s PC clock skew.
@@ -67,14 +92,18 @@ export async function verifyIdentityProof(
   proof: string,
   nonce: string,
 ) {
-  const { importSPKI, jwtVerify } = await import("jose");
-  const { payload } = await jwtVerify(proof, await importSPKI(config.publicKey, "EdDSA"), {
+  const { errors, importSPKI, jwtVerify } = await import("jose");
+  const key = await importSPKI(config.publicKey, "EdDSA");
+  const { payload } = await jwtVerify(proof, key, {
     algorithms: ["EdDSA"],
     issuer: config.issuer,
     audience: config.audience,
     maxTokenAge: AGE,
     clockTolerance: CLOCK_SKEW_SECONDS,
     requiredClaims: ["sub", "iat", "exp"],
+  }).catch((error: unknown) => {
+    if (error instanceof errors.JOSEError) throw denied();
+    throw error;
   });
   if (
     payload.device !== config.deviceId ||
@@ -128,7 +157,55 @@ export interface RemoteDeviceEnrollment {
   legacyAccountsClaimable?: boolean;
 }
 
-/** Calls the central auth service; actionable refusals keep their code, anything else is denied. */
+type CentralAuthPath =
+  | "/email-otp/send-verification-otp"
+  | "/sign-in/email-otp"
+  | "/identity/issue"
+  | "/remote-device"
+  | "/sign-out";
+
+/** Translate only expected codes on the endpoints that can return them. */
+function centralAuthError(path: CentralAuthPath, status: number, code: unknown): APIError {
+  if (path === "/sign-out") return denied();
+  const otp = path === "/sign-in/email-otp";
+  const send = path === "/email-otp/send-verification-otp";
+  const enrollment = path === "/remote-device";
+  const authenticated = path === "/identity/issue" || enrollment;
+  if (status === 503 && code === EMAIL_INVITE_UNAVAILABLE) return inviteUnavailable();
+  if (status === 403 && code === EMAIL_NOT_INVITED) return notInvited();
+  if (authenticated && status === 401 && code === EMAIL_NOT_INVITED) return sessionNotInvited();
+  if (!send && status === 403 && code === "EMAIL_VERIFICATION_REQUIRED")
+    return verifiedEmailRequired();
+  if (enrollment && status === 409 && code === REMOTE_DEVICE_CONFLICT) return deviceConflict();
+  if (enrollment && status === 403 && code === REMOTE_DEVICE_REVOKED) return deviceRevoked();
+  if (status === 429)
+    return new APIError("TOO_MANY_REQUESTS", {
+      code: "TOO_MANY_REQUESTS",
+      message: "Too many attempts. Try again later.",
+    });
+  if (send && status === 503 && code === "EMAIL_DELIVERY_UNAVAILABLE")
+    return new APIError("SERVICE_UNAVAILABLE", {
+      code: "EMAIL_DELIVERY_UNAVAILABLE",
+      message: "Could not send the sign-in code. Try again shortly.",
+    });
+  if ((send || otp) && status === 400 && code === "INVALID_EMAIL")
+    return new APIError("BAD_REQUEST", { code, message: "Enter a valid email" });
+  if (otp && status === 400 && code === "INVALID_OTP")
+    return new APIError("BAD_REQUEST", { code, message: "Invalid code" });
+  if (otp && status === 400 && code === "OTP_EXPIRED")
+    return new APIError("BAD_REQUEST", { code, message: "Request a new code" });
+  if (otp && status === 403 && code === "TOO_MANY_ATTEMPTS")
+    return new APIError("FORBIDDEN", { code, message: "Too many attempts" });
+  if (otp && status === 403 && (code === "ACCOUNT_DEACTIVATED" || code === "REGISTRATION_CLOSED"))
+    return new APIError("FORBIDDEN", {
+      code,
+      message:
+        code === "ACCOUNT_DEACTIVATED" ? "This account is deactivated" : "Registration is closed",
+    });
+  return status >= 500 ? unavailable() : denied();
+}
+
+/** The central service returns proof and sessions only to this server-side caller. */
 function centralAuth(local: Extract<IdentityExchangeConfig, { kind: "local" }>) {
   const central = new URL(local.centralAuthUrl);
   if (
@@ -140,7 +217,7 @@ function centralAuth(local: Extract<IdentityExchangeConfig, { kind: "local" }>) 
   )
     throw new Error("Identity service requires an HTTPS auth URL");
   async function request(
-    path: string,
+    path: CentralAuthPath,
     body: unknown,
     token?: string,
     extraHeaders: Record<string, string> = {},
@@ -156,37 +233,18 @@ function centralAuth(local: Extract<IdentityExchangeConfig, { kind: "local" }>) 
         ...(token ? { authorization: `Bearer ${token}` } : {}),
       },
       body: JSON.stringify(body),
+    }).catch((error: unknown) => {
+      // A rejected fetch, including a timeout, has no response to translate.
+      if (
+        error instanceof TypeError ||
+        (error instanceof DOMException && error.name === "TimeoutError")
+      )
+        throw unavailable();
+      throw error;
     });
     if (!response.ok) {
-      // The central list refusing the address and actionable OTP errors are safe to surface.
       const payload: unknown = await response.json().catch(() => null);
-      const code = isRecord(payload) && typeof payload.code === "string" ? payload.code : undefined;
-      if (response.status === 403 && code === EMAIL_NOT_INVITED) throw notInvited();
-      if (response.status === 503 && path === "/email-otp/send-verification-otp") {
-        throw new APIError("SERVICE_UNAVAILABLE", {
-          code: "EMAIL_DELIVERY_UNAVAILABLE",
-          message: "Could not send the sign-in code. Try again shortly.",
-        });
-      }
-      if (response.status === 503 && path === "/sign-in/email-otp") {
-        throw new APIError("SERVICE_UNAVAILABLE", {
-          message: "Sign-in is temporarily unavailable. Try again shortly.",
-        });
-      }
-      if ((code && FORWARDED_OTP_CODES.has(code)) || response.status === 429) {
-        const status = response.status >= 400 && response.status <= 599 ? response.status : 400;
-        const message =
-          isRecord(payload) && typeof payload.message === "string" && payload.message
-            ? payload.message
-            : response.status === 429
-              ? "Too many attempts. Try again later."
-              : "Invalid code";
-        throw new APIError(status as never, {
-          code: code && FORWARDED_OTP_CODES.has(code) ? code : "TOO_MANY_REQUESTS",
-          message,
-        });
-      }
-      throw denied();
+      throw centralAuthError(path, response.status, isRecord(payload) ? payload.code : undefined);
     }
     return response;
   }
@@ -283,7 +341,7 @@ export function identityExchange(
       id: "identity-exchange",
       endpoints: {
         issueIdentity: createAuthEndpoint("/identity/issue", { method: "POST" }, async (ctx) => {
-          const source = await sessionForAuthHook(ctx);
+          const source = await sessionForAuthHook(ctx, { disableRefresh: true });
           if (!source) throw denied();
           const proof = await issueIdentityProof(config, source.user, {
             device: stringField(ctx.body, "device"),
@@ -296,14 +354,16 @@ export function identityExchange(
           "/remote-device",
           { method: "POST" },
           async (ctx) => {
-            const source = await sessionForAuthHook(ctx);
+            const source = await sessionForAuthHook(ctx, { disableRefresh: true });
             if (!source) throw denied();
+            if (!source.user.emailVerified) throw verifiedEmailRequired();
             const enrolled = await hooks?.enrollRemoteDevice?.({
               accountId: source.user.id,
               deviceId: stringField(ctx.body, "device"),
               publicKey: stringField(ctx.body, "publicKey"),
             });
-            if (enrolled && enrolled.kind !== "enrolled") throw denied();
+            if (enrolled?.kind === "conflict") throw deviceConflict();
+            if (enrolled?.kind === "revoked") throw deviceRevoked();
             ctx.setHeader("cache-control", "no-store");
             return ctx.json({ ok: true });
           },
@@ -418,22 +478,27 @@ export function identityExchange(
               user = created.user;
             }
           }
-          if (!user || ("deactivatedAt" in user && user.deactivatedAt)) throw denied();
+          if (!user) throw denied();
+          if ("deactivatedAt" in user && user.deactivatedAt)
+            throw new APIError("FORBIDDEN", {
+              code: "ACCOUNT_DEACTIVATED",
+              message: "This account is deactivated",
+            });
           const session = await ctx.context.internalAdapter.createSession(user.id);
           if (!session) throw denied();
           await setSessionCookie(ctx, { session, user });
           ctx.setHeader("cache-control", "no-store");
           return ctx.json({ user, token: session.token });
-        } catch {
-          throw denied();
         } finally {
-          await ctx.context.internalAdapter
-            .deleteVerificationByIdentifier(identifier)
-            .catch(() => undefined);
+          await bestEffort(
+            "remove a used identity exchange nonce",
+            ctx.context.internalAdapter.deleteVerificationByIdentifier(identifier),
+          );
           // The central OTP session exists only to authorize this exchange.
-          await request("/sign-out", {}, token)
-            .then((r) => r.body?.cancel())
-            .catch(() => undefined);
+          await bestEffort(
+            "sign out the central session used for local sign-in",
+            request("/sign-out", {}, token).then((signedOut) => signedOut.body?.cancel()),
+          );
         }
       }),
       remoteEnter: createAuthEndpoint("/remote-enter", { method: "POST" }, async (ctx) => {

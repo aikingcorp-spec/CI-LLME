@@ -134,6 +134,8 @@ export function useModelSettings(onClose: () => void, scope: SettingsScope) {
     oauthPending,
     cancelOAuthAttempt,
     reportSignInStep,
+    reopenOAuthPage,
+    copyOAuthLink,
     startSubscriptionSignIn,
     submitOAuthCode,
   } = useModelOAuthSignIn({
@@ -469,6 +471,8 @@ export function useModelSettings(onClose: () => void, scope: SettingsScope) {
     connectKey,
     copyOAuthCode,
     reportSignInStep,
+    reopenOAuthPage,
+    copyOAuthLink,
     credential,
     credentialByProvider,
     credentials,

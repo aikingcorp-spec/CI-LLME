@@ -379,7 +379,10 @@
       const saved = await bridge.save({ mode, serverUrl: url, ...(headers ? { headers } : {}) });
       if (!saved.ok) {
         setStatus(saved.error ?? t("Could not save that address."), "error");
-        if (emailGate) showEmailCode();
+        if (emailGate) {
+          setupCode.value = "";
+          showEmailCode();
+        }
       }
     } catch {
       setStatus(t("Could not save that address. Try again."), "error");

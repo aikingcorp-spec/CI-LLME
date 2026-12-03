@@ -29,6 +29,8 @@ import {
   nativeBundleManifest as contractBundleManifest,
   isNativePostgresVersion,
 } from "../../../scripts/native-bundle-contract.mjs";
+import type { BootStage } from "../diagnostic-report.js";
+import { BOOT_STAGES, bootSystemCode } from "../diagnostic-report.js";
 import { t } from "../i18n.js";
 import { planLegacyUpgrade, readLegacyUpgradeReceipt } from "../legacy-upgrade.js";
 import { desktopMcpEnv } from "../mcp-stdio-defaults.js";
@@ -46,7 +48,7 @@ import { smokeLog } from "../native-smoke.js";
 import { nativeWeb } from "../native-web.js";
 import { postgresReady } from "../postgres-ready.js";
 import { readPrivateFile, writePrivateFile } from "../setup/setup-store.js";
-import { ensureWindowsLinks } from "../windows-links.js";
+import { prepareWindowsNativeBundle } from "../windows-links.js";
 import { allocateLoopbackPort, portFreeOnLoopback } from "./local-stack.js";
 import { readNativeActiveRuns, workerHeartbeatIsFresh } from "./native-health.js";
 import { startManagedSupervisor } from "./native-supervisor.js";
@@ -57,8 +59,6 @@ export { detectNativeSandboxProvider } from "./native-sandbox-provider.js";
 const LEGACY_SECRET_KEYS = ["owner", "runtime", "auth", "encryption", "token", "screen"] as const;
 const SECRET_KEYS = [...LEGACY_SECRET_KEYS, "supervisor"] as const;
 const NODE_NAME = process.platform === "win32" ? "node.exe" : "node";
-const GENERIC_FAILURE =
-  "Native runtime unavailable. A complete reviewed native bundle is required.";
 const SAFE_MESSAGES = new Set([
   "Existing native data requires a verified copy-only migration before startup.",
   "Native identity setup is required.",
@@ -451,7 +451,7 @@ function run(
           smokeLog(
             `RAKAZO_DESKTOP_SMOKE command=${path.basename(args[0] ?? executable)} ${String(stderr || stdout || error.message).slice(-8000)}`,
           );
-          reject(new Error("Native command failed."));
+          reject(new Error("Native command failed.", { cause: error }));
         } else resolve(stdout.trim());
       },
     );
@@ -535,7 +535,6 @@ export async function validateNativeBundle(
   const manifest: unknown = JSON.parse(await readFile(path.join(root, "manifest.json"), "utf8"));
   const files = assertNativeBundleManifest(manifest);
   await assertNativeBundleTree(root, files);
-  await ensureWindowsLinks(root);
   const target = await run(
     path.join(root, NODE_NAME),
     ["-p", "process.platform + '/' + process.arch"],
@@ -546,6 +545,7 @@ export async function validateNativeBundle(
   if (target !== `${process.platform}/${process.arch}`) {
     throw new Error("Native Node target mismatch.");
   }
+  return root;
 }
 
 function childEnvironment(source: NodeJS.ProcessEnv, bundle: string, home: string) {
@@ -569,14 +569,16 @@ function childEnvironment(source: NodeJS.ProcessEnv, bundle: string, home: strin
  */
 const FIRST_START_TIMEOUT_MS = 5 * 60_000;
 
-function safeMessage(error: unknown) {
+function safeMessage(error: unknown, stage: BootStage) {
   const message = error instanceof Error ? error.message : "";
-  // A packaged smoke run records the cause; the window still shows the generic text.
+  // Only known messages and stage labels can reach the setup window.
   smokeLog(`RAKAZO_DESKTOP_SMOKE cause=${message}`);
-  return SAFE_MESSAGES.has(message) ? message : GENERIC_FAILURE;
+  return t(SAFE_MESSAGES.has(message) ? message : BOOT_STAGES[stage]);
 }
 
 export class NativeStackController {
+  private stage: BootStage = "profile";
+  private systemCode?: string;
   private runtime: NativeRuntime | undefined;
   private pending: Promise<DesktopLocalStackState> | undefined;
   private cancellation: AbortController | undefined;
@@ -637,6 +639,14 @@ export class NativeStackController {
   }
 
   async diagnostics() {
+    if (this.current.phase === "failed")
+      return {
+        api: "down",
+        database: "unknown",
+        worker: "unknown",
+        stage: this.stage,
+        systemCode: this.systemCode,
+      } as const;
     const apiPort = this.apiPort;
     const pgPort = this.pgPort;
     if (!this.hasProcesses() || apiPort === undefined || pgPort === undefined) return null;
@@ -702,12 +712,15 @@ export class NativeStackController {
     if (this.runtime?.status() === "degraded") return this.retryWorker().then(() => this.current);
     const controller = new AbortController();
     this.cancellation = controller;
+    this.stage = "profile";
+    this.systemCode = undefined;
     const pending = this.boot(controller.signal)
       .catch(async (error: unknown) => {
+        this.systemCode = bootSystemCode(error);
         await this.runtime?.stop().catch(() => undefined);
         this.update(
           controller.signal.aborted ? "idle" : "failed",
-          controller.signal.aborted ? null : safeMessage(error),
+          controller.signal.aborted ? null : safeMessage(error, this.stage),
         );
         return this.current;
       })
@@ -733,7 +746,9 @@ export class NativeStackController {
 
   private async boot(signal: AbortSignal) {
     if (await this.matchesDesiredStack()) return this.current;
+    this.stage = "cleanup";
     await this.runtime?.stop();
+    this.stage = "profile";
     this.update("preparing");
     await archiveLegacy039Profile(this.input.profile);
     const currentRoot = path.join(this.input.profile, CURRENT_NATIVE_DIRECTORY);
@@ -756,12 +771,17 @@ export class NativeStackController {
         }
       }
     }
+    this.stage = "identity";
     const pin = parseNativeIssuerPin(this.input.issuerPin);
     const identity = pin
       ? await ensureNativeDeviceFile(this.input.profile, pin)
       : await readNativeDeviceConfig(this.input.profile);
-    await validateNativeBundle(this.input.bundle, this.input.env, signal);
-    const bundle = await realpath(this.input.bundle);
+    this.stage = "bundle";
+    const bundle = await validateNativeBundle(this.input.bundle, this.input.env, signal);
+    const jsBundle =
+      process.platform === "win32"
+        ? await prepareWindowsNativeBundle({ bundle, profile: this.input.profile, signal })
+        : bundle;
     const executable = (name: string) =>
       path.join(bundle, "pg", "bin", `${name}${process.platform === "win32" ? ".exe" : ""}`);
     for (const file of [path.join(bundle, "pg", "lib"), path.join(bundle, "pg", "share")]) {
@@ -773,9 +793,11 @@ export class NativeStackController {
     if (!isNativePostgresVersion(version)) {
       throw new Error("Native bundle must provide PostgreSQL 18.");
     }
+    this.stage = "profile";
     const prepared = await prepareCurrentNativeLayout(this.input.profile);
     const base = childEnvironment(this.input.env, bundle, prepared.root);
     if (prepared.needsInit) {
+      this.stage = "initdb";
       const scratch = path.join(prepared.root, "data.initializing");
       const password = path.join(prepared.root, "owner-password");
       await writePrivateFile(password, prepared.secrets.owner);
@@ -798,6 +820,7 @@ export class NativeStackController {
       );
       await rename(scratch, prepared.dataDir);
     }
+    this.stage = "ports";
     const pgPort = await allocateLoopbackPort();
     const apiPort = await allocateLoopbackPort();
     this.pgPort = pgPort;
@@ -816,7 +839,7 @@ export class NativeStackController {
       ...base,
       RAKAZO_IDENTITY_EXCHANGE: JSON.stringify(identity),
       RAKAZO_REMOTE_NAME_SUFFIX: this.input.env.RAKAZO_REMOTE_NAME_SUFFIX,
-      RAKAZO_DB_PACKAGE_DIR: path.join(bundle, "packages", "db"),
+      RAKAZO_DB_PACKAGE_DIR: path.join(jsBundle, "packages", "db"),
       DATABASE_URL: database("rakazo_app", prepared.secrets.runtime),
       API_HOST: "127.0.0.1",
       API_PORT: String(apiPort),
@@ -848,7 +871,7 @@ export class NativeStackController {
     ) =>
       createNativeProcess({
         executable: node,
-        args: [path.join(bundle, entry)],
+        args: [path.join(jsBundle, entry)],
         cwd: prepared.root,
         env: serviceEnv,
         ready,
@@ -881,6 +904,9 @@ export class NativeStackController {
       () => runtime.workerExited(),
     );
     const runtime = new NativeRuntime({
+      onStartStage: (stage) => {
+        this.stage = stage;
+      },
       origin: this.url,
       onWorkerState: (state) => {
         if (state === "ready") this.update("ready");
@@ -895,7 +921,7 @@ export class NativeStackController {
               this.update("preparing", "Đang mở Docker…");
             },
             onMemoryWarning: () => this.input.notify?.("Máy bot sắp dùng hết 2 GB RAM."),
-            bundle,
+            bundle: jsBundle,
             node,
             cwd: prepared.root,
             dataDir,
@@ -933,14 +959,16 @@ export class NativeStackController {
         const migrationEnv = {
           ...env,
           DATABASE_MIGRATION_URL: database("postgres", prepared.secrets.owner),
+          // Keep the verified Windows runtime free of files generated by the config loader.
+          ...(process.platform === "win32" ? { JITI_FS_CACHE: "0" } : {}),
         };
         const output = await run(
           node,
           [
-            path.join(bundle, "apps", "api", "dist", "cli", "migrate-database.js"),
+            path.join(jsBundle, "apps", "api", "dist", "cli", "migrate-database.js"),
             ...(process.platform === "linux" ? [] : ["--desktop-computer-host"]),
           ],
-          bundle,
+          jsBundle,
           migrationEnv,
           readySignal,
         );

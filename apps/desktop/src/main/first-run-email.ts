@@ -1,4 +1,11 @@
 /** First-run mailbox proof. The code and any session token stay in the main process. */
+import {
+  EMAIL_NOT_INVITED,
+  IDENTITY_EXCHANGE_REJECTED,
+  REMOTE_DEVICE_CONFLICT,
+  REMOTE_DEVICE_REVOKED,
+} from "@rakazo/contracts";
+import { errorCode } from "@rakazo/core";
 import type { DiagnosticError } from "./diagnostic-report.js";
 import { classifyHttpFailure, classifyNetworkFailure } from "./diagnostic-report.js";
 
@@ -18,7 +25,13 @@ export interface FirstRunResponse {
 }
 
 export type FirstRunFetch = (url: string, init: RequestInit) => Promise<FirstRunResponse>;
-export type FirstRunResult = "ok" | DiagnosticError;
+export type FirstRunResult =
+  | "ok"
+  | DiagnosticError
+  | typeof IDENTITY_EXCHANGE_REJECTED
+  | typeof REMOTE_DEVICE_CONFLICT
+  | typeof REMOTE_DEVICE_REVOKED
+  | "EMAIL_VERIFICATION_REQUIRED";
 
 export interface CentralMailbox {
   authUrl: string;
@@ -88,8 +101,26 @@ async function postJson(
   });
 }
 
-async function discard(response: FirstRunResponse) {
-  await response.arrayBuffer().catch(() => undefined);
+/** The setup renderer only receives a fixed result, never an auth response or token. */
+export async function firstRunResponse(response: FirstRunResponse): Promise<FirstRunResult> {
+  const bytes = await response.arrayBuffer().catch(() => null);
+  if (response.ok) return "ok";
+  const status = response.status;
+  if (!bytes?.byteLength) return classifyHttpFailure(status);
+  let body: unknown;
+  try {
+    body = JSON.parse(new TextDecoder().decode(bytes));
+  } catch (error) {
+    if (error instanceof SyntaxError) return classifyHttpFailure(status);
+    throw error;
+  }
+  const code = errorCode(body);
+  if ((status === 401 || status === 403) && code === EMAIL_NOT_INVITED) return "access-denied";
+  if (status === 409 && code === REMOTE_DEVICE_CONFLICT) return code;
+  if (status === 403 && (code === REMOTE_DEVICE_REVOKED || code === "EMAIL_VERIFICATION_REQUIRED"))
+    return code;
+  if (status === 401 && code === IDENTITY_EXCHANGE_REJECTED) return code;
+  return classifyHttpFailure(status);
 }
 
 export async function sendFirstRunCode(
@@ -105,8 +136,7 @@ export async function sendFirstRunCode(
       { email: address, type: "sign-in" },
       { origin: mailbox.origin },
     );
-    await discard(response);
-    return response.ok ? "ok" : classifyHttpFailure(response.status);
+    return await firstRunResponse(response);
   } catch (error) {
     return classifyNetworkFailure(error);
   }
@@ -130,8 +160,8 @@ export async function proveCentralMailbox(
       { origin: mailbox.origin },
     );
     const token = response.headers.get("set-auth-token");
-    await discard(response);
-    if (!response.ok) return classifyHttpFailure(response.status);
+    const result = await firstRunResponse(response);
+    if (result !== "ok") return result;
     if (!token) return "rejected";
     const signedOut = await postJson(
       fetchImpl,
@@ -139,8 +169,7 @@ export async function proveCentralMailbox(
       {},
       { origin: mailbox.origin, authorization: `Bearer ${token}` },
     );
-    await discard(signedOut);
-    return signedOut.ok ? "ok" : "rejected";
+    return (await firstRunResponse(signedOut)) === "ok" ? "ok" : "rejected";
   } catch (error) {
     return classifyNetworkFailure(error);
   }

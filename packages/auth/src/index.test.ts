@@ -1,4 +1,4 @@
-import { createHmac } from "node:crypto";
+import { createHmac, generateKeyPairSync } from "node:crypto";
 import type { TransactionalEmailProvider } from "@rakazo/adapter-kit";
 import { describe, expect, it, vi } from "vitest";
 import { FREE_FOR_EVERYONE, lookupEdition } from "./email-allowlist.js";
@@ -360,7 +360,23 @@ describe("email invite list", () => {
         },
         user: {
           findMany: vi.fn(async () => []),
-          findFirst: vi.fn(async () => null),
+          findFirst: vi.fn<() => { id: string; email: string; emailVerified: boolean } | null>(
+            () => null,
+          ),
+        },
+        session: {
+          findFirst: vi.fn<
+            () => {
+              id: string;
+              token: string;
+              userId: string;
+              expiresAt: Date;
+              updatedAt: Date;
+              createdAt: Date;
+            } | null
+          >(() => null),
+          findMany: vi.fn(async () => []),
+          deleteMany: vi.fn(async () => ({ count: 1 })),
         },
         spaceMember: { findFirst: vi.fn(async () => ({ userId: "user-1" })) },
         verification: {
@@ -376,16 +392,23 @@ describe("email invite list", () => {
   function authFor(
     kind: "absent" | "listed" | "unavailable",
     emailAllowlist = true,
-    sendError?: Error,
+    options: Partial<
+      Pick<
+        Parameters<typeof createAuth>[1],
+        "identityExchange" | "signupsEnabled" | "signupAllowlist" | "admitsSignup"
+      >
+    > & { sendError?: Error } = {},
   ) {
     sent.length = 0;
     const prisma = prismaFor(kind);
+    const { sendError, ...policy } = options;
     const auth = createAuth(prisma.client as never, {
       secret,
       baseURL: "https://api.example.test",
       webOrigin: "https://app.example.test",
       signupsEnabled: "true",
       signupAllowlist: "",
+      ...policy,
       emailAllowlist,
       email: {
         describe: () => ({
@@ -403,11 +426,20 @@ describe("email invite list", () => {
     return { auth, prisma };
   }
 
-  async function post(auth: ReturnType<typeof createAuth>, path: string, body: unknown) {
+  async function post(
+    auth: ReturnType<typeof createAuth>,
+    path: string,
+    body: unknown,
+    authorization?: string,
+  ) {
     return auth.handler(
       new Request(`https://api.example.test/api/auth${path}`, {
         method: "POST",
-        headers: { "content-type": "application/json", origin: "https://app.example.test" },
+        headers: {
+          "content-type": "application/json",
+          origin: "https://app.example.test",
+          ...(authorization ? { authorization } : {}),
+        },
         body: JSON.stringify(body),
       }),
     );
@@ -440,7 +472,9 @@ describe("email invite list", () => {
   });
 
   it("returns a retryable error when the SMTP transport rejects an OTP", async () => {
-    const { auth } = authFor("listed", true, new Error("SMTP 535 fake-secret@example.test"));
+    const { auth } = authFor("listed", true, {
+      sendError: new Error("SMTP 535 fake-secret@example.test"),
+    });
     const response = await post(auth, "/email-otp/send-verification-otp", {
       email: "ada@example.test",
       type: "sign-in",
@@ -452,19 +486,98 @@ describe("email invite list", () => {
     expect(sent).toEqual([]);
   });
 
-  it.each(["absent", "unavailable"] as const)(
-    "refuses a sign-in code before mail when the invite list is %s",
-    async (kind) => {
+  it.each([
+    ["absent", 403, "EMAIL_NOT_INVITED"],
+    ["unavailable", 503, "EMAIL_INVITE_UNAVAILABLE"],
+  ] as const)(
+    "distinguishes a %s invite list before sending or verifying OTP",
+    async (kind, status, code) => {
       const { auth } = authFor(kind);
-      const response = await post(auth, "/email-otp/send-verification-otp", {
-        email: "Ada@Example.test",
-        type: "sign-in",
-      });
-      expect(response.status).toBe(403);
-      expect(await response.json()).toMatchObject({ code: "EMAIL_NOT_INVITED" });
+      for (const [path, input] of [
+        ["/email-otp/send-verification-otp", { type: "sign-in" }],
+        ["/sign-in/email-otp", { otp: "123456" }],
+      ] as const) {
+        const response = await post(auth, path, { email: "Ada@Example.test", ...input });
+        expect(response.status).toBe(status);
+        expect(await response.json()).toMatchObject({ code });
+      }
       expect(sent).toEqual([]);
     },
   );
+
+  it.each([
+    ["absent", 401, "EMAIL_NOT_INVITED", 1],
+    ["unavailable", 503, "EMAIL_INVITE_UNAVAILABLE", 0],
+  ] as const)(
+    "denies verified issuer actions on a %s invite list and revokes only a removed invite",
+    async (kind, status, code, deletions) => {
+      const key = generateKeyPairSync("ed25519").privateKey;
+      const { auth, prisma } = authFor(kind, true, {
+        identityExchange: {
+          kind: "issuer",
+          issuer: "https://api.example.test",
+          audience: "test",
+          privateKey: key.export({ format: "pem", type: "pkcs8" }).toString(),
+        },
+      });
+      const token = "fakeSessionToken0123456789abcdef";
+      prisma.client.user.findFirst.mockReturnValue({
+        id: "user-1",
+        email: "ada@example.test",
+        emailVerified: true,
+      });
+      prisma.client.session.findFirst.mockReturnValue({
+        id: "session-1",
+        token,
+        userId: "user-1",
+        expiresAt: new Date(Date.now() + 60_000),
+        updatedAt: new Date(),
+        createdAt: new Date(),
+      });
+      const signature = createHmac("sha256", secret).update(token).digest("base64");
+      for (const path of ["/identity/issue", "/remote-device"]) {
+        prisma.client.session.deleteMany.mockClear();
+        const response = await post(
+          auth,
+          path,
+          { device: "fake-device", nonce: "fake-nonce", publicKey: "fake-key" },
+          `Bearer ${token}.${signature}`,
+        );
+        expect(response.status).toBe(status);
+        expect(await response.json()).toMatchObject({ code });
+        expect(prisma.client.session.deleteMany).toHaveBeenCalledTimes(deletions);
+      }
+    },
+  );
+
+  it.each([
+    { signupsEnabled: "false" },
+    { signupAllowlist: "@approved.example.test" },
+    { admitsSignup: () => false },
+  ])("keeps signup policy private and sends OTP to an existing account (%o)", async (policy) => {
+    const { auth, prisma } = authFor("absent", false, policy);
+    const requestCode = (email: string) =>
+      post(auth, "/email-otp/send-verification-otp", { email, type: "sign-in" });
+    const unknownEmail = "new@example.test";
+    const denied = await requestCode(unknownEmail);
+    expect(denied.status).toBe(200);
+    expect(await denied.json()).toEqual({ success: true });
+    expect(sent).toEqual([]);
+    const verify = await post(auth, "/sign-in/email-otp", { email: unknownEmail, otp: "123456" });
+    expect(verify.status).toBe(400);
+    expect(await verify.json()).toMatchObject({ code: "INVALID_OTP" });
+
+    const existing = "ada@example.test";
+    prisma.client.user.findFirst.mockReturnValue({
+      id: "user-1",
+      email: existing,
+      emailVerified: true,
+    });
+    const allowed = await requestCode(existing);
+    expect(allowed.status).toBe(200);
+    expect(await allowed.json()).toEqual({ success: true });
+    expect(sent).toEqual([existing]);
+  });
 
   it("does not let an empty signup env list admit an address the invite table omitted", async () => {
     const { auth, prisma } = authFor("absent");

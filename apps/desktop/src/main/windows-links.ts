@@ -1,48 +1,106 @@
-import { lstat, mkdir, readFile, realpath, rmdir, symlink, unlink } from "node:fs/promises";
+import { lstat, mkdir, mkdtemp, readFile, realpath, rename, rm, symlink } from "node:fs/promises";
 import path from "node:path";
-import { WINDOWS_LINKS_FILE } from "../../scripts/native-bundle-contract.mjs";
+import {
+  inspectWindowsRuntime,
+  parseWindowsRuntimeManifest,
+  WINDOWS_LINKS_FILE,
+} from "../../scripts/native-bundle-contract.mjs";
 
-function inside(root: string, candidate: string) {
-  const relative = path.relative(root, candidate);
-  return (
-    relative === "" ||
-    (!relative.startsWith(`..${path.sep}`) && relative !== ".." && !path.isAbsolute(relative))
-  );
+async function entry(file: string) {
+  try {
+    return await lstat(file);
+  } catch (error) {
+    if (error && typeof error === "object" && "code" in error && error.code === "ENOENT") {
+      return undefined;
+    }
+    throw error;
+  }
 }
 
-/**
- * Windows installers carry no links, so the native bundle lists its package links and the app
- * recreates them as junctions, which need no administrator rights. Every link and target must
- * stay inside the bundle. A bundle without the list (macOS, Linux) is left as it is.
- */
-export async function ensureWindowsLinks(root: string, type: "junction" | "dir" = "junction") {
-  let raw: string;
-  try {
-    raw = await readFile(path.join(root, WINDOWS_LINKS_FILE), "utf8");
-  } catch {
-    return 0;
+type RuntimeManifest = ReturnType<typeof parseWindowsRuntimeManifest>;
+
+async function verifyRuntime(
+  root: string,
+  { digest, links }: RuntimeManifest,
+  signal: AbortSignal,
+) {
+  if (
+    !(await lstat(root)).isDirectory() ||
+    (await inspectWindowsRuntime(root, links, { materialized: true, signal })) !== digest
+  ) {
+    throw new Error("Invalid Windows native runtime asset.");
   }
-  const links: unknown = JSON.parse(raw);
-  if (!Array.isArray(links)) throw new Error("Invalid native bundle links.");
-  let made = 0;
-  for (const entry of links) {
-    const link = typeof entry?.link === "string" ? path.resolve(root, entry.link) : "";
-    const target = typeof entry?.target === "string" ? path.resolve(root, entry.target) : "";
-    if (!link || !target || !inside(root, link) || !inside(root, target) || link === root) {
+  for (const { link, target } of links) {
+    const junction = path.join(root, link);
+    if (
+      !(await lstat(junction)).isSymbolicLink() ||
+      path.relative(path.join(root, target), await realpath(junction)) !== ""
+    ) {
       throw new Error("Invalid native bundle links.");
     }
-    const existing = await lstat(link).catch(() => undefined);
-    if (existing) {
-      // A junction from an earlier install location points elsewhere; replace only that.
-      const current = await realpath(link).catch(() => "");
-      if (current === (await realpath(target).catch(() => target))) continue;
-      if (!existing.isSymbolicLink()) throw new Error("Invalid native bundle links.");
-      // A junction is removed like an empty directory; a POSIX link like a file.
-      await (process.platform === "win32" ? rmdir(link) : unlink(link));
-    }
-    await mkdir(path.dirname(link), { recursive: true });
-    await symlink(target, link, type);
-    made += 1;
   }
-  return made;
+}
+
+/** Prepare the link-bearing JavaScript tree in the writable profile. */
+export async function prepareWindowsNativeBundle(input: {
+  bundle: string;
+  profile: string;
+  signal: AbortSignal;
+}) {
+  const { signal } = input;
+  signal.throwIfAborted();
+  const bundle = await realpath(input.bundle);
+  const metadata = path.join(bundle, WINDOWS_LINKS_FILE);
+  if (!(await entry(metadata))?.isFile())
+    throw new Error("Missing Windows native runtime manifest.");
+  const manifest = parseWindowsRuntimeManifest(
+    await readFile(metadata, { encoding: "utf8", signal }),
+  );
+  const profile = await realpath(input.profile);
+  const cache = path.join(profile, "native-js");
+  const relative = path.relative(bundle, cache);
+  if (
+    relative === "" ||
+    (!relative.startsWith(`..${path.sep}`) && relative !== ".." && !path.isAbsolute(relative))
+  ) {
+    throw new Error("Invalid Windows native runtime directory.");
+  }
+  await mkdir(cache, { recursive: true });
+  if (!(await lstat(cache)).isDirectory())
+    throw new Error("Invalid Windows native runtime directory.");
+  const root = path.join(cache, manifest.digest.slice(0, 24));
+  if (await entry(root)) {
+    await verifyRuntime(root, manifest, signal);
+    return root;
+  }
+
+  const scratch = await mkdtemp(path.join(cache, "staging-"));
+  try {
+    const { digest, links } = manifest;
+    if ((await inspectWindowsRuntime(bundle, links, { copyTo: scratch, signal })) !== digest) {
+      throw new Error("Invalid Windows native runtime asset.");
+    }
+    for (const { link, target } of links) {
+      signal.throwIfAborted();
+      const destination = path.join(scratch, link);
+      await mkdir(path.dirname(destination), { recursive: true });
+      // A Windows junction stores an absolute target, so use the final cache path.
+      await symlink(
+        path.join(root, target),
+        destination,
+        process.platform === "win32" ? "junction" : "dir",
+      );
+    }
+    signal.throwIfAborted();
+    try {
+      await rename(scratch, root);
+    } catch (error) {
+      // A concurrent preparation may have published this same build while we copied it.
+      if (!(await entry(root))) throw error;
+      await verifyRuntime(root, manifest, signal);
+    }
+    return root;
+  } finally {
+    await rm(scratch, { recursive: true, force: true });
+  }
 }

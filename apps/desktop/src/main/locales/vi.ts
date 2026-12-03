@@ -1,4 +1,37 @@
 export const VI_MESSAGES: Record<string, string> = {
+  "Could not prepare your VNBot data folder.": "Không chuẩn bị được thư mục dữ liệu VNBot.",
+  "Could not load this device’s sign-in configuration.":
+    "Không đọc được cấu hình đăng nhập của máy này.",
+  "Could not open the installed VNBot components.":
+    "Không mở được các thành phần đã cài của VNBot.",
+  "Could not initialize the local database.": "Không tạo được cơ sở dữ liệu trên máy này.",
+  "Could not reserve a local port for VNBot.": "Không lấy được cổng kết nối trên máy này.",
+  "Could not stop the previous VNBot services.":
+    "Chưa dừng được các dịch vụ VNBot của lần mở trước.",
+  "Could not start the local database.": "Không mở được cơ sở dữ liệu trên máy này.",
+  "Could not update the local database.": "Không cập nhật được cơ sở dữ liệu trên máy này.",
+  "Could not start the bot computer service.": "Không mở được dịch vụ Máy bot.",
+  "Could not start the local VNBot service.": "Không mở được dịch vụ VNBot trên máy này.",
+  "Could not start background tasks.": "Không khởi động được tác vụ nền.",
+  "Existing native data requires a verified copy-only migration before startup.":
+    "VNBot cần chuyển dữ liệu từ bản cũ trước khi mở. Hãy giữ nguyên thư mục dữ liệu và liên hệ hỗ trợ.",
+  "Native identity setup is required.": "VNBot chưa đọc được thông tin đăng nhập của máy này.",
+  "Unrecognized native data directory.": "VNBot chưa nhận diện được thư mục dữ liệu trên máy này.",
+  "Invalid native credentials.": "VNBot không đọc được khóa bảo vệ dữ liệu trên máy này.",
+  "Native credentials are missing.": "Thiếu khóa để mở dữ liệu VNBot trên máy này.",
+  "Invalid native database directory.": "VNBot không mở được thư mục cơ sở dữ liệu.",
+  "Native database version mismatch.":
+    "Phiên bản cơ sở dữ liệu trên máy chưa tương thích với bản VNBot này.",
+  "Invalid native origin.": "Địa chỉ VNBot đã lưu trên máy không hợp lệ.",
+  "Native bundle must provide PostgreSQL 18.": "Bộ cài VNBot cần PostgreSQL 18.",
+  "Native bundle target mismatch.":
+    "Bộ cài VNBot không phù hợp với hệ điều hành hoặc bộ xử lý của máy này.",
+  "Incomplete native bundle.": "Bộ cài thiếu thành phần. Hãy cài lại VNBot.",
+  "Invalid native bundle asset.": "Một tệp trong bộ cài VNBot không hợp lệ. Hãy cài lại VNBot.",
+  "Native Node target mismatch.":
+    "Thành phần chạy VNBot không phù hợp với bộ xử lý hoặc hệ điều hành.",
+  "Invalid identity exchange configuration": "Cấu hình xác minh danh tính của VNBot không hợp lệ.",
+  "Identity exchange rejected": "VNBot chưa xác minh được danh tính để đăng nhập trên máy này.",
   "About {name}": "Giới thiệu {name}",
   "Check for Updates…": "Kiểm tra cập nhật…",
   "Computer Access…": "Quyền dùng máy này…",
@@ -188,6 +221,13 @@ export const VI_MESSAGES: Record<string, string> = {
   "Enter a valid email address.": "Nhập địa chỉ email hợp lệ.",
   "Enter the 6-digit code.": "Nhập mã.",
   "That code was not accepted.": "Mã đó không được nhận.",
+  "Could not finish signing in. Request a new code.":
+    "Không thể hoàn tất đăng nhập. Hãy yêu cầu mã mới.",
+  "Email verification is required. Request a new code.": "Cần xác minh email. Hãy yêu cầu mã mới.",
+  "Sign in with the email already linked to this device.":
+    "Hãy đăng nhập bằng email đã liên kết với thiết bị này.",
+  "This device's access was revoked. Contact VNBot support.":
+    "Thiết bị này đã bị thu hồi quyền truy cập. Hãy liên hệ hỗ trợ VNBot.",
   "Enter the email code first.": "Nhập mã email trước.",
   "Send a new code": "Gửi mã mới",
   "Your data stays on this computer.": "Dữ liệu của bạn được lưu trên máy này.",

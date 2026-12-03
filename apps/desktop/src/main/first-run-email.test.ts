@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { FirstRunFetch, FirstRunResponse } from "./first-run-email.js";
 import {
+  firstRunResponse,
   localSignInRequest,
   localSignInUrl,
   proveCentralMailbox,
@@ -39,6 +40,19 @@ describe("first-run email", () => {
       ).resolves.toBe(code);
     },
   );
+
+  it.each([
+    [401, "EMAIL_NOT_INVITED", "access-denied"],
+    [503, "EMAIL_INVITE_UNAVAILABLE", "unavailable"],
+    [403, "EMAIL_VERIFICATION_REQUIRED", "EMAIL_VERIFICATION_REQUIRED"],
+    [401, "IDENTITY_EXCHANGE_REJECTED", "IDENTITY_EXCHANGE_REJECTED"],
+    [409, "REMOTE_DEVICE_CONFLICT", "REMOTE_DEVICE_CONFLICT"],
+    [403, "REMOTE_DEVICE_REVOKED", "REMOTE_DEVICE_REVOKED"],
+    [401, "REMOTE_DEVICE_REVOKED", "rejected"],
+  ])("classifies %s/%s without exposing the message", async (status, code, expected) => {
+    const reply = Response.json({ code, message: "private upstream diagnostics" }, { status });
+    await expect(firstRunResponse(reply)).resolves.toBe(expected);
+  });
 
   it.each([
     [new DOMException("test timeout", "TimeoutError"), "timeout"],

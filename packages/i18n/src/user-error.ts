@@ -4,10 +4,15 @@ import {
   COMPUTER_RECOVERY_REQUIRED_ERROR,
   COMPUTER_RUNNING_ERROR,
   CONNECTOR_AUTH_UNAVAILABLE,
+  EMAIL_INVITE_UNAVAILABLE,
   EMAIL_NOT_INVITED,
   HOST_COMPUTER_PERMISSION_DENIED,
+  IDENTITY_EXCHANGE_REJECTED,
+  IDENTITY_EXCHANGE_UNAVAILABLE,
   isVoiceAccountErrorCode,
   MCP_OAUTH_CLIENT_REQUIRED,
+  REMOTE_DEVICE_CONFLICT,
+  REMOTE_DEVICE_REVOKED,
 } from "@rakazo/contracts";
 import type { CredentialField } from "@rakazo/core";
 import {
@@ -122,6 +127,15 @@ export function authErrorText(body: unknown, fallback: string): string {
     return t`Password must be ${ph({ max: MAX_PASSWORD_LENGTH })} characters or fewer`;
   if (code === "EMAIL_DELETION_UNAVAILABLE") return t`Could not continue`;
   if (code === EMAIL_NOT_INVITED) return t`This email is not approved for VNBot yet`;
+  if (code === EMAIL_INVITE_UNAVAILABLE || code === IDENTITY_EXCHANGE_UNAVAILABLE)
+    return `${t`Could not finish sign-in`}. ${t`Please try again.`}`;
+  if (code === "EMAIL_DELIVERY_UNAVAILABLE")
+    return t`Cannot send a code right now. Try again later.`;
+  if (code === REMOTE_DEVICE_CONFLICT || code === REMOTE_DEVICE_REVOKED)
+    return `${t`Could not finish sign-in`}. ${t`Contact support`}.`;
+  if (code === IDENTITY_EXCHANGE_REJECTED)
+    return `${t`Could not finish sign-in`}. ${t`Request a new code`}.`;
+  if (code === "INVALID_EMAIL") return credentialIssueText("email");
   if (code === "INVALID_OTP") return t`Invalid code`;
   if (code === "OTP_EXPIRED" || code === "TOO_MANY_ATTEMPTS") return t`Request a new code`;
   const status = body && typeof body === "object" && "status" in body ? body.status : undefined;

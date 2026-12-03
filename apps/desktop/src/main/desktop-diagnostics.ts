@@ -43,6 +43,8 @@ export function desktopDiagnostics(local: LocalCheckResults | null, localFailed 
   return {
     ...checks,
     supportText: redactSupportDiagnostics({
+      stage: local?.stage,
+      systemCode: local?.systemCode,
       ...checks,
       version: app.getVersion(),
       os: process.platform,

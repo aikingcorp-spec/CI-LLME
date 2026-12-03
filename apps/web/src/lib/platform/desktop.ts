@@ -35,14 +35,30 @@ export function oauthStateOf(verificationUri: string): string | undefined {
   }
 }
 
-export function usesLoopbackOAuthRedirect(verificationUri: string): boolean {
+/** Authorize links cross into the system browser or clipboard only after validation. */
+export function oauthPageOf(verificationUri: string) {
   try {
-    const redirectUri = new URL(verificationUri).searchParams.get("redirect_uri");
-    if (!redirectUri) return false;
-    const host = new URL(redirectUri).hostname;
-    return host === "localhost" || host === "127.0.0.1" || host === "[::1]";
+    const url = new URL(verificationUri);
+    if (url.protocol !== "https:" || url.username || url.password) return null;
+    const redirects = url.searchParams.getAll("redirect_uri");
+    if (redirects.length === 0) return { url, kind: "external" } as const;
+    if (redirects.length !== 1 || !redirects[0]) return null;
+    const redirect = new URL(redirects[0]);
+    if (redirect.username || redirect.password) return null;
+    if (redirect.protocol === "https:") return { url, kind: "external" } as const;
+    if (
+      redirect.protocol === "http:" &&
+      ["localhost", "127.0.0.1", "[::1]"].includes(redirect.hostname) &&
+      Number(redirect.port) >= 1024 &&
+      !redirect.search &&
+      !redirect.hash &&
+      oauthStateOf(url.href)
+    ) {
+      return { url, kind: "loopback" } as const;
+    }
+    return null;
   } catch {
-    return false;
+    return null;
   }
 }
 

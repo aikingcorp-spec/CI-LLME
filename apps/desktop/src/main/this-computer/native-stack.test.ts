@@ -102,7 +102,7 @@ it("refuses every legacy cluster without changing its files", async () => {
     });
     const state = await stack.start();
     expect(state.phase).toBe("failed");
-    expect(state.message).toContain("copy-only migration");
+    expect(state.message).toContain("chuyển dữ liệu từ bản cũ");
     expect(await readdir(root)).toEqual(["pg"]);
     expect(await readFile(version, "utf8")).toBe("18");
   } finally {
@@ -124,7 +124,8 @@ it("requires a local device identity before creating current data", async () => 
     });
     const state = await stack.start();
     expect(state.phase).toBe("failed");
-    expect(state.message).toBe("Native identity setup is required.");
+    expect(state.message).toBe("VNBot chưa đọc được thông tin đăng nhập của máy này.");
+    expect(await stack.diagnostics()).toMatchObject({ stage: "identity" });
     expect(state.message).not.toContain("secret");
     expect(await readdir(root)).toEqual([]);
     await writeFile(
@@ -138,6 +139,7 @@ it("requires a local device identity before creating current data", async () => 
     const admitted = await stack.start();
     expect(admitted.phase).toBe("failed");
     expect(admitted.message).not.toContain(root);
+    expect(await stack.diagnostics()).toMatchObject({ stage: "bundle", systemCode: "ENOENT" });
     expect(await readdir(root)).toEqual(["native-device.json"]);
   } finally {
     await rm(root, { recursive: true, force: true });

@@ -18,6 +18,8 @@ export function ConnectionControls({
   connectKey,
   copyOAuthCode,
   reportSignInStep,
+  reopenOAuthPage,
+  copyOAuthLink,
   credential,
   gatewayId,
   projectId,
@@ -59,6 +61,8 @@ export function ConnectionControls({
   | "connectKey"
   | "copyOAuthCode"
   | "reportSignInStep"
+  | "reopenOAuthPage"
+  | "copyOAuthLink"
   | "credential"
   | "gatewayId"
   | "projectId"
@@ -125,6 +129,8 @@ export function ConnectionControls({
             pasteCode={pasteCode}
             onPasteCodeChange={setPasteCode}
             onSubmitCode={() => void submitOAuthCode()}
+            onReopenPage={reopenOAuthPage}
+            onCopyLink={copyOAuthLink}
             onPageOpened={() => reportSignInStep("page_opened")}
           />
         </div>

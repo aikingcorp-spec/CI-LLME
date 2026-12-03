@@ -24,6 +24,7 @@ import {
 import {
   COMPUTER_IMAGE_CONTEXT_FILES,
   SUPERVISOR_ENTRY,
+  WINDOWS_LINKS_FILE,
 } from "../../scripts/native-bundle-contract.mjs";
 import { nativeBundleFiles, nativeBundleManifest } from "./this-computer/native-stack.js";
 
@@ -406,6 +407,7 @@ it.each(["linux", "darwin", "win32"] as const)(
   (platform) => {
     const files = nativeBundleFiles(platform);
     expect(files).toContain(SUPERVISOR_ENTRY);
+    expect(files.includes(WINDOWS_LINKS_FILE)).toBe(platform === "win32");
     for (const file of COMPUTER_IMAGE_CONTEXT_FILES)
       expect(files).toContain(`infra/sandboxes/computer/${file}`);
   },

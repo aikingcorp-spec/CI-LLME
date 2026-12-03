@@ -87,6 +87,7 @@ contextBridge.exposeInMainWorld("rakazoDesktop", {
   },
   oauth: {
     open: (url) => ipcRenderer.invoke("desktop.oauth.open", url),
+    openExternal: (url) => ipcRenderer.invoke("desktop.oauth.openExternal", url),
     cancel: (url) => ipcRenderer.invoke("desktop.oauth.cancel", url),
     onCallback: (listener) => {
       // The IpcRendererEvent stays in the preload: the renderer only sees the code.

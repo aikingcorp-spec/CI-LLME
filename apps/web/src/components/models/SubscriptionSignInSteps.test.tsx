@@ -48,7 +48,12 @@ const onPageOpened = vi.fn();
 
 function render(
   oauth: ModelOAuthBegin | null,
-  options: { setup?: typeof setup; pasteCode?: string } = {},
+  options: {
+    setup?: typeof setup;
+    pasteCode?: string;
+    onReopenPage?: () => Promise<void>;
+    onCopyLink?: () => Promise<boolean>;
+  } = {},
 ) {
   act(() =>
     root.render(
@@ -65,6 +70,8 @@ function render(
         onPasteCodeChange={vi.fn()}
         onSubmitCode={onSubmitCode}
         onPageOpened={onPageOpened}
+        onReopenPage={options.onReopenPage}
+        onCopyLink={options.onCopyLink}
       />,
     ),
   );
@@ -176,4 +183,29 @@ it("shows the localhost paste hint in a browser for loopback redirects and accep
   } finally {
     delete window.rakazoDesktop;
   }
+});
+
+it("lets desktop users reopen or copy the current code-page link while keeping the paste field", async () => {
+  const onReopenPage = vi.fn().mockResolvedValue(undefined);
+  const onCopyLink = vi.fn().mockResolvedValue(true);
+  render(pasteBack, { onReopenPage, onCopyLink });
+  const button = (label: string) =>
+    [...host.querySelectorAll("button")].find((el) => el.textContent === label);
+  await act(async () => {
+    button("Open example.test")?.click();
+    button("Copy link")?.click();
+  });
+  expect(onReopenPage).toHaveBeenCalledOnce();
+  expect(onCopyLink).toHaveBeenCalledOnce();
+  expect(button("Link copied")).toBeDefined();
+  expect(host.querySelector("input")).not.toBeNull();
+  expect(onPageOpened).not.toHaveBeenCalled();
+  expect(link("Open example.test")).toBeUndefined();
+});
+
+it("offers no external action for an unsafe sign-in link", () => {
+  const onCopyLink = vi.fn();
+  render({ ...pasteBack, verificationUri: "javascript:alert(1)" }, { onCopyLink });
+  expect(host.querySelector("a")).toBeNull();
+  expect(host.textContent).not.toContain("Copy link");
 });

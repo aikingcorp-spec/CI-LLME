@@ -106,15 +106,19 @@ export function isTechnicalErrorMessage(message: string): boolean {
   return TECHNICAL_MESSAGE.some((pattern) => pattern.test(message));
 }
 
+/** Electron prefixes rejected `ipcRenderer.invoke` errors with the channel name. */
+const IPC_ERROR_PREFIX = /^Error invoking remote method '[^']+':\s*(?:\w*Error:\s*)?/;
+
 /**
  * The text to show for a failure: messages written for people (server copy, client copy) pass
  * through; transport failures and implementation detail become the caller's copy.
  */
 export function userErrorMessage(error: unknown, copy: UserErrorCopy): string {
   if (isServerUnreachable(error)) return copy.offline;
-  const message = (
+  const raw = (
     error instanceof Error ? error.message : typeof error === "string" ? error : ""
   ).trim();
+  const message = raw.replace(IPC_ERROR_PREFIX, "").trim();
   // The exact fault `userRunError` saves for a database failure. It is not a sentence to interpret.
   if (!message || message === "Internal server error" || isTechnicalErrorMessage(message)) {
     return copy.fallback;

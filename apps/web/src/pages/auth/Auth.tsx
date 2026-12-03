@@ -1,8 +1,17 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useTimeout } from "@rakazo/chat-ui/hooks";
-import { EMAIL_NOT_INVITED, signInProviders } from "@rakazo/contracts";
+import {
+  EMAIL_INVITE_UNAVAILABLE,
+  EMAIL_NOT_INVITED,
+  IDENTITY_EXCHANGE_REJECTED,
+  IDENTITY_EXCHANGE_UNAVAILABLE,
+  REMOTE_DEVICE_CONFLICT,
+  REMOTE_DEVICE_REVOKED,
+  signInProviders,
+} from "@rakazo/contracts";
 import {
   credentialIssue,
+  errorCode,
   MAX_PASSWORD_LENGTH,
   MIN_PASSWORD_LENGTH,
   signupRequiresEmailVerification,
@@ -39,13 +48,12 @@ const linkClass =
 // off-scale: the approved 0.3.9 sign-in button uses 16px type.
 export const submitClass = "mt-3 w-full rounded-xl text-[16px]/6";
 
-function refusedInvite(error: unknown): boolean {
-  return (
-    typeof error === "object" &&
-    error !== null &&
-    "code" in error &&
-    error.code === EMAIL_NOT_INVITED
-  );
+function codeErrorStatus(error: unknown): unknown {
+  return error && typeof error === "object" && "status" in error ? error.status : undefined;
+}
+
+function codeErrorText(error: unknown, fallback: string): string {
+  return authErrorText({ code: errorCode(error), status: codeErrorStatus(error) }, fallback);
 }
 
 export function AuthPage({ mode }: { mode: AuthMode }) {
@@ -189,13 +197,7 @@ export function AuthPage({ mode }: { mode: AuthMode }) {
           },
         });
         if (request.error) {
-          if (refusedInvite(request.error)) {
-            setCodeSent(false);
-            setCode("");
-            setResent(false);
-            setResendIn(0);
-          }
-          setError(authErrorText(request.error, t`Could not continue`));
+          setError(codeErrorText(request.error, t`Could not send code`));
           return;
         }
         setCode("");
@@ -241,24 +243,36 @@ export function AuthPage({ mode }: { mode: AuthMode }) {
         name: mode === "up" ? name || trimmedEmail.split("@")[0] || "User" : undefined,
       });
       if (result.error) {
-        if (refusedInvite(result.error)) {
-          setCodeSent(false);
-          setResent(false);
-          setResendIn(0);
-        } else if (
-          typeof result.error === "object" &&
-          result.error !== null &&
-          "code" in result.error &&
-          (result.error.code === "OTP_EXPIRED" || result.error.code === "TOO_MANY_ATTEMPTS")
+        const failure = errorCode(result.error);
+        const status = codeErrorStatus(result.error);
+        if (
+          failure === EMAIL_NOT_INVITED ||
+          failure === REMOTE_DEVICE_CONFLICT ||
+          failure === REMOTE_DEVICE_REVOKED
         ) {
+          leaveCodeStep();
+        } else if (
+          failure === "OTP_EXPIRED" ||
+          failure === "TOO_MANY_ATTEMPTS" ||
+          failure === "EMAIL_VERIFICATION_REQUIRED" ||
+          failure === EMAIL_INVITE_UNAVAILABLE ||
+          failure === IDENTITY_EXCHANGE_REJECTED ||
+          failure === IDENTITY_EXCHANGE_UNAVAILABLE ||
+          (typeof status === "number" && status >= 500)
+        ) {
+          // The issuer may already have consumed the OTP. Offer a fresh one.
           setResendIn(0);
+          setResent(false);
         }
-        setError(authErrorText(result.error, t`Could not continue`));
+        setError(codeErrorText(result.error, t`Could not finish sign-in`));
         setCode("");
         return;
       }
       enterApp();
     } catch {
+      setCode("");
+      setResendIn(0);
+      setResent(false);
       setError(t`Could not reach the server`);
     } finally {
       if (!entering.current) setPending(false);
@@ -287,13 +301,8 @@ export function AuthPage({ mode }: { mode: AuthMode }) {
         },
       });
       if (result.error) {
-        if (refusedInvite(result.error)) {
-          setCodeSent(false);
-          setCode("");
-          setResent(false);
-          setResendIn(0);
-        }
-        setError(authErrorText(result.error, t`Could not send code`));
+        if (errorCode(result.error) === EMAIL_NOT_INVITED) leaveCodeStep();
+        setError(codeErrorText(result.error, t`Could not send code`));
         return;
       }
       setCode("");

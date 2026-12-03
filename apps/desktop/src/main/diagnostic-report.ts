@@ -12,7 +12,40 @@ const CODES = [
 
 export type CheckStatus = (typeof CHECKS)[number];
 export type DiagnosticError = (typeof CODES)[number];
+export const BOOT_STAGES = {
+  profile: "Could not prepare your VNBot data folder.",
+  identity: "Could not load this device’s sign-in configuration.",
+  bundle: "Could not open the installed VNBot components.",
+  initdb: "Could not initialize the local database.",
+  ports: "Could not reserve a local port for VNBot.",
+  cleanup: "Could not stop the previous VNBot services.",
+  postgres: "Could not start the local database.",
+  migrate: "Could not update the local database.",
+  supervisor: "Could not start the bot computer service.",
+  api: "Could not start the local VNBot service.",
+  worker: "Could not start background tasks.",
+} as const;
+export type BootStage = keyof typeof BOOT_STAGES;
+const OS_ERRORS = [
+  "EACCES",
+  "EPERM",
+  "ENOENT",
+  "EBUSY",
+  "ENOSPC",
+  "EADDRINUSE",
+  "ETIMEDOUT",
+  "EROFS",
+  "ENOTDIR",
+] as const;
+export function bootSystemCode(error: unknown): string | undefined {
+  for (let depth = 0; depth < 6 && error instanceof Error; depth++, error = error.cause) {
+    if ("code" in error && allowed(OS_ERRORS, error.code) !== "unknown") return String(error.code);
+  }
+  return undefined;
+}
 export type LocalCheckResults = {
+  stage?: BootStage;
+  systemCode?: string;
   api: CheckStatus;
   database: CheckStatus;
   worker: CheckStatus;
@@ -47,6 +80,8 @@ function allowed(values: readonly string[], value: unknown) {
 
 /** Construct the copy from fixed fields. No logs, URLs, response bodies, or user fields enter it. */
 export function redactSupportDiagnostics(input: {
+  stage?: unknown;
+  systemCode?: unknown;
   version?: unknown;
   os?: unknown;
   arch?: unknown;
@@ -64,6 +99,8 @@ export function redactSupportDiagnostics(input: {
       : "unknown";
   return [
     "VNBot Desktop",
+    ...(input.stage ? [`Startup stage: ${allowed(Object.keys(BOOT_STAGES), input.stage)}`] : []),
+    ...(input.systemCode ? [`System code: ${allowed(OS_ERRORS, input.systemCode)}`] : []),
     `Version: ${version}`,
     `OS: ${allowed(PLATFORMS, input.os)}/${allowed(ARCHITECTURES, input.arch)}`,
     `Local API: ${allowed(CHECKS, input.api)}`,

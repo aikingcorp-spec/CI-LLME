@@ -65,7 +65,13 @@ import {
   signInCodeLocale,
   verificationEmail,
 } from "./email.js";
-import { lookupInvite, normalizeEmail, notInvited, sessionNotInvited } from "./email-allowlist.js";
+import {
+  inviteUnavailable,
+  lookupInvite,
+  normalizeEmail,
+  requireEmailInvite,
+  sessionNotInvited,
+} from "./email-allowlist.js";
 import { hasRecentIdentityConfirmation, identityConfirmation } from "./identity-confirmation.js";
 import type { IdentityExchangeConfig } from "./identity-exchange.js";
 import { identityCodeRelay, identityExchange } from "./identity-exchange.js";
@@ -603,7 +609,7 @@ export function createAuth(prisma: PrismaClient, env: AuthEnv) {
               allowedAttempts: 3,
               storeOTP: "hashed",
               sendVerificationOTP: async ({ email, otp }, ctx) => {
-                if (env.emailAllowlist && (await lookupInvite(prisma, email)) !== "listed") return;
+                if (env.emailAllowlist) await requireEmailInvite(prisma, email);
                 const locale = signInCodeLocale(localeFromAuthContext(ctx));
                 try {
                   const message = await signInCodeEmail(email, otp, {
@@ -728,18 +734,20 @@ export function createAuth(prisma: PrismaClient, env: AuthEnv) {
         if (isUnusedEmailCodePath(ctx.path, ctx.body)) throw new APIError("NOT_FOUND");
         if (
           env.emailAllowlist &&
-          (ctx.path === "/sign-in/email" || ctx.path === "/sign-up/email") &&
-          (await lookupInvite(prisma, ctx.body?.email)) !== "listed"
+          (ctx.path === "/sign-in/email" || ctx.path === "/sign-up/email")
         ) {
-          throw notInvited();
+          await requireEmailInvite(prisma, ctx.body?.email);
         }
-        if (env.emailAllowlist && ctx.path === "/identity/issue") {
-          const issuing = await sessionForAuthHook(ctx);
+        if (
+          env.emailAllowlist &&
+          (ctx.path === "/identity/issue" || ctx.path === "/remote-device")
+        ) {
+          const issuing = await sessionForAuthHook(ctx, { disableRefresh: true });
           if (issuing) {
             const lookup = await lookupInvite(prisma, issuing.user.email);
-            if (lookup !== "listed") {
-              if (lookup === "absent")
-                await ctx.context.internalAdapter.deleteUserSessions(issuing.user.id);
+            if (lookup === "unavailable") throw inviteUnavailable();
+            if (lookup === "absent") {
+              await ctx.context.internalAdapter.deleteUserSessions(issuing.user.id);
               throw sessionNotInvited();
             }
           }
@@ -757,7 +765,7 @@ export function createAuth(prisma: PrismaClient, env: AuthEnv) {
             : String(ctx.body?.email ?? "")
                 .trim()
                 .toLowerCase();
-          if (invitedOtp && (await lookupInvite(prisma, email)) !== "listed") throw notInvited();
+          if (invitedOtp) await requireEmailInvite(prisma, email);
           if (!(await reserveMailboxAttempt(ctx.context.internalAdapter, email, ctx.path))) {
             throw new APIError("TOO_MANY_REQUESTS", {
               code: "TOO_MANY_REQUESTS",
@@ -871,7 +879,8 @@ export function createAuth(prisma: PrismaClient, env: AuthEnv) {
                     if (lookup !== "listed") {
                       if (lookup === "absent")
                         await ctx.context.internalAdapter.deleteUserSessions(session.user.id);
-                      if (ctx.request) throw sessionNotInvited();
+                      if (ctx.request)
+                        throw lookup === "unavailable" ? inviteUnavailable() : sessionNotInvited();
                       return null;
                     }
                   }
@@ -955,9 +964,7 @@ export function createAuth(prisma: PrismaClient, env: AuthEnv) {
                 message: "This account is deactivated",
               });
             }
-            if (env.emailAllowlist && (await lookupInvite(prisma, user.email)) !== "listed") {
-              throw notInvited();
-            }
+            if (env.emailAllowlist) await requireEmailInvite(prisma, user.email);
             if (
               !user.emailVerified &&
               (env.requireVerifiedEmail ||
@@ -1085,9 +1092,7 @@ export function createAuth(prisma: PrismaClient, env: AuthEnv) {
             if (isMessagingEmail(user.email)) {
               throw new APIError("BAD_REQUEST", { message: "Email is not available" });
             }
-            if (env.emailAllowlist && (await lookupInvite(prisma, user.email)) !== "listed") {
-              throw notInvited();
-            }
+            if (env.emailAllowlist) await requireEmailInvite(prisma, user.email);
             const callbackAttribution = SignupAttribution.safeParse(
               ctx?.path === "/callback/:id"
                 ? (await getOAuthState())?.serverContext?.signupAttribution
