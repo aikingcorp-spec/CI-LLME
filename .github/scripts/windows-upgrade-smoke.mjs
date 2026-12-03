@@ -16,10 +16,11 @@ const run = promisify(execFile);
 const require = createRequire(new URL("../../packages/db/package.json", import.meta.url));
 const { Client } = require("pg");
 const publishedSha = "dc66fac3e26d0ca5be9de3731143b260851fea97c0a076f49896fa73da1324b7";
-const [oldInstaller, newInstaller, checksumFile] = process.argv.slice(2);
+const [oldInstaller, newInstaller, checksumFile, scenario] = process.argv.slice(2);
 const { LOCALAPPDATA: localAppData, RUNNER_TEMP: runnerTemp } = process.env;
 assert(process.platform === "win32" && runnerTemp && localAppData);
 assert(oldInstaller && newInstaller && checksumFile);
+assert(scenario === "retained-data" || scenario === "recovery");
 
 async function verifyInstaller(file, expected) {
   assert.match(expected, /^[a-f0-9]{64}$/);
@@ -28,7 +29,7 @@ async function verifyInstaller(file, expected) {
   assert.equal(hash.digest("hex"), expected, `Checksum for ${path.basename(file)}`);
 }
 
-async function installAndOpen(installer, version, profile) {
+async function install(installer, version) {
   const { command, args } = windowsInstallCommand(installer);
   await run(command, args, { timeout: 180_000, windowsHide: true });
   const app = windowsInstalledExe(localAppData);
@@ -38,14 +39,30 @@ async function installAndOpen(installer, version, profile) {
   ], { timeout: 30_000, windowsHide: true });
   assert(versionProbe.stdout.trim() === version || versionProbe.stdout.trim() === `${version}.0`,
     `Expected the installer to replace the executable with ${version}`);
+  console.log(`VNBot ${version} installed at the expected location.`);
+  return app;
+}
+
+async function open(app, profile, timeout) {
   const launched = await run(app, [], {
-    env: smokeProcessEnv(process.env, profile),
-    timeout: 200_000,
-    windowsHide: true,
+    env: smokeProcessEnv(process.env, profile), timeout, windowsHide: true,
   });
-  assert(acceptSmokeOutput(launched.stdout, 0).ok,
-    `VNBot ${version} should start PostgreSQL, API and worker in the test profile`);
-  console.log(`VNBot ${version} installed and its native stack passed health checks.`);
+  assert(acceptSmokeOutput(launched.stdout, 0).ok, "VNBot should start PostgreSQL, API and worker");
+}
+
+async function openOldVersion(app, profile) {
+  try {
+    await open(app, profile, 90_000);
+    console.log("VNBot 0.6.0 completed startup.");
+    return true;
+  } catch (error) {
+    const log = await readFile(path.join(profile, "desktop-smoke.log"), "utf8");
+    if (!log.includes("service=postgres") || log.includes("service=migrate")) throw error;
+    const pgLog = await readFile(path.join(profile, "native-pg_ctl.exe-start.log"), "utf8");
+    const diagnosis = /Access is denied\./i.test(pgLog) ? "Access is denied." : "no access-denied message";
+    console.log(`VNBot 0.6.0 stopped during PostgreSQL startup (${diagnosis}).`);
+    return false;
+  }
 }
 
 async function freePort() {
@@ -115,21 +132,32 @@ try {
     line.trimEnd().endsWith(`  ${path.basename(newInstaller)}`));
   assert(checksumLine, "The release artifact lists a checksum for the 0.6.1 installer");
   await verifyInstaller(newInstaller, checksumLine.slice(0, 64));
-  await installAndOpen(oldInstaller, "0.6.0", profile);
+  const oldApp = await install(oldInstaller, "0.6.0");
+  const oldOpened = await openOldVersion(oldApp, profile);
   const previousId = await deviceId(profile);
   const marker = randomUUID();
-  await withProfileDatabase(profile, async (client) => {
-    await client.query("create table vnbot_upgrade_smoke (marker text primary key)");
-    await client.query("insert into vnbot_upgrade_smoke values ($1)", [marker]);
-  });
-  await installAndOpen(newInstaller, "0.6.1", profile);
+  if (scenario === "retained-data") {
+    await withProfileDatabase(profile, async (client) => {
+      await client.query("create table vnbot_upgrade_smoke (marker text primary key)");
+      await client.query("insert into vnbot_upgrade_smoke values ($1)", [marker]);
+    });
+    console.log("Inserted a test row in the original 0.6.0 PostgreSQL profile.");
+  }
+  const newApp = await install(newInstaller, "0.6.1");
+  await open(newApp, profile, 200_000);
   assert(await deviceId(profile) === previousId, "The original profile device ID survived");
-  await withProfileDatabase(profile, async (client) => {
-    const result = await client.query("select marker from vnbot_upgrade_smoke");
-    assert(result.rowCount === 1 && result.rows[0]?.marker === marker,
-      "The original database marker survived");
-  });
-  console.log("Upgrade preserved the profile device ID and the pre-existing PostgreSQL row.");
+  if (scenario === "retained-data") {
+    await withProfileDatabase(profile, async (client) => {
+      const result = await client.query("select marker from vnbot_upgrade_smoke");
+      assert(result.rowCount === 1 && result.rows[0]?.marker === marker,
+        "The original database marker survived");
+    });
+    console.log("Upgrade preserved the profile device ID and the pre-existing PostgreSQL row.");
+  } else if (oldOpened) {
+    console.log("The 0.6.0 startup failure did not reproduce. Normal upgrade preserved device identity.");
+  } else {
+    console.log("VNBot 0.6.1 restored startup on the failed 0.6.0 profile and preserved the device ID.");
+  }
 } catch (error) {
   console.error(error instanceof Error ? error.message : String(error));
   try {
