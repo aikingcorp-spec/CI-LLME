@@ -56,7 +56,6 @@ jobs:
           electron: "true"
 
       - name: Check the staging desktop plan
-        shell: bash
         run: node --test .github/scripts/staging-desktop-verify.test.mjs
 
       - name: Require the public staging pin
@@ -209,16 +208,13 @@ jobs:
             apps/desktop/out/latest*.yml
             apps/desktop/out/SHA256SUMS
 
+      # Exercise Windows file permissions in the native runner shell, as for the ACL fixture.
       - name: Smoke the packaged app
-        shell: bash
-        run: |
-          set -euo pipefail
-          mkdir -p staging-smoke
-          node .github/scripts/staging-desktop-verify.mjs smoke \
-            --runner "$STAGING_RUNNER" \
-            --out apps/desktop/out \
-            --profile "$RUNNER_TEMP/vnbot-desktop-smoke" \
-            --log staging-smoke/smoke.log
+        run: >-
+          node .github/scripts/staging-desktop-verify.mjs smoke
+          --runner "${{ matrix.os }}" --out apps/desktop/out
+          --profile "${{ runner.temp }}/vnbot-desktop-smoke"
+          --log staging-smoke/smoke.log
 
       - name: Upload smoke diagnostics
         if: always()

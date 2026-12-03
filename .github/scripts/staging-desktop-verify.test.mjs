@@ -387,12 +387,15 @@ test("the workflow stays on staging branches and read-only contents", async () =
   assert.match(workflow, /vars\.RAKAZO_CLOUD_URL/);
   assert.doesNotMatch(workflow, /RAKAZO_WEB_URL/);
   assert.doesNotMatch(workflow, /RAKAZO_FORCE_SETUP/);
-  assert.match(workflow, /--profile "\$RUNNER_TEMP\/vnbot-desktop-smoke"/);
   const requireAt = workflow.indexOf("require-public");
   const buildAt = workflow.indexOf("pnpm --filter @rakazo/desktop build");
   const smokeAt = workflow.indexOf("Smoke the packaged app");
   const uploadAt = workflow.indexOf("Upload installers and checksums");
   const logsAt = workflow.indexOf("Upload smoke diagnostics");
+  assert.match(
+    workflow.slice(smokeAt, logsAt),
+    /--profile "\$\{\{ runner\.temp \}\}\/vnbot-desktop-smoke"/,
+  );
   assert.ok(requireAt > 0 && requireAt < buildAt);
   // Installers upload before the smoke so a tester gets every build; diagnostics upload last.
   assert.ok(uploadAt > buildAt && uploadAt < smokeAt && smokeAt < logsAt);
