@@ -316,11 +316,7 @@ export function App() {
     <RemoteImagesContext.Provider value={loadRemoteImages}>
       <LinkFaviconsContext.Provider value={linkFavicons}>
         <ErrorBoundary fallback={<AppFailed />}>
-          {window.location.pathname.replace(/\/$/, "") === "/tai-app" ? (
-            <Suspense fallback={<PageLoading />}>
-              <DownloadsPage />
-            </Suspense>
-          ) : window.location.pathname === SSO_CALLBACK_PATH ? (
+          {window.location.pathname === SSO_CALLBACK_PATH ? (
             <SsoCallbackPage />
           ) : window.location.pathname === "/remote-enter" ? (
             <RemoteEnterPage />
@@ -482,6 +478,13 @@ function SessionApp() {
     markAfterPaint("rk:renderer:session-painted");
   }, [session.isPending]);
 
+  if (matchPath("/tai-app", pathname)) {
+    return (
+      <Suspense fallback={<PageLoading />}>
+        <DownloadsPage signedIn={Boolean(session.data?.user)} />
+      </Suspense>
+    );
+  }
   if (showSessionUnavailable(gate, nextHolding)) {
     return <SessionUnavailable refetch={session.refetch} />;
   }

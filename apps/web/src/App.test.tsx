@@ -125,6 +125,43 @@ it.each([
   },
 );
 
+it.each([
+  { isPending: false, data: null, error: null },
+  { isPending: false, data: null, error: { status: 503 } },
+])("offers installer links when the session is unavailable or anonymous (%j)", async (session) => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  capability.session = session;
+  const url = "https://downloads.example.test/VNBot.exe";
+  const feed = vi.fn(async () =>
+    Response.json({
+      windows: { version: "1.0.0", url },
+      mac: null,
+      linuxDeb: null,
+      linuxAppImage: null,
+    }),
+  );
+  vi.stubGlobal("fetch", feed);
+  const container = document.createElement("div");
+  const root = createRoot(container);
+  try {
+    await act(async () =>
+      root.render(
+        <MemoryRouter initialEntries={["/tai-app"]}>
+          <App />
+        </MemoryRouter>,
+      ),
+    );
+    await vi.waitFor(() =>
+      expect(container.querySelector("a[download]")?.getAttribute("href")).toBe(url),
+    );
+    expect(feed).toHaveBeenCalledWith("/api/desktop-downloads", { credentials: "omit" });
+  } finally {
+    await act(async () => root.unmount());
+    capability.session = null;
+    vi.unstubAllGlobals();
+  }
+});
+
 it("loads the board chunk with Labs disabled", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const container = document.createElement("div");

@@ -14,7 +14,6 @@ import { PageAccountMenu } from "../components/PageAccountMenu";
 import { PageLoading } from "../components/PageLoading";
 import { SettingsGroup, SettingsRow } from "../components/settings/SettingsRows";
 import { VnbotWordmark } from "../components/VnbotWordmark";
-import { authClient } from "../lib/auth/auth";
 
 type Download = { version: string; url: string } | null;
 type Downloads = { windows: Download; mac: Download; linuxDeb: Download; linuxAppImage: Download };
@@ -53,9 +52,8 @@ function DownloadsBackLink() {
 }
 
 /** Public installer feeds are available before an account is created. */
-export function DownloadsPage() {
+export function DownloadsPage({ signedIn }: { signedIn: boolean }) {
   const { t } = useLingui();
-  const signedIn = Boolean(authClient.useSession().data?.user);
   const [downloads, setDownloads] = useState<Downloads | null>(null);
   const [failed, setFailed] = useState(false);
   useEffect(() => {

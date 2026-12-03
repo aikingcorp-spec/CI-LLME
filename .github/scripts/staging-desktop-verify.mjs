@@ -485,10 +485,11 @@ export async function packagedSmokePlan({ runner, outDir, profile, msi = false }
   };
 }
 
-function captureCommand(command, args, env, timeoutMs = SMOKE_TIMEOUT_MS) {
+function captureCommand(command, args, env, timeoutMs = SMOKE_TIMEOUT_MS, cwd) {
   return new Promise((resolve) => {
     const child = spawn(command, args, {
       env,
+      cwd,
       stdio: ["ignore", "pipe", "pipe"],
       detached: process.platform !== "win32",
       windowsHide: true,
@@ -556,40 +557,52 @@ export async function copyLogFiles(directory, dest, prefix = "") {
 }
 
 export async function withReadOnlyWindowsResources(native, launch, baseEnv = process.env) {
-  const resources = quotePowerShell(path.win32.dirname(native));
-  const target = quotePowerShell(path.win32.basename(native));
-  const powershell = (script) =>
-    captureCommand(
-      "powershell.exe",
-      [
-        "-NoProfile",
-        "-NonInteractive",
-        "-Command",
-        `$ErrorActionPreference = 'Stop'; Set-Location -LiteralPath ${resources}; ${script}; exit $LASTEXITCODE`,
-      ],
-      baseEnv,
+  const resources = path.win32.dirname(native);
+  const target = path.win32.basename(native);
+  const icacls = (...args) =>
+    captureCommand("icacls.exe", args, baseEnv, SMOKE_TIMEOUT_MS, resources);
+  const identity = await captureCommand("whoami.exe", ["/user", "/fo", "csv", "/nh"], baseEnv);
+  const sid = identity.stdout.trim().match(/,"(S-\d+(?:-\d+)+)"$/i)?.[1];
+  if (identity.code !== 0 || !sid) throw new Error("Could not identify the Windows smoke account.");
+  const groups = await captureCommand("whoami.exe", ["/groups", "/fo", "csv", "/nh"], baseEnv);
+  if (groups.code !== 0) throw new Error("Could not inspect the Windows smoke token.");
+  const administrator = groups.stdout
+    .split(/\r?\n/)
+    .some((line) => line.includes('"S-1-5-32-544"') && !/deny only/i.test(line));
+  const expectedEntries = 1 + (await readdir(native, { recursive: true })).length;
+  const summary = (operation, output) => {
+    const counts = output.stdout.match(
+      /Successfully processed (\d+) files?; Failed processing (\d+) files?/i,
     );
+    return {
+      ok: output.code === 0 && Number(counts?.[1]) === expectedEntries && counts?.[2] === "0",
+      text: `smoke: ACL ${operation} ${target} processed=${counts?.[1] ?? "unknown"} expected=${expectedEntries} failed=${counts?.[2] ?? "unknown"} exit=${output.code}\n`,
+    };
+  };
   const scratch = await mkdtemp(path.join(tmpdir(), "vnbot-smoke-acl-"));
-  const backup = quotePowerShell(path.join(scratch, "permissions.acl"));
-  const saved = await powershell(`& icacls.exe ${target} /save ${backup} /T /L /Q`);
-  if (saved.code !== 0) {
+  const backup = path.join(scratch, "permissions.acl");
+  const saved = summary("save", await icacls(target, "/save", backup, "/T", "/L"));
+  if (!saved.ok) {
     await rm(scratch, { recursive: true, force: true });
-    throw new Error("Could not read the Windows smoke install permissions.");
+    throw new Error(`Could not save the Windows smoke install permissions.\n${saved.text}`);
   }
 
   let result;
   let restored;
+  let diagnostics = `smoke: Windows administrator token=${administrator}\n${saved.text}`;
   try {
-    const protectedInstall = await powershell(
-      [
-        "$sid = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value",
-        // An explicit child grant takes precedence over a deny inherited from the root.
-        `& icacls.exe ${target} /deny ('*' + $sid + ':(WD,AD,WEA,WA,DE,DC)') /T /L /Q`,
-      ].join("; "),
+    // Pass each argument directly to icacls under the native process working directory.
+    const protectedInstall = summary(
+      "deny",
+      await icacls(target, "/deny", `*${sid}:(WD,AD,WEA,WA,DE,DC)`, "/T", "/L"),
     );
-    if (protectedInstall.code !== 0)
-      throw new Error("Could not protect the Windows smoke install.");
-    const probe = path.win32.join(native, "node_modules", ".pnpm", ".smoke-write-probe");
+    diagnostics += protectedInstall.text;
+    if (!protectedInstall.ok) throw new Error("Could not protect the Windows smoke install.");
+    const store = path.win32.join(target, "node_modules", ".pnpm");
+    const inspected = await icacls(store);
+    const denyEntries = [...inspected.stdout.matchAll(/\(DENY\)/gi)].length;
+    diagnostics += `smoke: ACL inspect ${store} denyEntries=${denyEntries} exit=${inspected.code}\n`;
+    const probe = path.win32.join(resources, store, ".smoke-write-probe");
     let writable = true;
     try {
       await mkdir(probe);
@@ -601,6 +614,7 @@ export async function withReadOnlyWindowsResources(native, launch, baseEnv = pro
       await rmdir(probe);
       throw new Error("The Windows smoke install is still writable.");
     }
+    diagnostics += `smoke: effective directory creation denied in ${store}\n`;
     const first = await launch();
     result = first;
     if (acceptSmokeOutput(first.stdout, first.code).ok) {
@@ -619,17 +633,14 @@ export async function withReadOnlyWindowsResources(native, launch, baseEnv = pro
       code: 1,
     };
   } finally {
-    restored = await powershell(`& icacls.exe '.' /restore ${backup} /L /Q`);
-    if (restored.code === 0) await rm(scratch, { recursive: true, force: true });
+    restored = summary("restore", await icacls(".", "/restore", backup, "/L"));
+    if (restored.ok) await rm(scratch, { recursive: true, force: true });
   }
-  if (restored.code !== 0) {
-    return {
-      code: 1,
-      stdout: result.stdout,
-      stderr: `${result.stderr}Could not restore the Windows smoke install permissions.\n`,
-    };
-  }
-  return result;
+  return {
+    ...result,
+    code: restored.ok ? result.code : 1,
+    stderr: `${diagnostics}${result.stderr}${restored.text}`,
+  };
 }
 
 function launchReadOnlyWindowsApp(exe, installDir, env, baseEnv) {
