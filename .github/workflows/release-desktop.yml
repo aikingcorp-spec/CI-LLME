@@ -449,12 +449,12 @@ jobs:
 
       - name: Smoke Windows x64 EXE and MSI installers
         if: runner.os == 'Windows'
-        shell: bash
-        run: |
-          node .github/scripts/staging-desktop-verify.mjs smoke \
-            --runner windows-2025 --out apps/desktop/out \
-            --profile "$RUNNER_TEMP/vnbot-desktop-smoke" \
-            --log "$RUNNER_TEMP/vnbot-desktop-smoke.log" --require-msi true
+        shell: pwsh
+        run: >-
+          node .github/scripts/staging-desktop-verify.mjs smoke
+          --runner windows-2025 --out apps/desktop/out
+          --profile "$env:RUNNER_TEMP/vnbot-desktop-smoke"
+          --log "$env:RUNNER_TEMP/vnbot-desktop-smoke.log" --require-msi true
 
       - name: Package x64 Linux AppImage and Debian package
         if: runner.os == 'Linux'

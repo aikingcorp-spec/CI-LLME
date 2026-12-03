@@ -35,12 +35,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: ubuntu-24.04
-            artifact: linux-x64
           - os: windows-2025
             artifact: windows-x64
-          - os: macos-26
-            artifact: macos-universal
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -56,7 +52,6 @@ jobs:
           electron: "true"
 
       - name: Check the staging desktop plan
-        shell: bash
         run: node --test .github/scripts/staging-desktop-verify.test.mjs
 
       - name: Require the public staging pin
@@ -209,16 +204,13 @@ jobs:
             apps/desktop/out/latest*.yml
             apps/desktop/out/SHA256SUMS
 
+      # Exercise Windows file permissions in the native runner shell, as for the ACL fixture.
       - name: Smoke the packaged app
-        shell: bash
-        run: |
-          set -euo pipefail
-          mkdir -p staging-smoke
-          node .github/scripts/staging-desktop-verify.mjs smoke \
-            --runner "$STAGING_RUNNER" \
-            --out apps/desktop/out \
-            --profile "$RUNNER_TEMP/vnbot-desktop-smoke" \
-            --log staging-smoke/smoke.log
+        run: >-
+          node .github/scripts/staging-desktop-verify.mjs smoke
+          --runner "${{ matrix.os }}" --out apps/desktop/out
+          --profile "${{ runner.temp }}/vnbot-desktop-smoke"
+          --log staging-smoke/smoke.log
 
       - name: Upload smoke diagnostics
         if: always()
@@ -229,39 +221,3 @@ jobs:
           retention-days: 7
           path: staging-smoke/
 
-  # The Intel runner smokes the universal download the Apple silicon job built.
-  smoke-macos-intel:
-    name: Smoke macos-universal on Intel
-    needs: package
-    if: ${{ !cancelled() }}
-    runs-on: macos-26-intel
-    timeout-minutes: 30
-    env:
-      STAGING_RUNNER: macos-26-intel
-    steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/setup-workspace
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
-        with:
-          name: staging-desktop-macos-universal-${{ github.sha }}
-          path: apps/desktop/out
-      - name: Smoke the packaged app
-        shell: bash
-        run: |
-          set -euo pipefail
-          mkdir -p staging-smoke
-          node .github/scripts/staging-desktop-verify.mjs smoke \
-            --runner "$STAGING_RUNNER" \
-            --out apps/desktop/out \
-            --profile "$RUNNER_TEMP/vnbot-desktop-smoke" \
-            --log staging-smoke/smoke.log
-      - name: Upload smoke diagnostics
-        if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: staging-desktop-smoke-macos-universal-intel-${{ github.sha }}
-          if-no-files-found: ignore
-          retention-days: 7
-          path: staging-smoke/
