@@ -1,4 +1,23 @@
 export const HI_MESSAGES: Record<string, string> = {
+  "Could not prepare your VNBot data folder.": "आपका VNBot डेटा फ़ोल्डर तैयार नहीं हो सका।",
+  "Could not load this device’s sign-in configuration.":
+    "इस डिवाइस की साइन-इन सेटिंग लोड नहीं हो सकीं।",
+  "Could not open the installed VNBot components.": "VNBot के इंस्टॉल किए गए घटक नहीं खुल सके।",
+  "Could not initialize the local database.": "स्थानीय डेटाबेस का आरंभीकरण नहीं हो सका।",
+  "Could not reserve a local port for VNBot.": "VNBot के लिए स्थानीय पोर्ट आरक्षित नहीं हो सका।",
+  "Could not stop the previous VNBot services.": "पहले से चल रही VNBot सेवाएँ बंद नहीं हो सकीं।",
+  "Could not start the local database.": "स्थानीय डेटाबेस चालू नहीं हो सका।",
+  "Could not update the local database.": "स्थानीय डेटाबेस अपडेट नहीं हो सका।",
+  "Could not start the bot computer service.": "बॉट के कंप्यूटर की सेवा चालू नहीं हो सकी।",
+  "Could not start the local VNBot service.": "स्थानीय VNBot सेवा चालू नहीं हो सकी।",
+  "Could not start background tasks.": "बैकग्राउंड के काम शुरू नहीं हो सके।",
+  "Keep your existing VNBot data folder and contact support to migrate it.":
+    "अपना मौजूदा VNBot डेटा फ़ोल्डर सुरक्षित रखें और डेटा माइग्रेट करने के लिए सहायता टीम से संपर्क करें।",
+  "Could not read the key for your VNBot data.": "आपके VNBot डेटा की कुंजी पढ़ी नहीं जा सकी।",
+  "This VNBot version cannot open the database on this computer.":
+    "VNBot का यह वर्शन इस कंप्यूटर का डेटाबेस नहीं खोल सकता।",
+  "Reinstall VNBot using the installer for this computer.":
+    "इस कंप्यूटर के लिए बने इंस्टॉलर से VNBot दोबारा इंस्टॉल करें।",
   "Set up VNBot": "VNBot सेट अप करें",
   Quit: "बंद करें",
   "Welcome to VNBot": "VNBot में आपका स्वागत है",
@@ -170,6 +189,12 @@ export const HI_MESSAGES: Record<string, string> = {
   "Could not reach that address.": "उस पते तक नहीं पहुँच सके।",
   "Enter a valid email address.": "मान्य ईमेल पता दर्ज करें।",
   "Enter the 6-digit code.": "6 अंकों का कोड दर्ज करें।",
+  "Could not finish signing in. Request a new code.": "साइन-इन पूरा नहीं हो सका। नया कोड माँगें।",
+  "Email verification is required. Request a new code.": "ईमेल पते की पुष्टि ज़रूरी है। नया कोड माँगें।",
+  "Sign in with the email already linked to this device.":
+    "उस ईमेल पते से साइन इन करें जो पहले से इस डिवाइस से जुड़ा है।",
+  "This device's access was revoked. Contact VNBot support.":
+    "इस डिवाइस की ऐक्सेस वापस ले ली गई है। VNBot की सहायता टीम से संपर्क करें।",
   "Enter the email code first.": "पहले ईमेल का कोड दर्ज करें।",
   "That code was not accepted.": "वह कोड स्वीकार नहीं हुआ।",
   "Enter a server address.": "सर्वर का पता डालें।",

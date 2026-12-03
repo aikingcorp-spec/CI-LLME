@@ -1,4 +1,22 @@
 export const ZH_TW_MESSAGES: Record<string, string> = {
+  "Could not prepare your VNBot data folder.": "無法準備您的 VNBot 資料夾。",
+  "Could not load this device’s sign-in configuration.": "無法載入此裝置的登入設定。",
+  "Could not open the installed VNBot components.": "無法開啟已安裝的 VNBot 元件。",
+  "Could not initialize the local database.": "無法初始化本機資料庫。",
+  "Could not reserve a local port for VNBot.": "無法為 VNBot 保留本機連接埠。",
+  "Could not stop the previous VNBot services.": "無法停止先前啟動的 VNBot 服務。",
+  "Could not start the local database.": "無法啟動本機資料庫。",
+  "Could not update the local database.": "無法更新本機資料庫。",
+  "Could not start the bot computer service.": "無法啟動機器人電腦服務。",
+  "Could not start the local VNBot service.": "無法啟動本機 VNBot 服務。",
+  "Could not start background tasks.": "無法啟動背景工作。",
+  "Keep your existing VNBot data folder and contact support to migrate it.":
+    "請保留現有的 VNBot 資料夾，並聯絡支援團隊移轉資料。",
+  "Could not read the key for your VNBot data.": "無法讀取您的 VNBot 資料金鑰。",
+  "This VNBot version cannot open the database on this computer.":
+    "此版本的 VNBot 無法開啟這台電腦上的資料庫。",
+  "Reinstall VNBot using the installer for this computer.":
+    "請使用適用於這台電腦的安裝程式重新安裝 VNBot。",
   "Set up VNBot": "設定 VNBot",
   Quit: "結束",
   "Welcome to VNBot": "歡迎使用 VNBot",
@@ -163,6 +181,12 @@ export const ZH_TW_MESSAGES: Record<string, string> = {
   "Could not reach that address.": "無法連線到該位址。",
   "Enter a valid email address.": "請輸入有效的電子郵件地址。",
   "Enter the 6-digit code.": "請輸入 6 位數驗證碼。",
+  "Could not finish signing in. Request a new code.": "無法完成登入。請要求新的驗證碼。",
+  "Email verification is required. Request a new code.": "必須驗證電子郵件地址。請要求新的驗證碼。",
+  "Sign in with the email already linked to this device.":
+    "請使用已連結至此裝置的電子郵件地址登入。",
+  "This device's access was revoked. Contact VNBot support.":
+    "此裝置的存取權限已被撤銷。請聯絡 VNBot 支援團隊。",
   "Enter the email code first.": "請先輸入電子郵件中的驗證碼。",
   "That code was not accepted.": "該驗證碼未被接受。",
   "Enter a server address.": "請輸入伺服器位址。",

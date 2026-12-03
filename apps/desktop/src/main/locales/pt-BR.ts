@@ -1,4 +1,30 @@
 export const PT_BR_MESSAGES: Record<string, string> = {
+  "Could not prepare your VNBot data folder.":
+    "Não foi possível preparar sua pasta de dados do VNBot.",
+  "Could not load this device’s sign-in configuration.":
+    "Não foi possível carregar as configurações de login deste dispositivo.",
+  "Could not open the installed VNBot components.":
+    "Não foi possível abrir os componentes instalados do VNBot.",
+  "Could not initialize the local database.":
+    "Não foi possível inicializar o banco de dados local.",
+  "Could not reserve a local port for VNBot.":
+    "Não foi possível reservar uma porta local para o VNBot.",
+  "Could not stop the previous VNBot services.":
+    "Não foi possível parar os serviços do VNBot iniciados anteriormente.",
+  "Could not start the local database.": "Não foi possível iniciar o banco de dados local.",
+  "Could not update the local database.": "Não foi possível atualizar o banco de dados local.",
+  "Could not start the bot computer service.":
+    "Não foi possível iniciar o serviço do computador do bot.",
+  "Could not start the local VNBot service.": "Não foi possível iniciar o serviço local do VNBot.",
+  "Could not start background tasks.": "Não foi possível iniciar as tarefas em segundo plano.",
+  "Keep your existing VNBot data folder and contact support to migrate it.":
+    "Mantenha sua pasta de dados atual do VNBot e entre em contato com o suporte para migrar os dados.",
+  "Could not read the key for your VNBot data.":
+    "Não foi possível ler a chave dos seus dados do VNBot.",
+  "This VNBot version cannot open the database on this computer.":
+    "Esta versão do VNBot não consegue abrir o banco de dados neste computador.",
+  "Reinstall VNBot using the installer for this computer.":
+    "Reinstale o VNBot com o instalador adequado para este computador.",
   "Set up VNBot": "Configurar o VNBot",
   Quit: "Sair",
   "Welcome to VNBot": "Boas-vindas ao VNBot",
@@ -175,6 +201,14 @@ export const PT_BR_MESSAGES: Record<string, string> = {
   "Could not reach that address.": "Não foi possível acessar esse endereço.",
   "Enter a valid email address.": "Digite um endereço de e-mail válido.",
   "Enter the 6-digit code.": "Digite o código de 6 dígitos.",
+  "Could not finish signing in. Request a new code.":
+    "Não foi possível concluir o login. Solicite um novo código.",
+  "Email verification is required. Request a new code.":
+    "É necessário verificar seu e-mail. Solicite um novo código.",
+  "Sign in with the email already linked to this device.":
+    "Entre com o e-mail que já está vinculado a este dispositivo.",
+  "This device's access was revoked. Contact VNBot support.":
+    "O acesso deste dispositivo foi revogado. Entre em contato com o suporte do VNBot.",
   "Enter the email code first.": "Digite primeiro o código do e-mail.",
   "That code was not accepted.": "Esse código não foi aceito.",
   "Enter a server address.": "Digite o endereço de um servidor.",

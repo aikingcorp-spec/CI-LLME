@@ -28,6 +28,7 @@ import {
   clearAccountIdentity,
   OwnedOrganizationHasMembersError,
   recordSecurityEvent,
+  runAsSystem,
   SpaceDeletionInProgressError,
 } from "@rakazo/db";
 import { bestEffort } from "@rakazo/logging";
@@ -104,8 +105,10 @@ export type { Edition, InviteLookup } from "./email-allowlist.js";
 export {
   ALLOWLIST_USAGE,
   addAllowlistEmail,
+  authEmailAllowlistMode,
   EDITIONS,
   EMAIL_NOT_INVITED_MESSAGE,
+  emailEdition,
   FREE_FOR_EVERYONE,
   isAllowlistEmail,
   lookupEdition,
@@ -177,8 +180,8 @@ export interface AuthEnv {
   webOrigin: string;
   signupsEnabled: string | undefined;
   signupAllowlist: string | undefined;
-  /** AUTH_EMAIL_ALLOWLIST=on. Admission is the database invite list, not SIGNUP_ALLOWLIST. */
-  emailAllowlist?: boolean;
+  /** Invite-only admission (true), or the issuer's tunnel entitlement list ("team"). */
+  emailAllowlist?: boolean | "team";
   /** Require mailbox proof independently of optional signup admission restrictions. */
   requireVerifiedEmail?: boolean;
   /** When set, only a request it accepts may create an account, whatever the signup policy. */
@@ -286,11 +289,18 @@ export function createAuth(prisma: PrismaClient, env: AuthEnv) {
     }
   };
   const discovery = env.oidc ? oidcDiscovery(env.oidc) : undefined;
+  const inviteOnly = env.emailAllowlist === true;
+  const publicIssuerOtp = env.emailAllowlist === "team" && env.identityExchange?.kind === "issuer";
+  const requireVerifiedMailbox = env.requireVerifiedEmail === true || publicIssuerOtp;
   /** The signup policy as it applies to the request asking. */
   const admission = (headers: Headers | undefined) => {
     const policy = signupPolicyFromEnv(env);
     return env.admitsSignup && !env.admitsSignup(headers) ? { ...policy, enabled: false } : policy;
   };
+  const otpAdmission = (headers: Headers | undefined) =>
+    publicIssuerOtp && (!env.admitsSignup || env.admitsSignup(headers))
+      ? { enabled: true, allowlist: [] }
+      : admission(headers);
   /** The directory provisioned this account, so it is admitted whatever the signup policy. */
   const provisioned = async (userId: string) =>
     Boolean(env.directoryProvisioning) &&
@@ -418,7 +428,7 @@ export function createAuth(prisma: PrismaClient, env: AuthEnv) {
       resetPasswordTokenExpiresIn: 60 * 60,
       sendResetPassword: env.email
         ? async ({ user, url }, request) => {
-            if (env.emailAllowlist && (await lookupInvite(prisma, user.email)) !== "listed") return;
+            if (inviteOnly && (await lookupInvite(prisma, user.email)) !== "listed") return;
             // Keep the response timing generic. Production providers track and retry the promise,
             // while the composition root drains accepted delivery during graceful shutdown.
             void emailLocaleOf({ id: user.id }, request?.headers)
@@ -434,7 +444,7 @@ export function createAuth(prisma: PrismaClient, env: AuthEnv) {
       autoSignInAfterVerification: false,
       sendVerificationEmail: env.email
         ? async ({ user, url }, request) => {
-            if (env.emailAllowlist && (await lookupInvite(prisma, user.email)) !== "listed") return;
+            if (inviteOnly && (await lookupInvite(prisma, user.email)) !== "listed") return;
             const verificationUrl = new URL(url);
             verificationUrl.searchParams.set(
               "callbackURL",
@@ -481,10 +491,10 @@ export function createAuth(prisma: PrismaClient, env: AuthEnv) {
         const email = String(user.email ?? "").toLowerCase();
         if (isMessagingEmail(email)) return { error: "EMAIL_NOT_AVAILABLE" };
         if (source.action === "create-user") {
-          if (env.emailAllowlist) {
+          if (inviteOnly) {
             if ((await lookupInvite(prisma, email)) !== "listed")
               return { error: EMAIL_NOT_INVITED };
-            if (!verified && (builtinSocial || env.requireVerifiedEmail))
+            if (!verified && (builtinSocial || requireVerifiedMailbox))
               return { error: "EMAIL_VERIFICATION_REQUIRED" };
             return;
           }
@@ -493,13 +503,16 @@ export function createAuth(prisma: PrismaClient, env: AuthEnv) {
           if (!policy.enabled) return { error: "REGISTRATION_CLOSED" };
           if (!bypassAllowlist && !emailAllowed(email, policy.allowlist))
             return { error: "EMAIL_NOT_ALLOWED" };
-          if (!verified && (builtinSocial || (!bypassAllowlist && policy.allowlist.length > 0)))
+          if (
+            !verified &&
+            (builtinSocial || publicIssuerOtp || (!bypassAllowlist && policy.allowlist.length > 0))
+          )
             return { error: "EMAIL_VERIFICATION_REQUIRED" };
           return;
         }
         if (builtinSocial) {
           if (
-            env.emailAllowlist &&
+            inviteOnly &&
             source.action === "sign-in" &&
             (await lookupInvite(prisma, email)) !== "listed"
           ) {
@@ -533,7 +546,7 @@ export function createAuth(prisma: PrismaClient, env: AuthEnv) {
           return;
         }
         if (source.action === "sign-in" && user.id) {
-          if (env.emailAllowlist && (await lookupInvite(prisma, email)) !== "listed")
+          if (inviteOnly && (await lookupInvite(prisma, email)) !== "listed")
             return { error: EMAIL_NOT_INVITED };
           const collision = await ctx.context.internalAdapter.findUserByEmail(email);
           if (collision && collision.user.id !== user.id) return { error: "account_not_linked" };
@@ -609,7 +622,7 @@ export function createAuth(prisma: PrismaClient, env: AuthEnv) {
               allowedAttempts: 3,
               storeOTP: "hashed",
               sendVerificationOTP: async ({ email, otp }, ctx) => {
-                if (env.emailAllowlist) await requireEmailInvite(prisma, email);
+                if (inviteOnly) await requireEmailInvite(prisma, email);
                 const locale = signInCodeLocale(localeFromAuthContext(ctx));
                 try {
                   const message = await signInCodeEmail(email, otp, {
@@ -732,16 +745,10 @@ export function createAuth(prisma: PrismaClient, env: AuthEnv) {
           if (user && !user.emailVerified) await revokeUnprovenCredentials(prisma, user.id);
         }
         if (isUnusedEmailCodePath(ctx.path, ctx.body)) throw new APIError("NOT_FOUND");
-        if (
-          env.emailAllowlist &&
-          (ctx.path === "/sign-in/email" || ctx.path === "/sign-up/email")
-        ) {
+        if (inviteOnly && (ctx.path === "/sign-in/email" || ctx.path === "/sign-up/email")) {
           await requireEmailInvite(prisma, ctx.body?.email);
         }
-        if (
-          env.emailAllowlist &&
-          (ctx.path === "/identity/issue" || ctx.path === "/remote-device")
-        ) {
+        if (inviteOnly && (ctx.path === "/identity/issue" || ctx.path === "/remote-device")) {
           const issuing = await sessionForAuthHook(ctx, { disableRefresh: true });
           if (issuing) {
             const lookup = await lookupInvite(prisma, issuing.user.email);
@@ -753,8 +760,7 @@ export function createAuth(prisma: PrismaClient, env: AuthEnv) {
           }
         }
         const invitedOtp =
-          env.emailAllowlist &&
-          (ctx.path === SEND_SIGN_IN_CODE_PATH || ctx.path === CODE_SIGN_IN_PATH);
+          inviteOnly && (ctx.path === SEND_SIGN_IN_CODE_PATH || ctx.path === CODE_SIGN_IN_PATH);
         if (ctx.path === SEND_SIGN_IN_CODE_PATH || ctx.path === CODE_SIGN_IN_PATH) {
           // A code for an unknown address creates an account, so it passes the
           // same registration policy as password signup. A refused address is
@@ -773,7 +779,7 @@ export function createAuth(prisma: PrismaClient, env: AuthEnv) {
             });
           }
           if (!invitedOtp && !(await ctx.context.internalAdapter.findUserByEmail(email))) {
-            const policy = admission(ctx.headers);
+            const policy = otpAdmission(ctx.headers);
             if (!policy.enabled || !emailAllowed(email, policy.allowlist)) {
               if (ctx.path === SEND_SIGN_IN_CODE_PATH) return ctx.json({ success: true });
               throw new APIError("BAD_REQUEST", { code: "INVALID_OTP", message: "Invalid OTP" });
@@ -786,32 +792,31 @@ export function createAuth(prisma: PrismaClient, env: AuthEnv) {
             : ctx.path === "/sign-in/email"
               ? signupPolicyFromEnv(env)
               : undefined;
-        let requireEmailVerification = env.requireVerifiedEmail === true;
+        let requireEmailVerification = requireVerifiedMailbox;
         if (ctx.path === "/sign-up/email") {
-          if (!env.emailAllowlist && !policy?.enabled) {
+          if (!inviteOnly && !policy?.enabled) {
             throw new APIError("BAD_REQUEST", {
               code: "REGISTRATION_CLOSED",
               message: "Registration is closed",
             });
           }
           const email = String(ctx.body?.email ?? "");
-          if (!env.emailAllowlist && policy && !emailAllowed(email, policy.allowlist)) {
+          if (!inviteOnly && policy && !emailAllowed(email, policy.allowlist)) {
             throw new APIError("BAD_REQUEST", {
               code: "EMAIL_NOT_ALLOWED",
               message: "Email is not allowed to register",
             });
           }
           if (
-            (requireEmailVerification ||
-              (!env.emailAllowlist && (policy?.allowlist.length ?? 0) > 0)) &&
+            (requireEmailVerification || (!inviteOnly && (policy?.allowlist.length ?? 0) > 0)) &&
             !env.email
           ) {
             throw new APIError("BAD_REQUEST", {
               message: "Registration requires email delivery",
             });
           }
-          if (!env.emailAllowlist) requireEmailVerification ||= (policy?.allowlist.length ?? 0) > 0;
-        } else if (policy && !env.emailAllowlist) {
+          if (!inviteOnly) requireEmailVerification ||= (policy?.allowlist.length ?? 0) > 0;
+        } else if (policy && !inviteOnly) {
           requireEmailVerification ||= policy.allowlist.length > 0;
         }
         const { findSession, updateUser } = ctx.context.internalAdapter;
@@ -874,7 +879,7 @@ export function createAuth(prisma: PrismaClient, env: AuthEnv) {
                   const session = await findSession(token);
                   if (!session || isMessagingEmail(session.user.email)) return null;
                   if (deactivated(session.user)) return null;
-                  if (env.emailAllowlist) {
+                  if (inviteOnly) {
                     const lookup = await lookupInvite(prisma, session.user.email);
                     if (lookup !== "listed") {
                       if (lookup === "absent")
@@ -885,7 +890,7 @@ export function createAuth(prisma: PrismaClient, env: AuthEnv) {
                     }
                   }
                   if (session.user.emailVerified) return session;
-                  if (env.requireVerifiedEmail) return null;
+                  if (requireVerifiedMailbox) return null;
                   if (env.oidc?.allowSignupBypass) {
                     const accounts = await ctx.context.internalAdapter.findAccounts(
                       session.user.id,
@@ -949,7 +954,10 @@ export function createAuth(prisma: PrismaClient, env: AuthEnv) {
           before: async (session, ctx) => {
             // The auth adapter can still be inside the signup transaction.
             const user = await ctx?.context.internalAdapter.findUserById(session.userId);
-            const policy = admission(ctx?.headers);
+            const policy =
+              ctx?.path === CODE_SIGN_IN_PATH && user?.emailVerified
+                ? otpAdmission(ctx.headers)
+                : admission(ctx?.headers);
             const oidcSignIn = isOidcCallback(ctx);
             const bypassAllowlist = oidcSignIn && env.oidc?.allowSignupBypass;
             if (!user || isMessagingEmail(user.email)) {
@@ -964,11 +972,11 @@ export function createAuth(prisma: PrismaClient, env: AuthEnv) {
                 message: "This account is deactivated",
               });
             }
-            if (env.emailAllowlist) await requireEmailInvite(prisma, user.email);
+            if (inviteOnly) await requireEmailInvite(prisma, user.email);
             if (
               !user.emailVerified &&
-              (env.requireVerifiedEmail ||
-                (!env.emailAllowlist && policy.allowlist.length > 0 && !bypassAllowlist))
+              (requireVerifiedMailbox ||
+                (!inviteOnly && policy.allowlist.length > 0 && !bypassAllowlist))
             ) {
               throw new APIError("FORBIDDEN", {
                 code: "EMAIL_VERIFICATION_REQUIRED",
@@ -979,7 +987,7 @@ export function createAuth(prisma: PrismaClient, env: AuthEnv) {
             const membership = await prisma.spaceMember.findFirst({ where: { userId: user.id } });
             if (!membership) {
               if (
-                !env.emailAllowlist &&
+                !inviteOnly &&
                 (!policy.enabled ||
                   (!bypassAllowlist && !emailAllowed(user.email, policy.allowlist))) &&
                 !(await provisioned(user.id))
@@ -989,7 +997,9 @@ export function createAuth(prisma: PrismaClient, env: AuthEnv) {
                   message: "Registration is closed",
                 });
               }
-              await bootstrapUserSpace(prisma, user);
+              await runAsSystem("provision the account's first Space", () =>
+                bootstrapUserSpace(prisma, user),
+              );
             }
           },
           after: async (session, ctx) => {
@@ -1092,7 +1102,7 @@ export function createAuth(prisma: PrismaClient, env: AuthEnv) {
             if (isMessagingEmail(user.email)) {
               throw new APIError("BAD_REQUEST", { message: "Email is not available" });
             }
-            if (env.emailAllowlist) await requireEmailInvite(prisma, user.email);
+            if (inviteOnly) await requireEmailInvite(prisma, user.email);
             const callbackAttribution = SignupAttribution.safeParse(
               ctx?.path === "/callback/:id"
                 ? (await getOAuthState())?.serverContext?.signupAttribution

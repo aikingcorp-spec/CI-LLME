@@ -5,13 +5,16 @@ import {
   chmod,
   cp,
   mkdir,
+  mkdtemp,
   readdir,
   readFile,
   realpath,
+  rm,
   rmdir,
   stat,
   writeFile,
 } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { acceptSmokeOutput } from "../../apps/desktop/src/main/native-smoke.ts";
@@ -552,17 +555,25 @@ export async function copyLogFiles(directory, dest, prefix = "") {
   }
 }
 
-async function launchReadOnlyWindowsApp(exe, installDir, env, baseEnv) {
-  const native = path.win32.join(installDir, "resources", "native");
-  const target = quotePowerShell(native);
+export async function withReadOnlyWindowsResources(native, launch, baseEnv = process.env) {
+  const resources = quotePowerShell(path.win32.dirname(native));
+  const target = quotePowerShell(path.win32.basename(native));
   const powershell = (script) =>
     captureCommand(
       "powershell.exe",
-      ["-NoProfile", "-NonInteractive", "-Command", `$ErrorActionPreference = 'Stop'; ${script}`],
+      [
+        "-NoProfile",
+        "-NonInteractive",
+        "-Command",
+        `$ErrorActionPreference = 'Stop'; Set-Location -LiteralPath ${resources}; ${script}; exit $LASTEXITCODE`,
+      ],
       baseEnv,
     );
-  const saved = await powershell(`(Get-Acl -LiteralPath ${target}).Sddl`);
-  if (saved.code !== 0 || !saved.stdout.trim()) {
+  const scratch = await mkdtemp(path.join(tmpdir(), "vnbot-smoke-acl-"));
+  const backup = quotePowerShell(path.join(scratch, "permissions.acl"));
+  const saved = await powershell(`& icacls.exe ${target} /save ${backup} /T /L /Q`);
+  if (saved.code !== 0) {
+    await rm(scratch, { recursive: true, force: true });
     throw new Error("Could not read the Windows smoke install permissions.");
   }
 
@@ -572,8 +583,8 @@ async function launchReadOnlyWindowsApp(exe, installDir, env, baseEnv) {
     const protectedInstall = await powershell(
       [
         "$sid = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value",
-        `& icacls.exe ${target} /deny ('*' + $sid + ':(OI)(CI)(WD,AD,WEA,WA,DE,DC)') /Q`,
-        "exit $LASTEXITCODE",
+        // An explicit child grant takes precedence over a deny inherited from the root.
+        `& icacls.exe ${target} /deny ('*' + $sid + ':(WD,AD,WEA,WA,DE,DC)') /T /L /Q`,
       ].join("; "),
     );
     if (protectedInstall.code !== 0)
@@ -590,10 +601,10 @@ async function launchReadOnlyWindowsApp(exe, installDir, env, baseEnv) {
       await rmdir(probe);
       throw new Error("The Windows smoke install is still writable.");
     }
-    const first = await captureCommand(exe, [], env);
+    const first = await launch();
     result = first;
     if (acceptSmokeOutput(first.stdout, first.code).ok) {
-      const reopened = await captureCommand(exe, [], env);
+      const reopened = await launch();
       const verdict = acceptSmokeOutput(reopened.stdout, reopened.code);
       result = {
         stdout: reopened.stdout,
@@ -608,13 +619,8 @@ async function launchReadOnlyWindowsApp(exe, installDir, env, baseEnv) {
       code: 1,
     };
   } finally {
-    restored = await powershell(
-      [
-        `$acl = Get-Acl -LiteralPath ${target}`,
-        `$acl.SetSecurityDescriptorSddlForm(${quotePowerShell(saved.stdout.trim())}, [System.Security.AccessControl.AccessControlSections]::Access)`,
-        `Set-Acl -LiteralPath ${target} -AclObject $acl`,
-      ].join("; "),
-    );
+    restored = await powershell(`& icacls.exe '.' /restore ${backup} /L /Q`);
+    if (restored.code === 0) await rm(scratch, { recursive: true, force: true });
   }
   if (restored.code !== 0) {
     return {
@@ -624,6 +630,11 @@ async function launchReadOnlyWindowsApp(exe, installDir, env, baseEnv) {
     };
   }
   return result;
+}
+
+function launchReadOnlyWindowsApp(exe, installDir, env, baseEnv) {
+  const native = path.win32.join(installDir, "resources", "native");
+  return withReadOnlyWindowsResources(native, () => captureCommand(exe, [], env), baseEnv);
 }
 
 export async function launchPackagedApp(plan, baseEnv = process.env) {

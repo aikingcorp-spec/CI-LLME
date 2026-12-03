@@ -26,6 +26,7 @@ import {
 } from "@rakazo/adapters";
 import type { IdentityExchangeConfig, OidcConfig, SocialAuthConfig } from "@rakazo/auth";
 import {
+  authEmailAllowlistMode,
   oidcAuthorizationParams,
   parseIdentityExchangeConfig,
   socialAuthFromFields,
@@ -107,8 +108,8 @@ export interface AppEnv extends MessagingEnvironmentValues {
   clientIpHeader: string;
   signupsEnabled: string | undefined;
   signupAllowlist: string | undefined;
-  /** AUTH_EMAIL_ALLOWLIST=on. Only auth_email_allowlist addresses can sign in. */
-  emailAllowlist?: boolean;
+  /** Private invite-only admission or the issuer's tunnel entitlement list. */
+  emailAllowlist?: boolean | "team";
   encryptionKey: string;
   contentEncryption: boolean;
   dataDir: string;
@@ -278,9 +279,6 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): AppEnv {
     if (value && !["true", "false"].includes(value))
       throw new Error(`${key} must be true or false`);
   }
-  const allowlist = source.AUTH_EMAIL_ALLOWLIST;
-  if (allowlist && !["on", "off"].includes(allowlist))
-    throw new Error("AUTH_EMAIL_ALLOWLIST must be on or off");
   // A typo that read as "open" would expose registration, so refuse anything unrecognized.
   // Empty means unset, as before.
   const signupsEnabled = source.SIGNUPS_ENABLED?.trim().toLowerCase();
@@ -326,6 +324,10 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): AppEnv {
   const cloudAgentProvider = resolveCloudAgentProvider(source);
   const deploymentModel = resolveDeploymentModel(source);
   const identityExchange = parseIdentityExchangeConfig(source.RAKAZO_IDENTITY_EXCHANGE);
+  const emailAllowlist = authEmailAllowlistMode(
+    source.AUTH_EMAIL_ALLOWLIST,
+    identityExchange?.kind === "issuer" ? identityExchange.issuer : undefined,
+  );
   const remoteAccess =
     identityExchange?.kind === "local"
       ? undefined
@@ -378,7 +380,7 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): AppEnv {
     clientIpHeader: optional(source.CLIENT_IP_HEADER)?.toLowerCase() ?? "x-forwarded-for",
     signupsEnabled: source.SIGNUPS_ENABLED,
     signupAllowlist: source.SIGNUP_ALLOWLIST,
-    emailAllowlist: allowlist === "on",
+    emailAllowlist,
     encryptionKey: resolveEncryptionKey(source),
     contentEncryption: resolveContentEncryption(source),
     dataDir: source.DATA_DIR ?? "./data",

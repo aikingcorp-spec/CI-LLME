@@ -844,6 +844,7 @@ app.whenReady().then(async () => {
       try {
         const request = localSignInRequest(origin, staged);
         const { value } = await resolveSessionForTarget(origin);
+        await allowLocalSignupIn(value, true);
         const response = await value.fetch(request.url, request.init);
         return await firstRunResponse(response);
       } catch (error) {

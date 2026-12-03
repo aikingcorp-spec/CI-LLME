@@ -14,6 +14,7 @@ import { PageAccountMenu } from "../components/PageAccountMenu";
 import { PageLoading } from "../components/PageLoading";
 import { SettingsGroup, SettingsRow } from "../components/settings/SettingsRows";
 import { VnbotWordmark } from "../components/VnbotWordmark";
+import { authClient } from "../lib/auth/auth";
 
 type Download = { version: string; url: string } | null;
 type Downloads = { windows: Download; mac: Download; linuxDeb: Download; linuxAppImage: Download };
@@ -51,14 +52,15 @@ function DownloadsBackLink() {
   );
 }
 
-/** Team accounts install the desktop app from here. The app updates itself afterwards. */
+/** Public installer feeds are available before an account is created. */
 export function DownloadsPage() {
   const { t } = useLingui();
+  const signedIn = Boolean(authClient.useSession().data?.user);
   const [downloads, setDownloads] = useState<Downloads | null>(null);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
     let active = true;
-    void fetch("/api/desktop-downloads", { credentials: "include" })
+    void fetch("/api/desktop-downloads", { credentials: "omit" })
       .then(async (response) => {
         const value: unknown = response.ok ? await response.json() : null;
         if (!active) return;
@@ -76,7 +78,7 @@ export function DownloadsPage() {
     return (
       <div className="h-full">
         <DownloadsBackLink />
-        <PageAccountMenu />
+        {signedIn && <PageAccountMenu />}
         <PageLoading />
       </div>
     );
@@ -98,7 +100,7 @@ export function DownloadsPage() {
   return (
     <main className="h-full overflow-y-auto bg-background px-4 py-16 text-foreground">
       <DownloadsBackLink />
-      <PageAccountMenu />
+      {signedIn && <PageAccountMenu />}
       <div className="mx-auto flex w-[560px] max-w-full flex-col gap-6">
         <VnbotWordmark variant="wordmark" className="h-8 w-auto self-center" />
         <h1 className="text-center text-heading2 font-medium">

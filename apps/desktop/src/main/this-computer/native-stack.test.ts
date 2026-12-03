@@ -124,7 +124,7 @@ it("requires a local device identity before creating current data", async () => 
     });
     const state = await stack.start();
     expect(state.phase).toBe("failed");
-    expect(state.message).toBe("VNBot chưa đọc được thông tin đăng nhập của máy này.");
+    expect(state.message).toBe("Không đọc được cấu hình đăng nhập của máy này.");
     expect(await stack.diagnostics()).toMatchObject({ stage: "identity" });
     expect(state.message).not.toContain("secret");
     expect(await readdir(root)).toEqual([]);
@@ -168,7 +168,7 @@ it("binds one device id to the pinned issuer and does not create database files"
     });
     const rejected = await stack.start();
     expect(rejected.phase).toBe("failed");
-    expect(rejected.message).toBe("Invalid identity exchange configuration");
+    expect(rejected.message).toBe("Không đọc được cấu hình đăng nhập của máy này.");
     expect(rejected.message).not.toContain("secret-key");
     expect(await readFile(file, "utf8")).toBe(before);
 

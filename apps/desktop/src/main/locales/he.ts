@@ -1,4 +1,24 @@
 export const HE_MESSAGES: Record<string, string> = {
+  "Could not prepare your VNBot data folder.": "לא ניתן היה להכין את תיקיית הנתונים של VNBot.",
+  "Could not load this device’s sign-in configuration.":
+    "לא ניתן היה לטעון את הגדרות ההתחברות של המכשיר הזה.",
+  "Could not open the installed VNBot components.":
+    "לא ניתן היה לפתוח את הרכיבים המותקנים של VNBot.",
+  "Could not initialize the local database.": "לא ניתן היה לאתחל את מסד הנתונים המקומי.",
+  "Could not reserve a local port for VNBot.": "לא ניתן היה לשריין יציאה מקומית ל-VNBot.",
+  "Could not stop the previous VNBot services.": "לא ניתן היה לעצור את שירותי VNBot שהופעלו קודם.",
+  "Could not start the local database.": "לא ניתן היה להפעיל את מסד הנתונים המקומי.",
+  "Could not update the local database.": "לא ניתן היה לעדכן את מסד הנתונים המקומי.",
+  "Could not start the bot computer service.": "לא ניתן היה להפעיל את השירות של מחשב הבוט.",
+  "Could not start the local VNBot service.": "לא ניתן היה להפעיל את שירות VNBot המקומי.",
+  "Could not start background tasks.": "לא ניתן היה להפעיל את משימות הרקע.",
+  "Keep your existing VNBot data folder and contact support to migrate it.":
+    "יש לשמור את תיקיית הנתונים הקיימת של VNBot ולפנות לתמיכה כדי להעביר את הנתונים.",
+  "Could not read the key for your VNBot data.": "לא ניתן היה לקרוא את המפתח לנתוני VNBot שלך.",
+  "This VNBot version cannot open the database on this computer.":
+    "גרסה זו של VNBot לא יכולה לפתוח את מסד הנתונים במחשב הזה.",
+  "Reinstall VNBot using the installer for this computer.":
+    "יש להתקין מחדש את VNBot באמצעות תוכנית ההתקנה המתאימה למחשב הזה.",
   "Set up VNBot": "הגדרת VNBot",
   Quit: "יציאה",
   "Welcome to VNBot": "ברוכים הבאים ל-VNBot",
@@ -170,6 +190,14 @@ export const HE_MESSAGES: Record<string, string> = {
   "Could not reach that address.": "לא ניתן היה להגיע לכתובת הזו.",
   "Enter a valid email address.": "הזינו כתובת דוא״ל תקינה.",
   "Enter the 6-digit code.": "הזינו את הקוד בן 6 הספרות.",
+  "Could not finish signing in. Request a new code.":
+    "לא ניתן היה להשלים את ההתחברות. יש לבקש קוד חדש.",
+  "Email verification is required. Request a new code.":
+    "יש לאמת את כתובת הדוא״ל. יש לבקש קוד חדש.",
+  "Sign in with the email already linked to this device.":
+    "יש להתחבר באמצעות כתובת הדוא״ל שכבר מקושרת למכשיר הזה.",
+  "This device's access was revoked. Contact VNBot support.":
+    "הרשאת הגישה של המכשיר הזה בוטלה. יש לפנות לתמיכה של VNBot.",
   "Enter the email code first.": "הזינו קודם את הקוד מהדוא״ל.",
   "That code was not accepted.": "הקוד לא התקבל.",
   "Enter a server address.": "יש להזין כתובת שרת.",

@@ -1,5 +1,10 @@
 import { contentKeyProviderFromEnv } from "@rakazo/adapters";
-import { parseEmailAllowlistArgs, runEmailAllowlist } from "@rakazo/auth";
+import {
+  authEmailAllowlistMode,
+  parseEmailAllowlistArgs,
+  parseIdentityExchangeConfig,
+  runEmailAllowlist,
+} from "@rakazo/auth";
 import { loadRootEnv } from "@rakazo/core/node/load-root-env";
 import { createDb, runAsSystem } from "@rakazo/db";
 
@@ -14,8 +19,14 @@ const { prisma, pool } = createDb(databaseUrl, {
   keyProvider: contentKeyProviderFromEnv(),
 });
 try {
-  const text = await runAsSystem("edit the sign-in invite list", () =>
-    runEmailAllowlist(prisma, command),
+  const identity = parseIdentityExchangeConfig(process.env.RAKAZO_IDENTITY_EXCHANGE);
+  const mode = authEmailAllowlistMode(
+    process.env.AUTH_EMAIL_ALLOWLIST,
+    identity?.kind === "issuer" ? identity.issuer : undefined,
+  );
+  const policy = mode === "team" ? "team-only" : "invite-only";
+  const text = await runAsSystem("edit the email allowlist", () =>
+    runEmailAllowlist(prisma, command, policy),
   );
   process.stdout.write(text);
 } finally {

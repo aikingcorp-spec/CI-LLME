@@ -1,4 +1,27 @@
 export const FR_MESSAGES: Record<string, string> = {
+  "Could not prepare your VNBot data folder.":
+    "Impossible de préparer votre dossier de données VNBot.",
+  "Could not load this device’s sign-in configuration.":
+    "Impossible de charger les paramètres de connexion de cet appareil.",
+  "Could not open the installed VNBot components.":
+    "Impossible d’ouvrir les composants installés de VNBot.",
+  "Could not initialize the local database.": "Impossible d’initialiser la base de données locale.",
+  "Could not reserve a local port for VNBot.": "Impossible de réserver un port local pour VNBot.",
+  "Could not stop the previous VNBot services.":
+    "Impossible d’arrêter les services VNBot lancés précédemment.",
+  "Could not start the local database.": "Impossible de démarrer la base de données locale.",
+  "Could not update the local database.": "Impossible de mettre à jour la base de données locale.",
+  "Could not start the bot computer service.":
+    "Impossible de démarrer le service de l’ordinateur du bot.",
+  "Could not start the local VNBot service.": "Impossible de démarrer le service VNBot local.",
+  "Could not start background tasks.": "Impossible de lancer les tâches en arrière-plan.",
+  "Keep your existing VNBot data folder and contact support to migrate it.":
+    "Conservez votre dossier de données VNBot actuel et contactez l’assistance pour migrer vos données.",
+  "Could not read the key for your VNBot data.": "Impossible de lire la clé de vos données VNBot.",
+  "This VNBot version cannot open the database on this computer.":
+    "Cette version de VNBot ne peut pas ouvrir la base de données sur cet ordinateur.",
+  "Reinstall VNBot using the installer for this computer.":
+    "Réinstallez VNBot avec le programme d’installation prévu pour cet ordinateur.",
   "Set up VNBot": "Configurer VNBot",
   Quit: "Quitter",
   "Welcome to VNBot": "Bienvenue dans VNBot",
@@ -177,6 +200,14 @@ export const FR_MESSAGES: Record<string, string> = {
   "Could not reach that address.": "Impossible de joindre cette adresse.",
   "Enter a valid email address.": "Saisissez une adresse e-mail valide.",
   "Enter the 6-digit code.": "Saisissez le code à 6 chiffres.",
+  "Could not finish signing in. Request a new code.":
+    "Impossible de terminer la connexion. Demandez un nouveau code.",
+  "Email verification is required. Request a new code.":
+    "Vous devez vérifier votre adresse e-mail. Demandez un nouveau code.",
+  "Sign in with the email already linked to this device.":
+    "Connectez-vous avec l’adresse e-mail déjà associée à cet appareil.",
+  "This device's access was revoked. Contact VNBot support.":
+    "L’accès de cet appareil a été révoqué. Contactez l’assistance VNBot.",
   "Enter the email code first.": "Saisissez d’abord le code reçu par e-mail.",
   "That code was not accepted.": "Ce code n’a pas été accepté.",
   "Enter a server address.": "Saisissez une adresse de serveur.",

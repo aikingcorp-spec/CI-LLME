@@ -133,6 +133,7 @@ describe("first-run email", () => {
       code: "123456",
     });
     expect(request.url).toBe("http://127.0.0.1:45173/api/auth/sign-in/email-otp");
+    expect(request.init.credentials).toBe("include");
     expect(request.init.body).toBe(JSON.stringify({ email: "ada@example.test", otp: "123456" }));
     expect(request.url).not.toContain("123456");
   });

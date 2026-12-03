@@ -1,4 +1,31 @@
 export const DE_MESSAGES: Record<string, string> = {
+  "Could not prepare your VNBot data folder.":
+    "Der VNBot-Datenordner konnte nicht vorbereitet werden.",
+  "Could not load this device’s sign-in configuration.":
+    "Die Anmeldekonfiguration dieses Geräts konnte nicht geladen werden.",
+  "Could not open the installed VNBot components.":
+    "Die installierten VNBot-Komponenten konnten nicht geöffnet werden.",
+  "Could not initialize the local database.":
+    "Die lokale Datenbank konnte nicht initialisiert werden.",
+  "Could not reserve a local port for VNBot.":
+    "Für VNBot konnte kein lokaler Port reserviert werden.",
+  "Could not stop the previous VNBot services.":
+    "Die zuvor gestarteten VNBot-Dienste konnten nicht beendet werden.",
+  "Could not start the local database.": "Die lokale Datenbank konnte nicht gestartet werden.",
+  "Could not update the local database.": "Die lokale Datenbank konnte nicht aktualisiert werden.",
+  "Could not start the bot computer service.":
+    "Der Dienst für den Bot-Computer konnte nicht gestartet werden.",
+  "Could not start the local VNBot service.":
+    "Der lokale VNBot-Dienst konnte nicht gestartet werden.",
+  "Could not start background tasks.": "Die Hintergrundaufgaben konnten nicht gestartet werden.",
+  "Keep your existing VNBot data folder and contact support to migrate it.":
+    "Behalten Sie Ihren vorhandenen VNBot-Datenordner und wenden Sie sich für die Datenübernahme an den Support.",
+  "Could not read the key for your VNBot data.":
+    "Der Schlüssel für Ihre VNBot-Daten konnte nicht gelesen werden.",
+  "This VNBot version cannot open the database on this computer.":
+    "Diese VNBot-Version kann die Datenbank auf diesem Computer nicht öffnen.",
+  "Reinstall VNBot using the installer for this computer.":
+    "Installieren Sie VNBot mit dem Installationsprogramm für diesen Computer erneut.",
   "Set up VNBot": "VNBot einrichten",
   Quit: "Beenden",
   "Welcome to VNBot": "Willkommen bei VNBot",
@@ -179,6 +206,14 @@ export const DE_MESSAGES: Record<string, string> = {
   "Could not reach that address.": "Diese Adresse ist nicht erreichbar.",
   "Enter a valid email address.": "Gib eine gültige E-Mail-Adresse ein.",
   "Enter the 6-digit code.": "Gib den 6-stelligen Code ein.",
+  "Could not finish signing in. Request a new code.":
+    "Die Anmeldung konnte nicht abgeschlossen werden. Fordern Sie einen neuen Code an.",
+  "Email verification is required. Request a new code.":
+    "Ihre E-Mail-Adresse muss bestätigt werden. Fordern Sie einen neuen Code an.",
+  "Sign in with the email already linked to this device.":
+    "Melden Sie sich mit der E-Mail-Adresse an, die bereits mit diesem Gerät verknüpft ist.",
+  "This device's access was revoked. Contact VNBot support.":
+    "Diesem Gerät wurde der Zugriff entzogen. Wenden Sie sich an den VNBot-Support.",
   "Enter the email code first.": "Gib zuerst den E-Mail-Code ein.",
   "That code was not accepted.": "Dieser Code wurde nicht akzeptiert.",
   "Enter a server address.": "Gib eine Serveradresse ein.",

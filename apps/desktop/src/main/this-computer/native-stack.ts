@@ -59,23 +59,6 @@ export { detectNativeSandboxProvider } from "./native-sandbox-provider.js";
 const LEGACY_SECRET_KEYS = ["owner", "runtime", "auth", "encryption", "token", "screen"] as const;
 const SECRET_KEYS = [...LEGACY_SECRET_KEYS, "supervisor"] as const;
 const NODE_NAME = process.platform === "win32" ? "node.exe" : "node";
-const SAFE_MESSAGES = new Set([
-  "Existing native data requires a verified copy-only migration before startup.",
-  "Native identity setup is required.",
-  "Unrecognized native data directory.",
-  "Invalid native credentials.",
-  "Native credentials are missing.",
-  "Invalid native database directory.",
-  "Native database version mismatch.",
-  "Invalid native origin.",
-  "Native bundle must provide PostgreSQL 18.",
-  "Native bundle target mismatch.",
-  "Incomplete native bundle.",
-  "Invalid native bundle asset.",
-  "Native Node target mismatch.",
-  "Invalid identity exchange configuration",
-  "Identity exchange rejected",
-]);
 
 export type NativeSecrets = Record<(typeof SECRET_KEYS)[number], string>;
 
@@ -573,7 +556,23 @@ function safeMessage(error: unknown, stage: BootStage) {
   const message = error instanceof Error ? error.message : "";
   // Only known messages and stage labels can reach the setup window.
   smokeLog(`RAKAZO_DESKTOP_SMOKE cause=${message}`);
-  return t(SAFE_MESSAGES.has(message) ? message : BOOT_STAGES[stage]);
+  switch (message) {
+    case "Existing native data requires a verified copy-only migration before startup.":
+      return t("Keep your existing VNBot data folder and contact support to migrate it.");
+    case "Invalid native credentials.":
+    case "Native credentials are missing.":
+      return t("Could not read the key for your VNBot data.");
+    case "Native database version mismatch.":
+      return t("This VNBot version cannot open the database on this computer.");
+    case "Invalid native bundle asset.":
+    case "Incomplete native bundle.":
+    case "Native bundle target mismatch.":
+    case "Native Node target mismatch.":
+    case "Native bundle must provide PostgreSQL 18.":
+      return t("Reinstall VNBot using the installer for this computer.");
+    default:
+      return t(BOOT_STAGES[stage]);
+  }
 }
 
 export class NativeStackController {

@@ -1,4 +1,28 @@
 export const NL_MESSAGES: Record<string, string> = {
+  "Could not prepare your VNBot data folder.": "Je VNBot-gegevensmap kon niet worden voorbereid.",
+  "Could not load this device’s sign-in configuration.":
+    "De aanmeldinstellingen van dit apparaat konden niet worden geladen.",
+  "Could not open the installed VNBot components.":
+    "De geïnstalleerde VNBot-onderdelen konden niet worden geopend.",
+  "Could not initialize the local database.": "De lokale database kon niet worden geïnitialiseerd.",
+  "Could not reserve a local port for VNBot.":
+    "Er kon geen lokale poort voor VNBot worden gereserveerd.",
+  "Could not stop the previous VNBot services.":
+    "De eerder gestarte VNBot-services konden niet worden gestopt.",
+  "Could not start the local database.": "De lokale database kon niet worden gestart.",
+  "Could not update the local database.": "De lokale database kon niet worden bijgewerkt.",
+  "Could not start the bot computer service.":
+    "De service voor de botcomputer kon niet worden gestart.",
+  "Could not start the local VNBot service.": "De lokale VNBot-service kon niet worden gestart.",
+  "Could not start background tasks.": "De achtergrondtaken konden niet worden gestart.",
+  "Keep your existing VNBot data folder and contact support to migrate it.":
+    "Bewaar je bestaande VNBot-gegevensmap en neem contact op met support om de gegevens over te zetten.",
+  "Could not read the key for your VNBot data.":
+    "De sleutel voor je VNBot-gegevens kon niet worden gelezen.",
+  "This VNBot version cannot open the database on this computer.":
+    "Deze versie van VNBot kan de database op deze computer niet openen.",
+  "Reinstall VNBot using the installer for this computer.":
+    "Installeer VNBot opnieuw met het installatieprogramma voor deze computer.",
   "Set up VNBot": "VNBot instellen",
   Quit: "Stop",
   "Welcome to VNBot": "Welkom bij VNBot",
@@ -178,6 +202,14 @@ export const NL_MESSAGES: Record<string, string> = {
   "Could not reach that address.": "Dat adres is niet bereikbaar.",
   "Enter a valid email address.": "Voer een geldig e-mailadres in.",
   "Enter the 6-digit code.": "Voer de 6-cijferige code in.",
+  "Could not finish signing in. Request a new code.":
+    "Het aanmelden kon niet worden voltooid. Vraag een nieuwe code aan.",
+  "Email verification is required. Request a new code.":
+    "Je moet je e-mailadres verifiëren. Vraag een nieuwe code aan.",
+  "Sign in with the email already linked to this device.":
+    "Meld je aan met het e-mailadres dat al aan dit apparaat is gekoppeld.",
+  "This device's access was revoked. Contact VNBot support.":
+    "De toegang van dit apparaat is ingetrokken. Neem contact op met VNBot-support.",
   "Enter the email code first.": "Voer eerst de e-mailcode in.",
   "That code was not accepted.": "Die code is niet geaccepteerd.",
   "Enter a server address.": "Voer een serveradres in.",

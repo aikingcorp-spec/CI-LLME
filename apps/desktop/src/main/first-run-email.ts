@@ -186,6 +186,7 @@ export function localSignInRequest(
     url: localSignInUrl(origin),
     init: {
       method: "POST",
+      credentials: "include",
       redirect: "error",
       signal: AbortSignal.timeout(15_000),
       headers: { "content-type": "application/json", origin: url.origin },

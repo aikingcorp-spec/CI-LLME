@@ -2,9 +2,9 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { addAllowlistEmail } from "@rakazo/auth";
-import { WEB_APP_NOT_INCLUDED } from "@rakazo/contracts";
+import { DESKTOP_DOWNLOAD_URL } from "@rakazo/contracts";
 import { runAsSystem } from "@rakazo/db";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { sessionCookieHeader } from "../../../packages/testkit/src/index.js";
 
 type App = { request: (input: string, init?: RequestInit) => Response | Promise<Response> };
@@ -26,6 +26,12 @@ describe.skipIf(!hasDb)("a free account on the hosted server", () => {
 
   beforeAll(async () => {
     const { createApp } = await import("./app.js");
+    const fetchFeeds = globalThis.fetch;
+    vi.spyOn(globalThis, "fetch").mockImplementation((url, init) => {
+      if (String(url).startsWith(`${DESKTOP_DOWNLOAD_URL}/`))
+        return Promise.resolve(new Response("version: 1.0.0\nfiles:\n  - url: VNBot.exe"));
+      return fetchFeeds(url, init);
+    });
     const handles = await createApp({
       databaseUrl: process.env.DATABASE_URL!,
       dataDir,
@@ -42,16 +48,15 @@ describe.skipIf(!hasDb)("a free account on the hosted server", () => {
   });
 
   afterAll(async () => {
+    vi.restoreAllMocks();
     await stop?.();
   });
 
-  it("keeps the web app and the download page for team accounts while allowing portal host listing for free accounts", async () => {
+  it("serves installers before sign-in and preserves private hosted-space and tunnel restrictions", async () => {
     const freeCookie = await signup(app, free);
     const teamCookie = await signup(app, team);
 
-    const refused = await rpc(app, freeCookie, "spaces/list");
-    expect(refused.status).toBe(403);
-    expect(await refused.json()).toMatchObject({ json: { code: WEB_APP_NOT_INCLUDED } });
+    expect((await rpc(app, freeCookie, "spaces/list")).status).toBe(403);
     expect((await rpc(app, teamCookie, "spaces/list")).status).toBe(200);
 
     const freePortal = await rpc(app, freeCookie, "remoteHosts/list");
@@ -60,11 +65,21 @@ describe.skipIf(!hasDb)("a free account on the hosted server", () => {
       json: { kind: "unavailable", devices: [], edition: "free" },
     });
 
-    expect((await app.request("/api/desktop-downloads")).status).toBe(401);
+    const attempted = await rpc(app, freeCookie, "remoteHosts/set", {
+      deviceId: "free-computer",
+      enabled: true,
+      confirmed: true,
+    });
+    expect(await attempted.json()).toMatchObject({ json: { kind: "conflict", changed: false } });
+    const publicDownload = await app.request("/api/desktop-downloads");
+    expect(publicDownload.status).toBe(200);
+    expect(await publicDownload.json()).toMatchObject({
+      windows: { url: `${DESKTOP_DOWNLOAD_URL}/VNBot.exe` },
+    });
     const downloads = await app.request("/api/desktop-downloads", {
       headers: { cookie: freeCookie },
     });
-    expect(downloads.status).toBe(403);
+    expect(downloads.status).toBe(200);
   });
 });
 

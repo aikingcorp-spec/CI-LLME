@@ -205,7 +205,28 @@ describe("invite list commands", () => {
       authEmailAllowlist: { findUnique },
     };
     expect(await lookupInvite(prisma as never, "ada@example.test")).toBe("unavailable");
+    expect(await lookupEdition(prisma as never, "ada@example.test", "team-only")).toBe("free");
     expect(findUnique).not.toHaveBeenCalled();
+  });
+
+  it("assigns Free without a row and removes only the tunnel entitlement", async () => {
+    const { prisma, sessions } = memory();
+    expect(await lookupEdition(prisma, "lan@gmail.com", "team-only")).toBe("free");
+    await addAllowlistEmail(prisma, "lan@gmail.com");
+    expect(await lookupEdition(prisma, "lan@gmail.com", "team-only")).toBe("team");
+    await expect(
+      runEmailAllowlist(prisma, { action: "add", email: FREE_FOR_EVERYONE }, "team-only"),
+    ).rejects.toThrow("Tunnel access requires an individual email");
+    await expect(removeAllowlistEmail(prisma, "lan@gmail.com", "team-only")).resolves.toMatchObject(
+      {
+        removed: true,
+        sessionsRevoked: 0,
+      },
+    );
+    expect(sessions).toContainEqual({ userEmail: "Lan@Gmail.com" });
+    expect(await lookupEdition(prisma, "lan@gmail.com", "team-only")).toBe("free");
+    expect(await lookupEdition(prisma, FREE_FOR_EVERYONE, "team-only")).toBeNull();
+    expect(await lookupInvite(prisma, "lan@gmail.com")).toBe("absent");
   });
 
   it("rejects a command that is not add, remove, or list", async () => {

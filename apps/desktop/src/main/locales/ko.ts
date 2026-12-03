@@ -1,4 +1,24 @@
 export const KO_MESSAGES: Record<string, string> = {
+  "Could not prepare your VNBot data folder.": "VNBot 데이터 폴더를 준비하지 못했습니다.",
+  "Could not load this device’s sign-in configuration.":
+    "이 기기의 로그인 설정을 불러오지 못했습니다.",
+  "Could not open the installed VNBot components.": "설치된 VNBot 구성 요소를 열지 못했습니다.",
+  "Could not initialize the local database.": "로컬 데이터베이스를 초기화하지 못했습니다.",
+  "Could not reserve a local port for VNBot.": "VNBot에 사용할 로컬 포트를 확보하지 못했습니다.",
+  "Could not stop the previous VNBot services.":
+    "이전에 시작한 VNBot 서비스를 중지하지 못했습니다.",
+  "Could not start the local database.": "로컬 데이터베이스를 시작하지 못했습니다.",
+  "Could not update the local database.": "로컬 데이터베이스를 업데이트하지 못했습니다.",
+  "Could not start the bot computer service.": "봇 컴퓨터 서비스를 시작하지 못했습니다.",
+  "Could not start the local VNBot service.": "로컬 VNBot 서비스를 시작하지 못했습니다.",
+  "Could not start background tasks.": "백그라운드 작업을 시작하지 못했습니다.",
+  "Keep your existing VNBot data folder and contact support to migrate it.":
+    "기존 VNBot 데이터 폴더를 그대로 두고, 데이터 이전은 지원팀에 문의하세요.",
+  "Could not read the key for your VNBot data.": "VNBot 데이터의 키를 읽지 못했습니다.",
+  "This VNBot version cannot open the database on this computer.":
+    "이 버전의 VNBot에서는 이 컴퓨터의 데이터베이스를 열 수 없습니다.",
+  "Reinstall VNBot using the installer for this computer.":
+    "이 컴퓨터에 맞는 설치 프로그램으로 VNBot을 다시 설치하세요.",
   "Set up VNBot": "VNBot 설정",
   Quit: "종료",
   "Welcome to VNBot": "VNBot에 오신 것을 환영합니다",
@@ -174,6 +194,14 @@ export const KO_MESSAGES: Record<string, string> = {
   "Could not reach that address.": "해당 주소에 연결할 수 없습니다.",
   "Enter a valid email address.": "유효한 이메일 주소를 입력하세요.",
   "Enter the 6-digit code.": "6자리 코드를 입력하세요.",
+  "Could not finish signing in. Request a new code.":
+    "로그인을 완료하지 못했습니다. 새 코드를 요청하세요.",
+  "Email verification is required. Request a new code.":
+    "이메일 주소를 확인해야 합니다. 새 코드를 요청하세요.",
+  "Sign in with the email already linked to this device.":
+    "이 기기에 이미 연결된 이메일 주소로 로그인하세요.",
+  "This device's access was revoked. Contact VNBot support.":
+    "이 기기의 접근 권한이 취소되었습니다. VNBot 지원팀에 문의하세요.",
   "Enter the email code first.": "먼저 이메일 코드를 입력하세요.",
   "That code was not accepted.": "그 코드는 허용되지 않았습니다.",
   "Enter a server address.": "서버 주소를 입력하세요.",

@@ -68,8 +68,29 @@ export const EDITIONS: readonly Edition[] = ["team", "free"];
  */
 export const FREE_FOR_EVERYONE = "*@*";
 
-/** The address's edition, or null when the list does not admit it. Throws when the list cannot be read. */
-export async function emailEdition(prisma: PrismaClient, raw: unknown): Promise<Edition | null> {
+type EditionPolicy = "invite-only" | "team-only";
+
+export function authEmailAllowlistMode(
+  raw: string | undefined,
+  issuerOrigin: string | undefined,
+): boolean | "team" {
+  if (raw && !["on", "off", "team", "private"].includes(raw))
+    throw new Error("AUTH_EMAIL_ALLOWLIST must be on, off, team, or private");
+  if (raw === "team") {
+    if (!issuerOrigin) throw new Error("AUTH_EMAIL_ALLOWLIST=team requires an identity issuer");
+    return "team";
+  }
+  // Migrate the public issuer's legacy setting without opening other issuers.
+  if (raw === "on" && issuerOrigin === "https://app.vnbot.run") return "team";
+  return raw === "on" || raw === "private";
+}
+
+/** In team-only mode, the list grants Team; ordinary sign-in is independent of it. */
+export async function emailEdition(
+  prisma: PrismaClient,
+  raw: unknown,
+  policy: EditionPolicy = "invite-only",
+): Promise<Edition | null> {
   const email = normalizeEmail(raw);
   if (!isAllowlistEmail(email) || email === FREE_FOR_EVERYONE) return null;
   // The shared API client does not set bypass on every checkout. This system
@@ -79,7 +100,8 @@ export async function emailEdition(prisma: PrismaClient, raw: unknown): Promise<
       where: { email },
       select: { edition: true },
     });
-    if (own) return own.edition === "free" ? "free" : "team";
+    if (own?.edition === "team" || own?.edition === "free") return own.edition;
+    if (policy === "team-only") return "free";
     const everyone = await prisma.authEmailAllowlist.findUnique({
       where: { email: FREE_FOR_EVERYONE },
       select: { email: true },
@@ -92,12 +114,18 @@ export async function isEmailInvited(prisma: PrismaClient, raw: unknown): Promis
   return (await emailEdition(prisma, raw)) !== null;
 }
 
-/** The edition, with a failed read treated as not admitted. */
-export async function lookupEdition(prisma: PrismaClient, raw: unknown): Promise<Edition | null> {
+/** A failed read can never grant Team. In team-only mode, ordinary Free use continues. */
+export async function lookupEdition(
+  prisma: PrismaClient,
+  raw: unknown,
+  policy: EditionPolicy = "invite-only",
+): Promise<Edition | null> {
+  const email = normalizeEmail(raw);
+  if (!isAllowlistEmail(email) || email === FREE_FOR_EVERYONE) return null;
   try {
-    return await emailEdition(prisma, raw);
+    return await emailEdition(prisma, email, policy);
   } catch {
-    return null;
+    return policy === "team-only" ? "free" : null;
   }
 }
 
@@ -149,15 +177,20 @@ export async function addAllowlistEmail(
 }
 
 /**
- * Removes the invite and, in the same transaction, deletes every session of the
- * account with that address, so a removed person is signed out everywhere.
+ * Invite-only deployments revoke sessions on removal. Revoking a tunnel entitlement
+ * leaves ordinary account sessions active.
  */
 export async function removeAllowlistEmail(
   prisma: PrismaClient,
   raw: unknown,
+  policy: EditionPolicy = "invite-only",
 ): Promise<{ email: string; removed: boolean; sessionsRevoked: number }> {
   const email = normalizeEmail(raw);
   if (!isAllowlistEmail(email)) throw new Error("Email is not a usable invite address");
+  if (policy === "team-only") {
+    const removed = await prisma.authEmailAllowlist.deleteMany({ where: { email } });
+    return { email, removed: removed.count > 0, sessionsRevoked: 0 };
+  }
   // Interactive, not batch: a batch cannot carry the system row-security context.
   const [removed, revoked] = await prisma.$transaction(async (tx) => [
     await tx.authEmailAllowlist.deleteMany({ where: { email } }),
@@ -183,6 +216,7 @@ export type AllowlistCommand =
 export async function runEmailAllowlist(
   prisma: PrismaClient,
   command: AllowlistCommand,
+  policy: EditionPolicy = "invite-only",
 ): Promise<string> {
   if (command.action === "list") {
     const rows = await listAllowlistEmails(prisma);
@@ -190,10 +224,13 @@ export async function runEmailAllowlist(
     return `${rows.map((row) => JSON.stringify(allowlistLine(row))).join("\n")}\n`;
   }
   if (command.action === "remove") {
-    const result = await removeAllowlistEmail(prisma, command.email);
+    const result = await removeAllowlistEmail(prisma, command.email, policy);
     if (!result.removed) return `not listed ${result.email}\n`;
+    if (policy === "team-only") return `removed ${result.email}\n`;
     return `removed ${result.email} (signed out ${result.sessionsRevoked} session${result.sessionsRevoked === 1 ? "" : "s"})\n`;
   }
+  if (policy === "team-only" && normalizeEmail(command.email) === FREE_FOR_EVERYONE)
+    throw new Error("Tunnel access requires an individual email");
   const result = await addAllowlistEmail(prisma, command.email, {
     note: command.note,
     addedBy: command.addedBy,

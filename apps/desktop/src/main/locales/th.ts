@@ -1,4 +1,22 @@
 export const TH_MESSAGES: Record<string, string> = {
+  "Could not prepare your VNBot data folder.": "เตรียมโฟลเดอร์ข้อมูล VNBot ของคุณไม่ได้",
+  "Could not load this device’s sign-in configuration.": "โหลดการตั้งค่าการเข้าสู่ระบบของอุปกรณ์นี้ไม่ได้",
+  "Could not open the installed VNBot components.": "เปิดส่วนประกอบของ VNBot ที่ติดตั้งไว้ไม่ได้",
+  "Could not initialize the local database.": "เริ่มต้นใช้งานฐานข้อมูลในเครื่องไม่ได้",
+  "Could not reserve a local port for VNBot.": "สำรองพอร์ตในเครื่องให้ VNBot ไม่ได้",
+  "Could not stop the previous VNBot services.": "หยุดบริการ VNBot ที่เริ่มไว้ก่อนหน้านี้ไม่ได้",
+  "Could not start the local database.": "เปิดใช้งานฐานข้อมูลในเครื่องไม่ได้",
+  "Could not update the local database.": "อัปเดตฐานข้อมูลในเครื่องไม่ได้",
+  "Could not start the bot computer service.": "เริ่มบริการคอมพิวเตอร์ของบอตไม่ได้",
+  "Could not start the local VNBot service.": "เริ่มบริการ VNBot ในเครื่องไม่ได้",
+  "Could not start background tasks.": "เริ่มงานเบื้องหลังไม่ได้",
+  "Keep your existing VNBot data folder and contact support to migrate it.":
+    "เก็บโฟลเดอร์ข้อมูล VNBot เดิมไว้และติดต่อฝ่ายสนับสนุนเพื่อย้ายข้อมูล",
+  "Could not read the key for your VNBot data.": "อ่านกุญแจสำหรับข้อมูล VNBot ของคุณไม่ได้",
+  "This VNBot version cannot open the database on this computer.":
+    "VNBot รุ่นนี้เปิดฐานข้อมูลบนคอมพิวเตอร์เครื่องนี้ไม่ได้",
+  "Reinstall VNBot using the installer for this computer.":
+    "ติดตั้ง VNBot ใหม่โดยใช้โปรแกรมติดตั้งสำหรับคอมพิวเตอร์เครื่องนี้",
   "Set up VNBot": "ตั้งค่า VNBot",
   Quit: "ออก",
   "Welcome to VNBot": "ยินดีต้อนรับสู่ VNBot",
@@ -84,6 +102,11 @@ export const TH_MESSAGES: Record<string, string> = {
   "The server's HTTPS certificate was rejected.": "ใบรับรอง HTTPS ของเซิร์ฟเวอร์ถูกปฏิเสธ",
   "Enter a valid email address.": "ป้อนที่อยู่อีเมลที่ถูกต้อง",
   "Enter the 6-digit code.": "ป้อนรหัส 6 หลัก",
+  "Could not finish signing in. Request a new code.": "เข้าสู่ระบบไม่สำเร็จ โปรดขอรหัสใหม่",
+  "Email verification is required. Request a new code.": "ต้องยืนยันอีเมล โปรดขอรหัสใหม่",
+  "Sign in with the email already linked to this device.": "เข้าสู่ระบบด้วยอีเมลที่เชื่อมโยงกับอุปกรณ์นี้อยู่แล้ว",
+  "This device's access was revoked. Contact VNBot support.":
+    "อุปกรณ์นี้ถูกเพิกถอนสิทธิ์การเข้าถึงแล้ว โปรดติดต่อฝ่ายสนับสนุนของ VNBot",
   "Enter the email code first.": "ป้อนรหัสอีเมลก่อน",
   "Enter a server address.": "กรอกที่อยู่เซิร์ฟเวอร์",
   "A connection attempt is already running.": "มีการพยายามเชื่อมต่ออยู่แล้ว",

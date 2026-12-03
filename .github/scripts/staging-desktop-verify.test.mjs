@@ -23,9 +23,61 @@ import {
   verifyInstallers,
   windowsInstallCommand,
   windowsInstalledExe,
+  withReadOnlyWindowsResources,
 } from "./staging-desktop-verify.mjs";
 
 const pkg = JSON.parse(await readFile(path.join(repoRoot, "apps/desktop/package.json"), "utf8"));
+
+test("Windows smoke denies an explicit child write grant and restores it afterward", {
+  skip: process.platform !== "win32",
+}, async () => {
+  const root = await mkdtemp(path.join(tmpdir(), "vnbot-smoke-acl-test-"));
+  try {
+    const native = path.join(root, "resources", "native");
+    const store = path.join(native, "node_modules", ".pnpm");
+    await mkdir(store, { recursive: true });
+    const asset = path.join(store, "asset.js");
+    await writeFile(asset, "fixture");
+    const sid = spawnSync(
+      "powershell.exe",
+      [
+        "-NoProfile",
+        "-NonInteractive",
+        "-Command",
+        "[System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value",
+      ],
+      { encoding: "utf8" },
+    );
+    assert.equal(sid.status, 0, sid.stderr);
+    const grant = spawnSync("icacls.exe", [store, "/grant", `*${sid.stdout.trim()}:(M)`], {
+      encoding: "utf8",
+    });
+    assert.equal(grant.status, 0, grant.stderr);
+
+    let launches = 0;
+    const child = path.join(store, "created-by-smoke");
+    const result = await withReadOnlyWindowsResources(native, async () => {
+      launches += 1;
+      await assert.rejects(mkdir(child), (error) => ["EACCES", "EPERM"].includes(error.code));
+      await assert.rejects(writeFile(asset, "changed"), (error) =>
+        ["EACCES", "EPERM"].includes(error.code),
+      );
+      assert.equal(await readFile(asset, "utf8"), "fixture");
+      return {
+        code: 0,
+        stderr: "",
+        stdout:
+          "RAKAZO_DESKTOP_SMOKE ready postgres=up api=up worker=up web=http://127.0.0.1:5500\nRAKAZO_DESKTOP_SMOKE ok http://127.0.0.1:5500\n",
+      };
+    });
+    assert.equal(result.code, 0, result.stderr);
+    assert.equal(launches, 2);
+    await mkdir(child);
+    await writeFile(asset, "restored");
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
 
 test("plans unsigned installers from the desktop package targets", () => {
   const linux = planStagingDesktop(pkg.build, "ubuntu-24.04");

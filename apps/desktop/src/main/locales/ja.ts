@@ -1,4 +1,26 @@
 export const JA_MESSAGES: Record<string, string> = {
+  "Could not prepare your VNBot data folder.": "VNBot のデータフォルダーを準備できませんでした。",
+  "Could not load this device’s sign-in configuration.":
+    "このデバイスのサインイン設定を読み込めませんでした。",
+  "Could not open the installed VNBot components.":
+    "インストール済みの VNBot コンポーネントを開けませんでした。",
+  "Could not initialize the local database.": "ローカルデータベースを初期化できませんでした。",
+  "Could not reserve a local port for VNBot.": "VNBot 用のローカルポートを確保できませんでした。",
+  "Could not stop the previous VNBot services.":
+    "前回起動した VNBot のサービスを停止できませんでした。",
+  "Could not start the local database.": "ローカルデータベースを起動できませんでした。",
+  "Could not update the local database.": "ローカルデータベースを更新できませんでした。",
+  "Could not start the bot computer service.":
+    "ボット用コンピューターのサービスを起動できませんでした。",
+  "Could not start the local VNBot service.": "ローカルの VNBot サービスを起動できませんでした。",
+  "Could not start background tasks.": "バックグラウンドタスクを開始できませんでした。",
+  "Keep your existing VNBot data folder and contact support to migrate it.":
+    "既存の VNBot データフォルダーをそのまま残し、データの移行についてサポートにお問い合わせください。",
+  "Could not read the key for your VNBot data.": "VNBot データのキーを読み取れませんでした。",
+  "This VNBot version cannot open the database on this computer.":
+    "このバージョンの VNBot では、このコンピューターのデータベースを開けません。",
+  "Reinstall VNBot using the installer for this computer.":
+    "このコンピューターに対応するインストーラーで VNBot を再インストールしてください。",
   "Set up VNBot": "VNBotを設定",
   Quit: "終了",
   "Welcome to VNBot": "VNBotへようこそ",
@@ -177,6 +199,14 @@ export const JA_MESSAGES: Record<string, string> = {
   "Could not reach that address.": "そのアドレスに接続できませんでした。",
   "Enter a valid email address.": "有効なメールアドレスを入力してください。",
   "Enter the 6-digit code.": "6桁のコードを入力してください。",
+  "Could not finish signing in. Request a new code.":
+    "サインインを完了できませんでした。新しいコードをリクエストしてください。",
+  "Email verification is required. Request a new code.":
+    "メールアドレスの確認が必要です。新しいコードをリクエストしてください。",
+  "Sign in with the email already linked to this device.":
+    "このデバイスに登録済みのメールアドレスでサインインしてください。",
+  "This device's access was revoked. Contact VNBot support.":
+    "このデバイスのアクセス権が取り消されました。VNBot サポートにお問い合わせください。",
   "Enter the email code first.": "先にメールのコードを入力してください。",
   "That code was not accepted.": "そのコードは受け付けられませんでした。",
   "Enter a server address.": "サーバのアドレスを入力してください。",

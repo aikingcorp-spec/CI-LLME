@@ -15,6 +15,7 @@ import {
   t,
   withDetail,
 } from "./i18n.js";
+import { BOOT_STAGES } from "./diagnostic-report.js";
 import { ES_MESSAGES } from "./locales/es.js";
 import { PL_MESSAGES } from "./locales/pl.js";
 import { TH_MESSAGES } from "./locales/th.js";
@@ -255,7 +256,7 @@ describe.each(Object.entries(CATALOGS))(
     });
 
     it("translates every desktop t() id and setup page string, and nothing else", () => {
-      const ids = new Set(setupPageStrings());
+      const ids = new Set([...setupPageStrings(), ...Object.values(BOOT_STAGES)]);
       for (const file of readdirSync(srcDir, { recursive: true, encoding: "utf8" })) {
         if (!/\.(ts|js|cjs)$/.test(file) || file.endsWith(".test.ts")) continue;
         if (file.includes("locales")) continue;

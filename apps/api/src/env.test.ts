@@ -399,8 +399,46 @@ describe("OIDC environment", () => {
       loadEnv(base).signupAllowlist,
     );
     expect(() => loadEnv({ ...base, AUTH_EMAIL_ALLOWLIST: "true" })).toThrow(
-      "AUTH_EMAIL_ALLOWLIST must be on or off",
+      "AUTH_EMAIL_ALLOWLIST must be on, off, team, or private",
     );
+  });
+  it("enables a tunnel entitlement list only on an explicitly configured issuer", () => {
+    expect(() => loadEnv({ ...base, AUTH_EMAIL_ALLOWLIST: "team" })).toThrow(
+      "AUTH_EMAIL_ALLOWLIST=team requires an identity issuer",
+    );
+    const privateKey = generateKeyPairSync("ed25519").privateKey.export({
+      type: "pkcs8",
+      format: "pem",
+    });
+    const issuer = {
+      ...base,
+      SIGNUPS_ENABLED: "false",
+      SIGNUP_ALLOWLIST: "@private.example.test",
+      RAKAZO_IDENTITY_EXCHANGE: JSON.stringify({
+        kind: "issuer",
+        issuer: "https://app.vnbot.run",
+        audience: "desktop",
+        privateKey,
+      }),
+    };
+    for (const value of ["on", "team"]) {
+      expect(loadEnv({ ...issuer, AUTH_EMAIL_ALLOWLIST: value })).toMatchObject({
+        emailAllowlist: "team",
+        signupsEnabled: "false",
+        signupAllowlist: "@private.example.test",
+      });
+    }
+    expect(loadEnv({ ...issuer, AUTH_EMAIL_ALLOWLIST: "private" }).emailAllowlist).toBe(true);
+    expect(loadEnv({ ...issuer, AUTH_EMAIL_ALLOWLIST: "off" }).emailAllowlist).toBe(false);
+    const privateIssuer = {
+      ...issuer,
+      RAKAZO_IDENTITY_EXCHANGE: issuer.RAKAZO_IDENTITY_EXCHANGE.replace(
+        "https://app.vnbot.run",
+        "https://private.example.test",
+      ),
+    };
+    expect(loadEnv({ ...privateIssuer, AUTH_EMAIL_ALLOWLIST: "on" }).emailAllowlist).toBe(true);
+    expect(loadEnv({ ...privateIssuer, AUTH_EMAIL_ALLOWLIST: "team" }).emailAllowlist).toBe("team");
   });
   it("leaves the breached password check off unless explicitly enabled", () => {
     expect(loadEnv(base).breachedPasswordCheck).toBe(false);

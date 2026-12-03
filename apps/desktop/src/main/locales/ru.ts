@@ -1,4 +1,26 @@
 export const RU_MESSAGES: Record<string, string> = {
+  "Could not prepare your VNBot data folder.": "Не удалось подготовить папку с данными VNBot.",
+  "Could not load this device’s sign-in configuration.":
+    "Не удалось загрузить настройки входа на этом устройстве.",
+  "Could not open the installed VNBot components.":
+    "Не удалось открыть установленные компоненты VNBot.",
+  "Could not initialize the local database.": "Не удалось инициализировать локальную базу данных.",
+  "Could not reserve a local port for VNBot.":
+    "Не удалось зарезервировать локальный порт для VNBot.",
+  "Could not stop the previous VNBot services.":
+    "Не удалось остановить ранее запущенные службы VNBot.",
+  "Could not start the local database.": "Не удалось запустить локальную базу данных.",
+  "Could not update the local database.": "Не удалось обновить локальную базу данных.",
+  "Could not start the bot computer service.": "Не удалось запустить службу компьютера бота.",
+  "Could not start the local VNBot service.": "Не удалось запустить локальную службу VNBot.",
+  "Could not start background tasks.": "Не удалось запустить фоновые задачи.",
+  "Keep your existing VNBot data folder and contact support to migrate it.":
+    "Сохраните существующую папку с данными VNBot и обратитесь в службу поддержки для переноса данных.",
+  "Could not read the key for your VNBot data.": "Не удалось прочитать ключ к вашим данным VNBot.",
+  "This VNBot version cannot open the database on this computer.":
+    "Эта версия VNBot не может открыть базу данных на этом компьютере.",
+  "Reinstall VNBot using the installer for this computer.":
+    "Переустановите VNBot с помощью установщика для этого компьютера.",
   "Set up VNBot": "Настройка VNBot",
   Quit: "Выйти",
   "Welcome to VNBot": "Добро пожаловать в VNBot",
@@ -178,6 +200,14 @@ export const RU_MESSAGES: Record<string, string> = {
   "Could not reach that address.": "Не удалось связаться с этим адресом.",
   "Enter a valid email address.": "Введите действительный адрес почты.",
   "Enter the 6-digit code.": "Введите 6-значный код.",
+  "Could not finish signing in. Request a new code.":
+    "Не удалось завершить вход. Запросите новый код.",
+  "Email verification is required. Request a new code.":
+    "Необходимо подтвердить адрес электронной почты. Запросите новый код.",
+  "Sign in with the email already linked to this device.":
+    "Войдите с адресом электронной почты, который уже привязан к этому устройству.",
+  "This device's access was revoked. Contact VNBot support.":
+    "Доступ для этого устройства отозван. Обратитесь в службу поддержки VNBot.",
   "Enter the email code first.": "Сначала введите код из письма.",
   "That code was not accepted.": "Этот код не принят.",
   "Enter a server address.": "Введите адрес сервера.",

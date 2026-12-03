@@ -89,9 +89,9 @@ import type { Edition } from "@rakazo/auth";
 import {
   createAuth,
   emailCopyAvailable,
+  emailEdition,
   isBlockedAuthPath,
   issueRemoteEnterTicket,
-  lookupEdition,
   planExpiryEmail,
 } from "@rakazo/auth";
 import type { ModelCredential } from "@rakazo/contracts";
@@ -873,15 +873,14 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
       });
     }
   };
-  // A free address uses the desktop app on its own computer: no hosted web app and no remote
-  // access. Only a server with the invite list knows editions; a desktop's own server has none.
-  const editions = Boolean(env.emailAllowlist) && !localDeviceId;
+  // Only the central service can grant an AIKING tunnel to its owner.
+  const managesTeamTunnels = Boolean(issuerIdentity || (env.emailAllowlist && !localDeviceId));
   const accountEdition = async (userId: string): Promise<Edition | null> => {
-    if (!editions) return "team";
+    if (!managesTeamTunnels) return "team";
     const user = await runAsSystem("read an account's edition", () =>
       prisma.user.findUnique({ where: { id: userId }, select: { email: true } }),
     );
-    return user ? lookupEdition(prisma, user.email) : null;
+    return user ? emailEdition(prisma, user.email, "team-only") : null;
   };
   const remoteRegistry =
     localIdentity?.devicePrivateKey && localDeviceId
@@ -999,7 +998,8 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
           const entrance = await remoteHostEntrance(prisma, deviceId, new Date());
           if (entrance?.state !== "ready" || !env.remoteAccess) return null;
           const key = await remoteDeviceKeyFor(prisma, entrance.deviceId);
-          if (!key || key.revokedAt) return null;
+          if (!key || key.revokedAt || (await accountEdition(key.accountId)) !== "team")
+            return null;
           const ticket = await issueRemoteEnterTicket(issuerIdentity, {
             subject: accountId,
             device: entrance.deviceId,
@@ -1080,19 +1080,12 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
       });
     });
   }
-  if (editions) {
-    // Team accounts install from here; free accounts use the public site.
-    const downloads = desktopDownloads();
-    app.get("/api/desktop-downloads", async (c) => {
-      c.header("cache-control", "no-store");
-      const session = await auth.api.getSession({ headers: c.req.raw.headers });
-      if (!session?.user) return c.json({ error: "unauthorized" }, 401);
-      if ((await lookupEdition(prisma, session.user.email)) !== "team")
-        return c.json({ error: "forbidden" }, 403);
-      const value = await downloads().catch(() => null);
-      return value ? c.json(value) : c.json({ error: "unavailable" }, 503);
-    });
-  }
+  const downloads = desktopDownloads();
+  app.get("/api/desktop-downloads", async (c) => {
+    const value = await downloads().catch(() => null);
+    c.header("cache-control", value ? "public, max-age=300" : "no-store");
+    return value ? c.json(value) : c.json({ error: "unavailable" }, 503);
+  });
   if (issuerIdentity) {
     app.get("/api/remote-entry", (c) => {
       c.header("cache-control", "no-store");
@@ -1302,11 +1295,16 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
         c.req.path.startsWith("/rpc/organizations/") ||
         c.req.path.startsWith("/rpc/account/") ||
         c.req.path.startsWith("/rpc/trustedLinkSites/");
-      if (
-        editions &&
-        !portalRpcAllowedForFree &&
-        (await lookupEdition(prisma, actor.email)) === "free"
-      ) {
+      if (portalRpcAllowedForFree) return undefined;
+      // On an identity portal, a hosted workspace is a separate service. Its own
+      // billing routes and plan checks govern it when the deployment offers Cloud.
+      const portalOnly = Boolean(issuerIdentity && env.emailAllowlist === "team" && !billing);
+      const privateDesktopOnly =
+        !issuerIdentity &&
+        env.emailAllowlist &&
+        !localDeviceId &&
+        (await accountEdition(actor.userId)) !== "team";
+      if (portalOnly || privateDesktopOnly) {
         // The oRPC error shape, so the web app reads it like any other RPC failure.
         return c.json(
           {

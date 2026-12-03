@@ -1,4 +1,24 @@
 export const TR_MESSAGES: Record<string, string> = {
+  "Could not prepare your VNBot data folder.": "VNBot veri klasörünüz hazırlanamadı.",
+  "Could not load this device’s sign-in configuration.":
+    "Bu cihazın oturum açma ayarları yüklenemedi.",
+  "Could not open the installed VNBot components.": "Yüklü VNBot bileşenleri açılamadı.",
+  "Could not initialize the local database.": "Yerel veritabanı ilklendirilemedi.",
+  "Could not reserve a local port for VNBot.": "VNBot için yerel bir bağlantı noktası ayrılamadı.",
+  "Could not stop the previous VNBot services.":
+    "Daha önce başlatılan VNBot hizmetleri durdurulamadı.",
+  "Could not start the local database.": "Yerel veritabanı başlatılamadı.",
+  "Could not update the local database.": "Yerel veritabanı güncellenemedi.",
+  "Could not start the bot computer service.": "Bot bilgisayarı hizmeti başlatılamadı.",
+  "Could not start the local VNBot service.": "Yerel VNBot hizmeti başlatılamadı.",
+  "Could not start background tasks.": "Arka plan görevleri başlatılamadı.",
+  "Keep your existing VNBot data folder and contact support to migrate it.":
+    "Mevcut VNBot veri klasörünüzü saklayın ve verilerinizi taşımak için destek ekibiyle iletişime geçin.",
+  "Could not read the key for your VNBot data.": "VNBot verilerinizin anahtarı okunamadı.",
+  "This VNBot version cannot open the database on this computer.":
+    "VNBot’un bu sürümü bu bilgisayardaki veritabanını açamıyor.",
+  "Reinstall VNBot using the installer for this computer.":
+    "Bu bilgisayara uygun yükleyiciyi kullanarak VNBot’u yeniden yükleyin.",
   "Set up VNBot": "VNBot’yu Kur",
   Quit: "Çık",
   "Welcome to VNBot": "VNBot’ya hoş geldiniz",
@@ -173,6 +193,14 @@ export const TR_MESSAGES: Record<string, string> = {
   "Could not reach that address.": "Bu adrese ulaşılamadı.",
   "Enter a valid email address.": "Geçerli bir e-posta adresi girin.",
   "Enter the 6-digit code.": "6 haneli kodu girin.",
+  "Could not finish signing in. Request a new code.":
+    "Oturum açma tamamlanamadı. Yeni bir kod isteyin.",
+  "Email verification is required. Request a new code.":
+    "E-posta adresinizi doğrulamanız gerekiyor. Yeni bir kod isteyin.",
+  "Sign in with the email already linked to this device.":
+    "Bu cihaza zaten bağlı olan e-posta adresiyle oturum açın.",
+  "This device's access was revoked. Contact VNBot support.":
+    "Bu cihazın erişim izni iptal edildi. VNBot destek ekibiyle iletişime geçin.",
   "Enter the email code first.": "Önce e-postadaki kodu girin.",
   "That code was not accepted.": "Bu kod kabul edilmedi.",
   "Enter a server address.": "Bir sunucu adresi girin.",

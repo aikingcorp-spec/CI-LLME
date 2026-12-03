@@ -316,7 +316,11 @@ export function App() {
     <RemoteImagesContext.Provider value={loadRemoteImages}>
       <LinkFaviconsContext.Provider value={linkFavicons}>
         <ErrorBoundary fallback={<AppFailed />}>
-          {window.location.pathname === SSO_CALLBACK_PATH ? (
+          {window.location.pathname.replace(/\/$/, "") === "/tai-app" ? (
+            <Suspense fallback={<PageLoading />}>
+              <DownloadsPage />
+            </Suspense>
+          ) : window.location.pathname === SSO_CALLBACK_PATH ? (
             <SsoCallbackPage />
           ) : window.location.pathname === "/remote-enter" ? (
             <RemoteEnterPage />
@@ -603,12 +607,6 @@ function SessionApp() {
               />
               {/* Sign-in returns here inside the app; the first load is handled above. */}
               <Route path="/remote-join" element={<RemoteJoinPage />} />
-              <Route
-                path="/tai-app"
-                element={
-                  user ? <DownloadsPage /> : <Navigate to="/sign-in?next=%2Ftai-app" replace />
-                }
-              />
               <Route
                 path="/join/:invitationId"
                 element={

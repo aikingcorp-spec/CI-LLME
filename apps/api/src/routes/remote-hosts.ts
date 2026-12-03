@@ -48,7 +48,7 @@ export function remoteHostRoutes(ctx: RouterContext) {
     const portal = await listRemoteHosts(deps.prisma, provider, {
       accountId,
       now,
-      includeOwned: edition !== "free",
+      includeOwned: edition === undefined || edition === "team",
     });
     return edition ? { ...portal, edition } : portal;
   };
@@ -117,6 +117,17 @@ export function remoteHostRoutes(ctx: RouterContext) {
               : {}),
             ...(result.holders ? { holders: result.holders } : {}),
             portal: result.portal,
+          };
+        }
+        if (
+          input.enabled &&
+          deps.accountEdition &&
+          (await deps.accountEdition(accountId)) !== "team"
+        ) {
+          return {
+            kind: "conflict" as const,
+            changed: false,
+            portal: await listed(accountId, now),
           };
         }
         return setRemoteHost(deps.prisma, provider, policyOf(deps.env), {
