@@ -28,6 +28,7 @@ import {
   nativeEnvironment,
   nativeHostComputerEnv,
   prepareCurrentNativeLayout,
+  quarantineIncompleteFreshNativeRoot,
   readNativeDeviceConfig,
   selectDesktopStack,
 } from "./native-stack.js";
@@ -746,4 +747,42 @@ it("enables curated stdio MCP commands per platform while honouring operator ove
     MCP_STDIO_ENABLED: "false",
     MCP_STDIO_ALLOWED_COMMANDS: "node",
   });
+});
+
+it("quarantines only provably incomplete fresh native-040 profiles and preserves user data", async () => {
+  const root = await tempProfile();
+  try {
+    const nativeDir = path.join(root, CURRENT_NATIVE_DIRECTORY);
+    await mkdir(path.join(nativeDir, "data"), { recursive: true });
+    await writePrivateFile(path.join(nativeDir, "layout"), "native-040-pg18-v1");
+
+    // Completed profile must never be quarantined.
+    await writePrivateFile(path.join(nativeDir, ".migrate-complete"), "1");
+    await expect(quarantineIncompleteFreshNativeRoot(root, { now: () => 100 })).resolves.toEqual({
+      quarantinedDir: null,
+    });
+    await rm(path.join(nativeDir, ".migrate-complete"));
+
+    // Profile with user files must never be quarantined.
+    await mkdir(path.join(nativeDir, "files"), { recursive: true });
+    await writeFile(path.join(nativeDir, "files", "bot.txt"), "keep");
+    await expect(quarantineIncompleteFreshNativeRoot(root, { now: () => 100 })).resolves.toEqual({
+      quarantinedDir: null,
+    });
+    await rm(path.join(nativeDir, "files", "bot.txt"));
+
+    // Running postgres (postmaster.pid) must never be quarantined.
+    await writeFile(path.join(nativeDir, "data", "postmaster.pid"), "1234\n");
+    await expect(quarantineIncompleteFreshNativeRoot(root, { now: () => 100 })).resolves.toEqual({
+      quarantinedDir: null,
+    });
+    await rm(path.join(nativeDir, "data", "postmaster.pid"));
+
+    // Half-initialized fresh profile without .migrate-complete and without user files is moved aside.
+    const result = await quarantineIncompleteFreshNativeRoot(root, { now: () => 789 });
+    expect(result.quarantinedDir).toBe(path.join(root, `${CURRENT_NATIVE_DIRECTORY}-incomplete-789`));
+    expect(await readdir(root)).toEqual([`${CURRENT_NATIVE_DIRECTORY}-incomplete-789`]);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
 });

@@ -29,8 +29,8 @@ import {
   nativeBundleManifest as contractBundleManifest,
   isNativePostgresVersion,
 } from "../../../scripts/native-bundle-contract.mjs";
-import type { BootStage } from "../diagnostic-report.js";
-import { BOOT_STAGES, bootSystemCode } from "../diagnostic-report.js";
+import type { BootStage, MigrationFailureInfo } from "../diagnostic-report.js";
+import { BOOT_STAGES, bootSystemCode, extractMigrationFailure } from "../diagnostic-report.js";
 import { t } from "../i18n.js";
 import { planLegacyUpgrade, readLegacyUpgradeReceipt } from "../legacy-upgrade.js";
 import { desktopMcpEnv } from "../mcp-stdio-defaults.js";
@@ -208,6 +208,63 @@ export async function archiveLegacy039Profile(
     moved.push(name);
   }
   return { archivedDir, moved };
+}
+
+const MIGRATE_COMPLETE_MARKER = ".migrate-complete";
+
+/**
+ * Safely quarantines a half-initialized `native-040` directory only when ALL 5 locks prove
+ * first-time migration never finished and no user files exist:
+ * (1) `native-040` exists, is not a symlink, and matches `CURRENT_NATIVE_LAYOUT_ID`;
+ * (2) `.migrate-complete` does NOT exist;
+ * (3) `legacy-upgrade.json` does NOT exist;
+ * (4) `data/postmaster.pid` does NOT exist;
+ * (5) `files/` either does not exist or is completely empty.
+ * Moves `native-040` aside to `native-040-incomplete-<ts>` (never deletes it).
+ */
+export async function quarantineIncompleteFreshNativeRoot(
+  profile: string,
+  options?: { now?: () => number },
+): Promise<{ quarantinedDir: string | null }> {
+  const root = path.join(profile, CURRENT_NATIVE_DIRECTORY);
+  let rootInfo: Awaited<ReturnType<typeof lstat>>;
+  try {
+    rootInfo = await lstat(root);
+  } catch {
+    return { quarantinedDir: null };
+  }
+  if (rootInfo.isSymbolicLink() || !rootInfo.isDirectory()) return { quarantinedDir: null };
+  if ((await readPrivateFile(path.join(root, "layout"), 128)) !== CURRENT_NATIVE_LAYOUT_ID) {
+    return { quarantinedDir: null };
+  }
+  if (await exists(path.join(root, MIGRATE_COMPLETE_MARKER))) return { quarantinedDir: null };
+  if (await exists(path.join(root, "legacy-upgrade.json"))) return { quarantinedDir: null };
+  if (await exists(path.join(root, "data", "postmaster.pid"))) return { quarantinedDir: null };
+  const filesDir = path.join(root, "files");
+  if (await exists(filesDir)) {
+    try {
+      const filesInfo = await lstat(filesDir);
+      if (filesInfo.isSymbolicLink() || !filesInfo.isDirectory()) return { quarantinedDir: null };
+      if ((await readdir(filesDir)).length > 0) return { quarantinedDir: null };
+    } catch {
+      return { quarantinedDir: null };
+    }
+  }
+  // Only quarantine if `data/` already exists (meaning initdb ran, then migrate/startup failed).
+  if (!(await exists(path.join(root, "data")))) return { quarantinedDir: null };
+
+  const stamp = options?.now ? options.now() : Date.now();
+  let quarantinedDir = path.join(profile, `${CURRENT_NATIVE_DIRECTORY}-incomplete-${stamp}`);
+  let suffix = 0;
+  while (await exists(quarantinedDir)) {
+    suffix += 1;
+    quarantinedDir = path.join(
+      profile,
+      `${CURRENT_NATIVE_DIRECTORY}-incomplete-${stamp}-${suffix}`,
+    );
+  }
+  await rename(root, quarantinedDir);
+  return { quarantinedDir };
 }
 
 /** Never initialize over an old profile, even when its major happens to match. */
@@ -398,10 +455,12 @@ function run(
       { cwd, env, signal, timeout, maxBuffer: 1024 * 1024, windowsHide: true },
       (error, stdout, stderr) => {
         if (error) {
+          const detail = String(stderr || stdout || error.message);
           smokeLog(
-            `RAKAZO_DESKTOP_SMOKE command=${path.basename(args[0] ?? executable)} ${String(stderr || stdout || error.message).slice(-8000)}`,
+            `RAKAZO_DESKTOP_SMOKE command=${path.basename(args[0] ?? executable)} ${detail.slice(-8000)}`,
           );
-          reject(new Error("Native command failed.", { cause: error }));
+          const failure = extractMigrationFailure(error, detail);
+          reject(Object.assign(new Error("Native command failed.", { cause: error }), failure));
         } else resolve(stdout.trim());
       },
     );
@@ -530,6 +589,8 @@ function safeMessage(error: unknown, stage: BootStage) {
 export class NativeStackController {
   private stage: BootStage = "profile";
   private systemCode?: string;
+  private failureInfo: MigrationFailureInfo = {};
+  private failedAt?: string;
   private runtime: NativeRuntime | undefined;
   private pending: Promise<DesktopLocalStackState> | undefined;
   private cancellation: AbortController | undefined;
@@ -597,6 +658,10 @@ export class NativeStackController {
         worker: "unknown",
         stage: this.stage,
         systemCode: this.systemCode,
+        exitCode: this.failureInfo.exitCode,
+        sqlState: this.failureInfo.sqlState,
+        migrationName: this.failureInfo.migrationName,
+        occurredAt: this.failedAt,
       } as const;
     const apiPort = this.apiPort;
     const pgPort = this.pgPort;
@@ -665,9 +730,13 @@ export class NativeStackController {
     this.cancellation = controller;
     this.stage = "profile";
     this.systemCode = undefined;
+    this.failureInfo = {};
+    this.failedAt = undefined;
     const pending = this.boot(controller.signal)
       .catch(async (error: unknown) => {
         this.systemCode = bootSystemCode(error);
+        this.failureInfo = extractMigrationFailure(error);
+        this.failedAt = new Date().toISOString();
         await this.runtime?.stop().catch(() => undefined);
         this.update(
           controller.signal.aborted ? "idle" : "failed",
@@ -702,6 +771,7 @@ export class NativeStackController {
     this.stage = "profile";
     this.update("preparing");
     await archiveLegacy039Profile(this.input.profile);
+    await quarantineIncompleteFreshNativeRoot(this.input.profile);
     const currentRoot = path.join(this.input.profile, CURRENT_NATIVE_DIRECTORY);
     const receipt = await readLegacyUpgradeReceipt(currentRoot);
     if (receipt?.phase !== "verified") {
@@ -929,6 +999,7 @@ export class NativeStackController {
           migrationEnv,
           readySignal,
         );
+        await writePrivateFile(path.join(prepared.root, MIGRATE_COMPLETE_MARKER), "1");
         openDockerDesktop = output.split(/\r?\n/).includes("desktop-computer-host=docker");
       },
       api: {

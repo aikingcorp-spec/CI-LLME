@@ -1,5 +1,9 @@
 import { expect, it } from "vitest";
-import { bootSystemCode, redactSupportDiagnostics } from "./diagnostic-report.js";
+import {
+  bootSystemCode,
+  extractMigrationFailure,
+  redactSupportDiagnostics,
+} from "./diagnostic-report.js";
 
 it("copies version, platform, check statuses and the classified failure", () => {
   expect(
@@ -69,4 +73,34 @@ it("copies only recognized startup stages and operating-system codes", () => {
   expect(
     redactSupportDiagnostics({ stage: cause.message, systemCode: cause.message }),
   ).not.toContain(cause.message);
+});
+
+it("extracts and formats allowlisted migration failure metadata while rejecting secrets", () => {
+  const err = Object.assign(new Error("migrate failed"), { code: 1 });
+  const stderr =
+    'Migration 20261201120000_add_feedback failed with SQLSTATE: 42P01 for user secret@example.test token=sk-secret';
+  const failure = extractMigrationFailure(err, stderr);
+  expect(failure).toEqual({
+    exitCode: 1,
+    sqlState: "42P01",
+    migrationName: "20261201120000_add_feedback",
+  });
+  const report = redactSupportDiagnostics({
+    stage: "migrate",
+    supportId: "req-12345678",
+    occurredAt: "2026-12-03T15:00:00.000Z",
+    os: "win32",
+    arch: "x64",
+    osRelease: "10.0.26100",
+    ...failure,
+    lastError: "local-startup",
+  });
+  expect(report).toContain("Support ID: req-12345678");
+  expect(report).toContain("Exit code: 1");
+  expect(report).toContain("SQLSTATE: 42P01");
+  expect(report).toContain("Migration: 20261201120000_add_feedback");
+  expect(report).toContain("Timestamp: 2026-12-03T15:00:00.000Z");
+  expect(report).toContain("OS: win32/x64 (10.0.26100)");
+  expect(report).not.toContain("secret@example.test");
+  expect(report).not.toContain("sk-secret");
 });

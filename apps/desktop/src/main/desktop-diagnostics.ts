@@ -1,6 +1,8 @@
+import os from "node:os";
 import { app, net } from "electron";
 import type { DiagnosticError, LocalCheckResults } from "./diagnostic-report.js";
 import { redactSupportDiagnostics } from "./diagnostic-report.js";
+import { lastFirstRunRequestId } from "./first-run-email.js";
 import { t } from "./i18n.js";
 
 let lastError: DiagnosticError | null = null;
@@ -43,12 +45,18 @@ export function desktopDiagnostics(local: LocalCheckResults | null, localFailed 
   return {
     ...checks,
     supportText: redactSupportDiagnostics({
+      supportId: lastFirstRunRequestId(),
       stage: local?.stage,
       systemCode: local?.systemCode,
+      exitCode: local?.exitCode,
+      sqlState: local?.sqlState,
+      migrationName: local?.migrationName,
+      occurredAt: local?.occurredAt,
       ...checks,
       version: app.getVersion(),
       os: process.platform,
       arch: process.arch,
+      osRelease: os.release(),
       lastError: localFailed && !lastError ? "local-startup" : lastError,
     }),
   };
