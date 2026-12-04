@@ -7,7 +7,7 @@ import {
   REMOTE_DEVICE_CONFLICT,
   REMOTE_DEVICE_REVOKED,
 } from "@rakazo/contracts";
-import { bestEffort } from "@rakazo/logging";
+import { bestEffort, getLogger, outgoingCorrelationHeaders } from "@rakazo/logging";
 import type { BetterAuthPlugin } from "better-auth";
 import { APIError, createAuthEndpoint } from "better-auth/api";
 import { setSessionCookie } from "better-auth/cookies";
@@ -87,6 +87,18 @@ export async function issueIdentityProof(
     .sign(await importPKCS8(config.privateKey, "EdDSA"));
 }
 
+function classifyJoseFailure(error: { code?: string; claim?: string; reason?: string }): string {
+  if (error.code === "ERR_JWT_EXPIRED") return "clock_skew_or_expired";
+  if (error.code === "ERR_JWT_CLAIM_VALIDATION_FAILED") {
+    if (error.claim === "iat" || error.claim === "exp" || error.claim === "nbf") {
+      return "clock_skew";
+    }
+    return "claim_invalid";
+  }
+  if (error.code === "ERR_JWS_SIGNATURE_VERIFICATION_FAILED") return "signature_invalid";
+  return "proof_invalid";
+}
+
 export async function verifyIdentityProof(
   config: Extract<IdentityExchangeConfig, { kind: "local" }>,
   proof: string,
@@ -102,7 +114,16 @@ export async function verifyIdentityProof(
     clockTolerance: CLOCK_SKEW_SECONDS,
     requiredClaims: ["sub", "iat", "exp"],
   }).catch((error: unknown) => {
-    if (error instanceof errors.JOSEError) throw denied();
+    if (error instanceof errors.JOSEError) {
+      getLogger().warn("auth.identity_proof.rejected", {
+        "auth.step": "identity_proof",
+        "auth.reason": classifyJoseFailure(
+          error as { code?: string; claim?: string; reason?: string },
+        ),
+        "auth.jose_code": error.code,
+      });
+      throw denied();
+    }
     throw error;
   });
   if (
@@ -227,6 +248,7 @@ function centralAuth(local: Extract<IdentityExchangeConfig, { kind: "local" }>) 
       redirect: "error",
       signal: AbortSignal.timeout(15_000),
       headers: {
+        ...outgoingCorrelationHeaders(),
         "content-type": "application/json",
         origin: local.centralOrigin,
         ...extraHeaders,
@@ -244,7 +266,13 @@ function centralAuth(local: Extract<IdentityExchangeConfig, { kind: "local" }>) 
     });
     if (!response.ok) {
       const payload: unknown = await response.json().catch(() => null);
-      throw centralAuthError(path, response.status, isRecord(payload) ? payload.code : undefined);
+      const code = isRecord(payload) ? payload.code : undefined;
+      getLogger().warn("auth.central_exchange.rejected", {
+        "auth.step": path,
+        "http.status": response.status,
+        "auth.code": typeof code === "string" && /^[A-Z0-9_]{1,64}$/.test(code) ? code : "unknown",
+      });
+      throw centralAuthError(path, response.status, code);
     }
     return response;
   }

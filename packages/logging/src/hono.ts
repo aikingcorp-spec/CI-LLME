@@ -65,6 +65,6 @@ export function markRequestFailure(error: unknown): void {
 }
 
 function matchedRoute(path: string, routePath: string): string {
-  if (routePath && routePath !== "/*") return routePath;
+  if (routePath && routePath !== "/*" && !routePath.endsWith("/*")) return routePath;
   return path;
 }
