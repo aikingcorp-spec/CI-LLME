@@ -781,4 +781,30 @@ describe("setup", () => {
     expect(element("stack-phase").textContent).toBe(PL_MESSAGES["Downloading VNBot…"]);
     expect(element("stack-detail").textContent).toBe("Pobrano 3 MB");
   });
+
+  it("resets the OTP step and starts a new attempt when switching email A -> B", async () => {
+    const ui = await boot(null, ENGLISH, true);
+    const emailInput = element<HTMLInputElement>("setup-email");
+    const codeInput = element<HTMLInputElement>("setup-code");
+
+    emailInput.value = "a@example.test";
+    submitForm();
+    await flush();
+    expect(ui.sentEmails).toEqual(["a@example.test"]);
+    expect(codeInput.hidden).toBe(false);
+
+    codeInput.value = "123456";
+    emailInput.value = "b@example.test";
+    emailInput.dispatchEvent(new Event("input", { bubbles: true }));
+    await flush();
+
+    expect(codeInput.hidden).toBe(true);
+    expect(codeInput.value).toBe("");
+
+    submitForm();
+    await flush();
+    expect(ui.sentEmails).toEqual(["a@example.test", "b@example.test"]);
+    expect(ui.stagedCodes).toEqual([]);
+    expect(codeInput.hidden).toBe(false);
+  });
 });

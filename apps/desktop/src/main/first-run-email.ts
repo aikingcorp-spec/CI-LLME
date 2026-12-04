@@ -1,4 +1,5 @@
 /** First-run mailbox proof. The code and any session token stay in the main process. */
+import { randomUUID } from "node:crypto";
 import {
   EMAIL_NOT_INVITED,
   IDENTITY_EXCHANGE_REJECTED,
@@ -86,19 +87,40 @@ function authPath(authUrl: string, path: string): string {
   return `${centralAuthBase(authUrl)}${path}`;
 }
 
+const REQUEST_ID_RE = /^[A-Za-z0-9._-]{8,64}$/;
+let lastRequestId: string | undefined;
+
+export function lastFirstRunRequestId(): string | undefined {
+  return lastRequestId;
+}
+
+function recordRequestId(candidate: string | null | undefined): string {
+  if (candidate && REQUEST_ID_RE.test(candidate)) {
+    lastRequestId = candidate;
+    return candidate;
+  }
+  const generated = randomUUID();
+  lastRequestId = generated;
+  return generated;
+}
+
 async function postJson(
   fetchImpl: FirstRunFetch,
   url: string,
   body: unknown,
   headers: Record<string, string>,
 ): Promise<FirstRunResponse> {
-  return fetchImpl(url, {
+  const requestId = recordRequestId(headers["x-request-id"]);
+  const response = await fetchImpl(url, {
     method: "POST",
     redirect: "error",
     signal: AbortSignal.timeout(15_000),
-    headers: { "content-type": "application/json", ...headers },
+    headers: { "content-type": "application/json", "x-request-id": requestId, ...headers },
     body: JSON.stringify(body),
   });
+  const echoed = response.headers.get("x-request-id");
+  if (echoed && REQUEST_ID_RE.test(echoed)) lastRequestId = echoed;
+  return response;
 }
 
 /** The setup renderer only receives a fixed result, never an auth response or token. */
@@ -182,6 +204,7 @@ export function localSignInRequest(
 ): { url: string; init: RequestInit } {
   const code = parseFirstRunCode(staged.email, staged.code);
   const url = new URL(origin);
+  const requestId = recordRequestId(undefined);
   return {
     url: localSignInUrl(origin),
     init: {
@@ -189,7 +212,11 @@ export function localSignInRequest(
       credentials: "include",
       redirect: "error",
       signal: AbortSignal.timeout(15_000),
-      headers: { "content-type": "application/json", origin: url.origin },
+      headers: {
+        "content-type": "application/json",
+        "x-request-id": requestId,
+        origin: url.origin,
+      },
       body: JSON.stringify({ email: code.email, otp: code.code }),
     },
   };

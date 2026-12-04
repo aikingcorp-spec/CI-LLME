@@ -558,6 +558,15 @@
     void bridge.quit();
   });
 
+  function showEmailAddress() {
+    emailPhase = "address";
+    setupCode.value = "";
+    setupCodeLabel.hidden = true;
+    setupCode.hidden = true;
+    resendCode.hidden = true;
+    continueButton.textContent = t("Continue");
+  }
+
   function showEmailCode() {
     emailPhase = "code";
     panelEmail.hidden = false;
@@ -568,15 +577,28 @@
     resendCode.hidden = false;
   }
 
+  // Changing the email starts a fresh attempt and retires any in-flight request for the previous address.
+  setupEmail.addEventListener("input", () => {
+    if (!emailGate) return;
+    requestGeneration++;
+    if (emailPhase !== "address") {
+      showEmailAddress();
+    }
+    setStatus("");
+    setBusy(false);
+  });
+
   async function continueEmail() {
     if (bridge.email === undefined) {
       setStatus(t("Setup could not start. Quit VNBot and try again."), "error");
       return;
     }
+    const generation = ++requestGeneration;
     setBusy(true);
     try {
       if (emailPhase === "address") {
         const result = await bridge.email.send(setupEmail.value.trim());
+        if (generation !== requestGeneration) return;
         if (!result.ok) {
           setStatus(result.error ?? t("Could not reach that address."), "error");
           return;
@@ -587,6 +609,7 @@
         return;
       }
       const result = await bridge.email.stage(setupEmail.value.trim(), setupCode.value.trim());
+      if (generation !== requestGeneration) return;
       if (!result.ok) {
         setStatus(result.error ?? t("That code was not accepted."), "error");
         return;
@@ -600,9 +623,11 @@
       else if (firstRun) await runStack();
       else continueButton.focus();
     } catch {
-      setStatus(t("Could not reach that address."), "error");
+      if (generation === requestGeneration) {
+        setStatus(t("Could not reach that address."), "error");
+      }
     } finally {
-      setBusy(false);
+      if (generation === requestGeneration) setBusy(false);
     }
   }
 
