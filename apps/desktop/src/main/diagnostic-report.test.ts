@@ -78,7 +78,7 @@ it("copies only recognized startup stages and operating-system codes", () => {
 it("extracts and formats allowlisted migration failure metadata while rejecting secrets", () => {
   const err = Object.assign(new Error("migrate failed"), { code: 1 });
   const stderr =
-    'Migration 20261201120000_add_feedback failed with SQLSTATE: 42P01 for user secret@example.test token=sk-secret';
+    "Migration 20261201120000_add_feedback failed with SQLSTATE: 42P01 for user secret@example.test token=sk-secret";
   const failure = extractMigrationFailure(err, stderr);
   expect(failure).toEqual({
     exitCode: 1,

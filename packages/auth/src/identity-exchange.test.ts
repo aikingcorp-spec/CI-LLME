@@ -864,3 +864,33 @@ it("confirms identity on a computer with a code the issuer sends and checks", as
   // The issuer session that proved the code is closed again.
   expect(f.centralData.session).toHaveLength(0);
 });
+
+it.each([103, -103])(
+  "logs clock_skew reason for +/-103s skew (%ss) while preserving 401 policy",
+  async (skewSeconds) => {
+    const { createLogger, createTestSink, installLogger } = await import("@rakazo/logging");
+    const sink = createTestSink();
+    installLogger(createLogger({ service: "rakazo-auth-test", sinks: [sink] }));
+    const baseTime = new Date("2026-12-03T12:00:00.000Z");
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(baseTime);
+      const proof = await issueIdentityProof(issuer, source, {
+        device: local.deviceId,
+        nonce: "skew-nonce",
+      });
+      vi.setSystemTime(new Date(baseTime.getTime() + skewSeconds * 1000));
+      await expect(verifyIdentityProof(local, proof, "skew-nonce")).rejects.toMatchObject({
+        statusCode: 401,
+      });
+      const logged = sink.events.find((event) => event.message === "auth.identity_proof.rejected");
+      expect(logged).toMatchObject({
+        "auth.step": "identity_proof",
+        "auth.reason": expect.stringMatching(/^clock_skew/),
+      });
+      expect(JSON.stringify(logged)).not.toContain(source.email);
+    } finally {
+      vi.useRealTimers();
+    }
+  },
+);

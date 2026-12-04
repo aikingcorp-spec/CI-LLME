@@ -780,7 +780,9 @@ it("quarantines only provably incomplete fresh native-040 profiles and preserves
 
     // Half-initialized fresh profile without .migrate-complete and without user files is moved aside.
     const result = await quarantineIncompleteFreshNativeRoot(root, { now: () => 789 });
-    expect(result.quarantinedDir).toBe(path.join(root, `${CURRENT_NATIVE_DIRECTORY}-incomplete-789`));
+    expect(result.quarantinedDir).toBe(
+      path.join(root, `${CURRENT_NATIVE_DIRECTORY}-incomplete-789`),
+    );
     expect(await readdir(root)).toEqual([`${CURRENT_NATIVE_DIRECTORY}-incomplete-789`]);
   } finally {
     await rm(root, { recursive: true, force: true });
