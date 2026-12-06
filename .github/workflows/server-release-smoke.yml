@@ -1,0 +1,51 @@
+name: server-release-smoke
+on:
+  push:
+    branches: ["release/server-*"]
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-workspace
+        with:
+          filter: "@rakazo/updater..."
+      - run: |
+          mkdir -p "$RUNNER_TEMP/vnbot-server"
+          node infra/updater/scripts/package-customer-release.mjs aikingcorp-spec/ci-llme v0.6.1 "$RUNNER_TEMP/vnbot-server/docker-compose.yml"
+          cp infra/compose/restrict-computer-egress.sh "$RUNNER_TEMP/vnbot-server/computer-network.sh"
+      - name: Start
+        working-directory: ${{ runner.temp }}/vnbot-server
+        env:
+          VNBOT_DOMAIN: vnbot.localhost
+          VNBOT_OWNER_EMAIL: owner@example.test
+          SMTP_URL: smtp://mail.example.test:25
+          EMAIL_FROM: bot@example.test
+        run: |
+          set -euo pipefail
+          sudo bash computer-network.sh
+          docker compose up --detach --wait --wait-timeout 480
+          curl --insecure --fail --retry 12 --retry-connrefused --resolve vnbot.localhost:443:127.0.0.1 https://vnbot.localhost/ -o /tmp/vnbot-page
+          grep -iq vnbot /tmp/vnbot-page
+          docker compose exec -T api node -e "fetch('http://127.0.0.1:3100/health').then(r=>{if(!r.ok)process.exit(1)})"
+      - name: Logs
+        if: always()
+        working-directory: ${{ runner.temp }}/vnbot-server
+        env:
+          VNBOT_DOMAIN: vnbot.localhost
+          VNBOT_OWNER_EMAIL: owner@example.test
+          SMTP_URL: smtp://mail.example.test:25
+          EMAIL_FROM: bot@example.test
+        run: |
+          docker compose ps -a
+          docker compose logs --no-color --tail 150 api migrate worker web https supervisor
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: vnbot-server-v0.6.1
+          path: ${{ runner.temp }}/vnbot-server/
