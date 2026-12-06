@@ -19,7 +19,7 @@ test("the public domain serves the web app and only the supervisor sees Docker",
     ["https"],
   );
   assert.equal(services.api.environment.SIGNUP_ALLOWLIST.includes("VNBOT_OWNER_EMAIL"), true);
-  assert.equal(services.api.environment.AUTH_PASSWORD_ENABLED, "false");
+  assert.equal(services.api.environment.AUTH_PASSWORD_ENABLED, "true");
   assert.deepEqual(
     Object.keys(services).filter((name) =>
       services[name].volumes?.some((v) => v.includes("/var/run/docker.sock")),
