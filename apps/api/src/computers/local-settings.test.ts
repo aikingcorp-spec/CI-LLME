@@ -100,4 +100,114 @@ describe("native computer host capability", () => {
     expect(fixture("docker").updateMany).not.toHaveBeenCalled();
     expect(fixture("none", true).updateMany).not.toHaveBeenCalled();
   });
+
+  it("blocks switching machine mode while a live booting claim is active", async () => {
+    const upsert = vi.fn(async () => ({}));
+    const computerUpdate = vi.fn(async () => ({}));
+    const app = new Hono();
+    mountLocalComputerHost(app, {
+      token,
+      sandboxProvider: "docker",
+      nativeHostBridge: true,
+      prisma: {
+        deploymentSettings: { upsert, updateMany: vi.fn(async () => ({ count: 0 })) },
+        user: { findFirst: async () => ({ id: "owner-1" }) },
+        $transaction: (work: (tx: unknown) => unknown) =>
+          work({
+            deploymentSettings: {
+              findUnique: async () => ({ computerHost: "docker" }),
+              upsert,
+            },
+            computer: {
+              findMany: async () => [
+                {
+                  id: "comp-1",
+                  scopeKey: "space:s1",
+                  scope: "space",
+                  spaceId: "s1",
+                  kind: "docker",
+                  state: "booting",
+                  updatedAt: new Date(Date.now() - 30_000),
+                  maintenanceId: null,
+                  controlLeaseExpiresAt: null,
+                  executionLeases: [],
+                },
+              ],
+              update: computerUpdate,
+            },
+          }),
+      } as never,
+    });
+    const res = await app.request(LOCAL_COMPUTER_HOST_PATH, {
+      method: "POST",
+      headers: { [LOCAL_SETTINGS_TOKEN_HEADER]: token },
+      body: '{"computerHost":"this-mac"}',
+    });
+    expect(res.status).toBe(409);
+    expect(upsert).not.toHaveBeenCalled();
+    expect(computerUpdate).not.toHaveBeenCalled();
+  });
+
+  it("reclaims an abandoned stale booting row without live leases when switching machine mode", async () => {
+    const upsert = vi.fn(async () => ({}));
+    const computerUpdate = vi.fn(async () => ({ id: "comp-1" }));
+    const computerCreate = vi.fn(async () => ({ id: "comp-2" }));
+    const botUpdateMany = vi.fn(async () => ({ count: 1 }));
+    const app = new Hono();
+    mountLocalComputerHost(app, {
+      token,
+      sandboxProvider: "docker",
+      nativeHostBridge: true,
+      prisma: {
+        deploymentSettings: { upsert, updateMany: vi.fn(async () => ({ count: 0 })) },
+        user: { findFirst: async () => ({ id: "owner-1" }) },
+        $transaction: (work: (tx: unknown) => unknown) =>
+          work({
+            deploymentSettings: {
+              findUnique: async () => ({ computerHost: "docker" }),
+              upsert,
+            },
+            computer: {
+              findMany: async () => [
+                {
+                  id: "comp-1",
+                  scopeKey: "space:s1",
+                  scope: "space",
+                  spaceId: "s1",
+                  kind: "docker",
+                  state: "booting",
+                  updatedAt: new Date(Date.now() - 10 * 60_000),
+                  maintenanceId: null,
+                  controlLeaseExpiresAt: null,
+                  executionLeases: [],
+                },
+              ],
+              findUnique: async () => null,
+              update: computerUpdate,
+              create: computerCreate,
+            },
+            bot: { updateMany: botUpdateMany },
+          }),
+      } as never,
+    });
+    const res = await app.request(LOCAL_COMPUTER_HOST_PATH, {
+      method: "POST",
+      headers: { [LOCAL_SETTINGS_TOKEN_HEADER]: token },
+      body: '{"computerHost":"this-mac"}',
+    });
+    expect(res.status).toBe(200);
+    expect(computerUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: "comp-1" },
+        data: expect.objectContaining({
+          scopeKey: "inactive:docker:space:s1",
+          state: "stopped",
+        }),
+      }),
+    );
+    expect(botUpdateMany).toHaveBeenCalledWith({
+      where: { computerId: "comp-1" },
+      data: { computerId: "comp-2" },
+    });
+  });
 });

@@ -9,6 +9,17 @@ import type { Hono } from "hono";
 import { parse } from "hono/utils/cookie";
 import { readBoundedBody } from "../http/http-body.js";
 
+const STALE_LIFECYCLE_MS = 5 * 60_000;
+
+function isLiveLifecycleClaim(
+  row: { state: string; updatedAt?: Date | null },
+  now: number,
+): boolean {
+  if (row.state !== "booting" && row.state !== "suspending") return false;
+  if (!(row.updatedAt instanceof Date)) return true;
+  return now - row.updatedAt.getTime() < STALE_LIFECYCLE_MS;
+}
+
 export function validLocalSettingsToken(
   expected: string | undefined,
   supplied: string | undefined,
@@ -116,6 +127,7 @@ export function mountLocalComputerHost(
                 spaceId: true,
                 kind: true,
                 state: true,
+                updatedAt: true,
                 maintenanceId: true,
                 controlLeaseExpiresAt: true,
                 executionLeases: {
@@ -125,6 +137,7 @@ export function mountLocalComputerHost(
                 },
               },
             });
+            const now = Date.now();
             const kind =
               selected === "this-mac"
                 ? "desktop"
@@ -137,9 +150,8 @@ export function mountLocalComputerHost(
                   row.kind !== kind &&
                   (row.executionLeases.length > 0 ||
                     row.maintenanceId ||
-                    (row.controlLeaseExpiresAt && row.controlLeaseExpiresAt > new Date()) ||
-                    row.state === "booting" ||
-                    row.state === "suspending"),
+                    (row.controlLeaseExpiresAt && row.controlLeaseExpiresAt.getTime() > now) ||
+                    isLiveLifecycleClaim(row, now)),
               )
             )
               return false;
@@ -151,6 +163,9 @@ export function mountLocalComputerHost(
                 where: { id: current.id },
                 data: {
                   scopeKey: `inactive:${previous.computerHost}:${scopeKey}`,
+                  ...(current.state === "booting" || current.state === "suspending"
+                    ? { state: "stopped" }
+                    : {}),
                   screenUrl: null,
                   screenGeneration: { increment: 1 },
                 },
