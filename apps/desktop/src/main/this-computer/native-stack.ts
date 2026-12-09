@@ -821,7 +821,10 @@ export class NativeStackController {
       ...env,
       ...nativeHostComputerEnv(this.input.hostComputer),
     };
+    const logsDir = path.join(prepared.root, "logs");
+    const compileCacheDir = path.join(prepared.root, "compile-cache");
     const service = (
+      name: string,
       entry: string,
       ready: (readySignal: AbortSignal) => Promise<void>,
       onUnexpectedExit?: () => void,
@@ -830,12 +833,13 @@ export class NativeStackController {
         executable: node,
         args: [path.join(jsBundle, entry)],
         cwd: prepared.root,
-        env: serviceEnv,
+        env: { NODE_COMPILE_CACHE: compileCacheDir, ...serviceEnv },
         ready,
         onUnexpectedExit,
+        logFile: path.join(logsDir, `${name}.log`),
         startupTimeoutMs: FIRST_START_TIMEOUT_MS,
       });
-    const api = service("apps/api/dist/index.js", (readySignal) =>
+    const api = service("api", "apps/api/dist/index.js", (readySignal) =>
       poll(
         readySignal,
         async () =>
@@ -856,6 +860,7 @@ export class NativeStackController {
       screenProxySecret: prepared.secrets.screen,
     });
     const worker = service(
+      "worker",
       "apps/worker/dist/index.js",
       (readySignal) => poll(readySignal, () => workerHeartbeatIsFresh(this.workerHealth)),
       () => runtime.workerExited(),
@@ -872,12 +877,18 @@ export class NativeStackController {
       },
       supervisor: {
         start: async (signal) => {
+          if (ownedSupervisor) {
+            await ownedSupervisor.start(signal);
+            return;
+          }
           const managedSupervisor = await startManagedSupervisor({
             openDockerDesktop,
             onOpeningDocker: () => {
               this.update("preparing", "Đang mở Docker…");
             },
             onMemoryWarning: () => this.input.notify?.("Máy bot sắp dùng hết 2 GB RAM."),
+            onUnexpectedExit: () => runtime.supervisorExited(),
+            logFile: path.join(logsDir, "supervisor.log"),
             bundle: jsBundle,
             node,
             cwd: prepared.root,

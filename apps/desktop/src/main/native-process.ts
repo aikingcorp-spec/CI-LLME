@@ -1,8 +1,62 @@
 import type { ChildProcess } from "node:child_process";
 import { spawn } from "node:child_process";
-import { closeSync, openSync, rmSync } from "node:fs";
+import {
+  appendFileSync,
+  closeSync,
+  mkdirSync,
+  openSync,
+  renameSync,
+  rmSync,
+  statSync,
+} from "node:fs";
 import path from "node:path";
 import type { NativeRuntimeService } from "./native-runtime.js";
+
+const PROCESS_LOG_MAX_BYTES = 2 * 1024 * 1024;
+const SENSITIVE_LOG_PATTERNS: ReadonlyArray<[RegExp, string]> = [
+  [/\b(Bearer\s+)[A-Za-z0-9._~+/=-]{8,}/gi, "$1[REDACTED]"],
+  [
+    /((?:authorization|cookie|set-cookie|token|secret|password|otp|code)["']?\s*[:=]\s*["']?)[^\s"',;}{]+/gi,
+    "$1[REDACTED]",
+  ],
+  [/\bsk-[A-Za-z0-9_-]{12,}\b/g, "[REDACTED_KEY]"],
+];
+
+/** Strips tokens, cookies, and OTP secrets before persisting native child logs. */
+export function redactProcessLogChunk(chunk: string): string {
+  let redacted = chunk;
+  for (const [pattern, replacement] of SENSITIVE_LOG_PATTERNS) {
+    redacted = redacted.replace(pattern, replacement);
+  }
+  return redacted;
+}
+
+function attachRedactedLogWriter(child: ChildProcess, requestedFile: string): void {
+  try {
+    mkdirSync(path.dirname(requestedFile), { recursive: true });
+    const activeFile = serverLog(requestedFile);
+    const writeChunk = (raw: Buffer | string) => {
+      try {
+        try {
+          if (statSync(activeFile).size >= PROCESS_LOG_MAX_BYTES) {
+            const rotated = `${activeFile}.1`;
+            rmSync(rotated, { force: true });
+            renameSync(activeFile, rotated);
+          }
+        } catch {
+          // File may not exist yet before the first write.
+        }
+        appendFileSync(activeFile, redactProcessLogChunk(String(raw)), "utf8");
+      } catch {
+        // Logging failures must never crash or block desktop startup.
+      }
+    };
+    child.stdout?.on("data", writeChunk);
+    child.stderr?.on("data", writeChunk);
+  } catch {
+    // Logging setup failures must never block starting the native process.
+  }
+}
 
 /** Executables and environment come from the desktop composition root, never chat input. */
 export function createNativeProcess(input: {
@@ -13,6 +67,8 @@ export function createNativeProcess(input: {
   ready(signal: AbortSignal): Promise<void>;
   onMessage?: (value: unknown) => void;
   onUnexpectedExit?: () => void;
+  /** Optional rotating redacted log destination for stdout/stderr (MB-05). */
+  logFile?: string;
   startupTimeoutMs?: number;
   stopTimeoutMs?: number;
 }): NativeRuntimeService {
@@ -29,17 +85,26 @@ export function createNativeProcess(input: {
     async start(signal) {
       if (owned) throw new Error("Native process already exists.");
       signal.throwIfAborted();
-      const output = smokeOutput(input);
+      const output = input.logFile ? ("pipe-log" as const) : smokeOutput(input);
+      const baseStdio =
+        output === "pipe-log"
+          ? (["ignore", "pipe", "pipe"] as const)
+          : output === "ignore"
+            ? (["ignore", "ignore", "ignore"] as const)
+            : output;
       const child = spawn(input.executable, input.args, {
         cwd: input.cwd,
         env: input.env,
         shell: false,
         windowsHide: true,
         stdio: input.onMessage
-          ? [...(output === "ignore" ? (["ignore", "ignore", "ignore"] as const) : output), "ipc"]
-          : output,
+          ? [...baseStdio, "ipc"]
+          : output === "ignore"
+            ? "ignore"
+            : [...baseStdio],
       });
-      if (output !== "ignore") closeSync(output[1]);
+      if (output !== "ignore" && output !== "pipe-log") closeSync(output[1]);
+      if (input.logFile) attachRedactedLogWriter(child, input.logFile);
       if (input.onMessage) child.on("message", input.onMessage);
       let resolveExit: () => void = () => {};
       const exited = new Promise<void>((resolve) => {

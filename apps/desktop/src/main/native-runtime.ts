@@ -21,6 +21,7 @@ export interface NativeRuntimeOptions {
   api: NativeRuntimeService;
   worker: NativeRuntimeService;
   onWorkerState?: (state: WorkerState) => void;
+  onSupervisorState?: (state: WorkerState) => void;
   /** Origin of the existing web server, including its API and websocket routing. */
   origin: string;
 }
@@ -54,6 +55,10 @@ export class NativeRuntime {
   private workerAttempts = 0;
   private workerReadyAt = 0;
   private workerState: WorkerState = "unhealthy";
+  private supervisorRecovery: { controller: AbortController; pending: Promise<void> } | undefined;
+  private supervisorAttempts = 0;
+  private supervisorReadyAt = 0;
+  private supervisorState: WorkerState = "unhealthy";
 
   constructor(options: NativeRuntimeOptions) {
     const url = new URL(options.origin);
@@ -79,6 +84,53 @@ export class NativeRuntime {
 
   workerStatus(): WorkerState {
     return this.workerState;
+  }
+
+  supervisorStatus(): WorkerState {
+    return this.supervisorState;
+  }
+
+  supervisorExited() {
+    if (!this.options.supervisor || (this.state !== "ready" && this.state !== "degraded")) return;
+    if (this.supervisorRecovery) return;
+    if (Date.now() - this.supervisorReadyAt >= WORKER_STABLE_MS) this.supervisorAttempts = 0;
+    const controller = new AbortController();
+    const pending = this.recoverSupervisor(controller.signal).finally(() => {
+      this.supervisorRecovery = undefined;
+    });
+    this.supervisorRecovery = { controller, pending };
+  }
+
+  private async recoverSupervisor(signal: AbortSignal) {
+    const supervisor = this.options.supervisor;
+    if (!supervisor) return;
+    this.publishSupervisor("restarting");
+    for (const delay of WORKER_RESTART_BACKOFF_MS.slice(this.supervisorAttempts)) {
+      try {
+        await abortableDelay(delay, signal);
+        await supervisor.stop();
+        signal.throwIfAborted();
+        this.supervisorAttempts++;
+        await supervisor.start(signal);
+        signal.throwIfAborted();
+        this.supervisorReadyAt = Date.now();
+        this.publishSupervisor("ready");
+        return;
+      } catch {
+        if (signal.aborted) return;
+      }
+    }
+    await supervisor.stop().catch((error) => {
+      smokeLog(
+        `RAKAZO_DESKTOP_SMOKE supervisor-stop=${error instanceof Error ? error.name : "unknown"}`,
+      );
+    });
+    if (!signal.aborted) this.publishSupervisor("unhealthy");
+  }
+
+  private publishSupervisor(state: WorkerState) {
+    this.supervisorState = state;
+    this.options.onSupervisorState?.(state);
   }
 
   workerExited() {
@@ -157,15 +209,19 @@ export class NativeRuntime {
     this.controller?.abort();
     const recovery = this.workerRecovery;
     recovery?.controller.abort();
+    const supervisorRecovery = this.supervisorRecovery;
+    supervisorRecovery?.controller.abort();
     this.state = "stopping";
     const pending = this.pending;
     const stopping = (async () => {
       await pending?.catch(() => undefined);
       await recovery?.pending;
+      await supervisorRecovery?.pending;
       try {
         await this.cleanup();
         this.state = "stopped";
         this.workerState = "unhealthy";
+        this.supervisorState = "unhealthy";
       } catch {
         this.state = "failed";
         throw new Error("Native runtime cleanup failed.");
@@ -198,6 +254,9 @@ export class NativeRuntime {
         this.options.onStartStage?.("supervisor");
         smokeLog("RAKAZO_DESKTOP_SMOKE service=supervisor");
         await this.startService(this.options.supervisor, signal);
+        this.supervisorAttempts = 0;
+        this.supervisorReadyAt = Date.now();
+        this.supervisorState = "ready";
       }
       this.options.onStartStage?.("api");
       smokeLog("RAKAZO_DESKTOP_SMOKE service=api");
