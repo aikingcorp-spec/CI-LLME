@@ -94,6 +94,7 @@ import { encryptStoredOAuthTokens, openIdToken, sealIdToken } from "./token-stor
 
 export { hashPassword, verifyPassword } from "better-auth/crypto";
 export { agentImportEmail } from "./agent-import-email.js";
+export { checkBreachedPassword } from "./breached-password.js";
 export type { DirectoryAccountChange } from "./directory.js";
 export { createDirectory } from "./directory.js";
 export {

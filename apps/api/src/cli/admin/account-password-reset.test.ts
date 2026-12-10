@@ -15,7 +15,6 @@ function createFakePrisma(options: { hasCredential?: boolean; sessionsRevoked?: 
   const accountUpdateMany = vi.fn().mockResolvedValue({ count: options.hasCredential ? 1 : 0 });
   const accountCreate = vi.fn().mockResolvedValue({ id: "acc_1" });
   const sessionDeleteMany = vi.fn().mockResolvedValue({ count: options.sessionsRevoked ?? 2 });
-  const pageAppDeleteMany = vi.fn().mockResolvedValue({ count: 1 });
   const verificationDeleteMany = vi.fn().mockResolvedValue({ count: 1 });
   const userDeviceFindMany = vi.fn().mockResolvedValue([{ id: "dev_1" }]);
   const userDeviceUpdateMany = vi.fn().mockResolvedValue({ count: 1 });
@@ -25,7 +24,6 @@ function createFakePrisma(options: { hasCredential?: boolean; sessionsRevoked?: 
     $executeRaw: executeRaw,
     account: { updateMany: accountUpdateMany, create: accountCreate },
     session: { deleteMany: sessionDeleteMany },
-    pageApp: { deleteMany: pageAppDeleteMany },
     verification: { deleteMany: verificationDeleteMany },
     userDevice: { findMany: userDeviceFindMany, updateMany: userDeviceUpdateMany },
   };
@@ -42,7 +40,6 @@ function createFakePrisma(options: { hasCredential?: boolean; sessionsRevoked?: 
     accountUpdateMany,
     accountCreate,
     sessionDeleteMany,
-    pageAppDeleteMany,
     verificationDeleteMany,
     userDeviceFindMany,
     userDeviceUpdateMany,
@@ -154,7 +151,6 @@ describe("resetAccountPassword", () => {
     });
     expect(await verifyPassword({ hash: created.password, password })).toBe(true);
     expect(db.sessionDeleteMany).toHaveBeenCalledWith({ where: { userId: "user_1" } });
-    expect(db.pageAppDeleteMany).toHaveBeenCalledWith({ where: { userId: "user_1" } });
     expect(db.verificationDeleteMany).toHaveBeenCalledWith({ where: { value: "user_1" } });
     expect(db.userDeviceUpdateMany).toHaveBeenCalledWith({
       where: { id: { in: ["dev_1"] }, revokedAt: null },

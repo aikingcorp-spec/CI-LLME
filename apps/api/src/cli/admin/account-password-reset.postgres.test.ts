@@ -35,7 +35,7 @@ function runCli(
 }
 
 dbTests("operator account password reset", () => {
-  it("upserts credential, revokes sessions and page apps, records events, and validates input", async () => {
+  it("upserts credential, revokes sessions, records events, and validates input", async () => {
     const db = createDb(databaseUrl!);
     const prisma = asSystem(db.prisma);
     const id = randomUUID();
@@ -46,23 +46,6 @@ dbTests("operator account password reset", () => {
       await prisma.user.create({ data: { id, email, name: "Fixture" } });
       const { spaceId } = await bootstrapUserSpace(prisma, { id });
       const { organizationId } = await prisma.space.findUniqueOrThrow({ where: { id: spaceId } });
-      const page = await prisma.page.create({
-        data: {
-          id: randomUUID(),
-          spaceId,
-          title: "Fixture Page",
-          userId: id,
-        },
-      });
-      await prisma.pageApp.create({
-        data: {
-          id: randomUUID(),
-          pageId: page.id,
-          userId: id,
-          spaceId,
-          tokenHash: randomUUID(),
-        },
-      });
       await prisma.session.create({
         data: {
           id: randomUUID(),
@@ -107,7 +90,6 @@ dbTests("operator account password reset", () => {
         await verifyPassword({ hash: createdAccount.password!, password: firstPassword }),
       ).toBe(true);
       expect(await prisma.session.count({ where: { userId: id } })).toBe(0);
-      expect(await prisma.pageApp.count({ where: { userId: id } })).toBe(0);
 
       // --generate by userId updates the existing credential row in place (no duplicate).
       await prisma.session.create({
