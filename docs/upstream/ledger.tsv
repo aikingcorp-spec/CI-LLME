@@ -8,3 +8,16 @@ ac6b485421a411f6518994c35c6de7d5b13a0c6e	6773	taken	lấy vào 0.6.0, trước k
 d79c4190ac573a9cc22326170cda580e973ebb7e	6988	taken	lấy vào 0.6.0, trước khi repo public
 e454e811825b2f1b53c3700d9fd6776c6d2d6a3e	6493	taken	lấy vào 0.6.0, trước khi repo public
 f45719f107e42076b39d8bb251d572c2ee02b416	6777	taken	lấy vào 0.6.0, trước khi repo public
+3a4f73c5ad0c39eb2d9df45be60c25a48057c32f	7494	adapted	VNBot đã tự nâng ws và tar; chỉ lấy phần minimatch 11.0.10
+030c155473f32b9e071b3537d9aa07a885da8c80	7565	skipped	vá tar 7, VNBot đã ép tar 8.0.2
+406fc91552338c87aea2eec4151aca276acdba4e	7589	deferred	chuyển sang tar 8 kèm bản vá Daytona SDK và node-gyp; VNBot đã ép tar 8 mà chưa có hai bản vá này, cần kiểm Daytona và build native
+07e65cfe796f7aaf503d2d47838552f6f9ad57a9	7531	adapted	chỉ lấy thời gian chờ mỗi địa chỉ; VNBot chưa có cấu hình proxy dùng chung
+ac2ae45f19451b82d4b2ae69a0ee0c62a967e91e	7547	adapted	VNBot chưa có transport gateway mới; Agent kết nối trực tiếp trong mạng riêng cũng được chờ 2 giây
+2ba8ede1047fb1889490b4aa32d502cccb16f47b	7585	adapted	giữ retryStop của VNBot cho phần dừng máy theo hạn mức trả trước
+a73d8ef0f4dbce6facfac7a5195b2932f9d65f6d	7956	adapted	đường tải ảnh máy lần đầu của VNBot cũng đi qua send
+c4e3839bcda23c75f16efaaf2788299c20ae27e1	8059	adapted	chỉ thêm ca-certificates, không thêm font vẽ biểu đồ
+ace2b8925bc8dba3d62d1fdb8bc1dcedaf2d4f5e	8244	adapted	VNBot luôn chuyển tiếp elicitation; bỏ phần sửa test ACP và tool recovery vì VNBot không có
+ee7ddffd9fd275ff7c5080698a4eb3d391079bca	8365	adapted	thêm checkBreachedPassword; bỏ thu hồi page app cho tới khi lấy #6955
+33ff6a314366c8ca8fa5478807664ab213ef157a	8003	deferred	cần #7614 (bot chọn kết nối khi một nhà cung cấp có nhiều key) đi trước
+2c7c7d4628ca916a7e62ccb989046fa289de4d7b	8055	deferred	cần #7614 đi trước
+30b8f19b0ae018be3ab384c45490b82ab6cb248b	8399	deferred	nâng Hono và Better Auth bản thường, không có advisory mở ở bản VNBot đang dùng; Better Auth 1.7.18 lên 1.7.30 cần chạy test đăng nhập
