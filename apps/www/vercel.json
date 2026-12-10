@@ -44,7 +44,7 @@
     },
     {
       "source": "/github",
-      "destination": "https://github.com/aikingcorp-spec/VNbot-News",
+      "destination": "https://github.com/aikingcorp-spec/VNBot",
       "permanent": false
     },
     {

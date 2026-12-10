@@ -1,7 +1,7 @@
 blank_issues_enabled: true
 contact_links:
   - name: Security vulnerabilities
-    url: https://github.com/aikingcorp-spec/VNbot-News/security/advisories/new
+    url: https://github.com/aikingcorp-spec/VNBot/security/advisories/new
     about: Report security issues privately — do not open a public issue.
   - name: Hỗ trợ người dùng / User support
     url: https://vnbot.run/support/

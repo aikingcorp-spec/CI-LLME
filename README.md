@@ -7,11 +7,11 @@
 **Trợ lý AI làm việc thật cho người Việt: có máy tính riêng, nhớ việc, tự chạy theo lịch.**
 
 [![License: Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
-[![CI](https://github.com/aikingcorp-spec/VNbot-News/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/aikingcorp-spec/VNbot-News/actions/workflows/ci.yml)
+[![CI](https://github.com/aikingcorp-spec/VNBot/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/aikingcorp-spec/VNBot/actions/workflows/ci.yml)
 ![Version](https://img.shields.io/badge/version-0.6.1-brightgreen.svg)
 ![Platforms](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey.svg)
 
-[Tải về](https://vnbot.run) · [Hướng dẫn](https://vnbot.run/help) · [Kho bot](https://vnbot.run/kho-bot) · [Báo lỗi](https://github.com/aikingcorp-spec/VNbot-News/issues) · [English](#english)
+[Tải về](https://vnbot.run) · [Hướng dẫn](https://vnbot.run/help) · [Kho bot](https://vnbot.run/kho-bot) · [Báo lỗi](https://github.com/aikingcorp-spec/VNBot/issues) · [English](#english)
 
 </div>
 
@@ -46,7 +46,7 @@ Cần [Docker Desktop](https://www.docker.com/products/docker-desktop/) (Windows
 **1. Tải mã nguồn**
 
 ```bash
-git clone https://github.com/aikingcorp-spec/VNbot-News.git vnbot
+git clone https://github.com/aikingcorp-spec/VNBot.git vnbot
 cd vnbot
 cp .env.example .env
 ```
@@ -122,7 +122,7 @@ Quy ước code nằm trong [AGENTS.md](AGENTS.md) và [CONTRIBUTING.md](CONTRIB
 
 Mọi đóng góp đều được hoan nghênh: báo lỗi, đề xuất, dịch, sửa tài liệu hay gửi pull request.
 
-1. Mở [issue](https://github.com/aikingcorp-spec/VNbot-News/issues) để mô tả lỗi hoặc ý tưởng trước khi làm thay đổi lớn.
+1. Mở [issue](https://github.com/aikingcorp-spec/VNBot/issues) để mô tả lỗi hoặc ý tưởng trước khi làm thay đổi lớn.
 2. Fork repo, tạo nhánh, mỗi pull request chỉ làm một việc.
 3. Chạy `pnpm test` và `pnpm checks` trước khi gửi. Mô tả PR theo mẫu What / Why / Changes / Tested.
 

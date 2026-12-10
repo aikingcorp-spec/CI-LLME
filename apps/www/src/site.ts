@@ -10,7 +10,7 @@ export const CATALOG_URL =
   "https://rakazo-public.fsn1.your-objectstorage.com/integrations/catalog.json";
 export const GITHUB_URL = "https://github.com/elie222/rakazo";
 /** Stars and public GitHub buttons. This repository is news, not the installer feed. */
-export const PRODUCT_NEWS_URL = "https://github.com/aikingcorp-spec/VNbot-News";
+export const PRODUCT_NEWS_URL = "https://github.com/aikingcorp-spec/VNBot";
 /** Directory of VNBot desktop installers. Not a GitHub release. */
 export const PRODUCT_DESKTOP_URL = "https://dl.vnbot.run/desktop/";
 export const PRODUCT_HELP_URL = "https://vnbot.run/help/";

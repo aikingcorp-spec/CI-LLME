@@ -130,6 +130,6 @@ capability config, fixtures, logs, or snapshots; use the encrypted secret store 
 
 ## Contact
 
-- Vulnerabilities: report privately through [GitHub Security Advisories](https://github.com/aikingcorp-spec/VNbot-News/security/advisories/new); see [SECURITY.md](SECURITY.md).
+- Vulnerabilities: report privately through [GitHub Security Advisories](https://github.com/aikingcorp-spec/VNBot/security/advisories/new); see [SECURITY.md](SECURITY.md).
 - User questions: [vnbot.run/support](https://vnbot.run/support/).
-- Bugs and feature requests: [GitHub Issues](https://github.com/aikingcorp-spec/VNbot-News/issues).
+- Bugs and feature requests: [GitHub Issues](https://github.com/aikingcorp-spec/VNBot/issues).

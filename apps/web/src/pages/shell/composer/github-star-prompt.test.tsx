@@ -64,7 +64,7 @@ it("links the star action to the VNBot news repository", async () => {
   await send(6);
   await vi.waitFor(() => expect(prompt()).not.toBeNull());
   expect(prompt()?.querySelector("a")?.getAttribute("href")).toBe(
-    "https://github.com/aikingcorp-spec/VNbot-News",
+    "https://github.com/aikingcorp-spec/VNBot",
   );
 });
 

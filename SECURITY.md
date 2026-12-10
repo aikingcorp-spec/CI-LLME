@@ -2,7 +2,7 @@
 
 ## Reporting vulnerabilities
 
-Report privately through [GitHub Security Advisories](https://github.com/aikingcorp-spec/VNbot-News/security/advisories/new) ("Report a vulnerability" on the Security tab). Do not open public GitHub issues for security bugs.
+Report privately through [GitHub Security Advisories](https://github.com/aikingcorp-spec/VNBot/security/advisories/new) ("Report a vulnerability" on the Security tab). Do not open public GitHub issues for security bugs.
 
 Please include:
 

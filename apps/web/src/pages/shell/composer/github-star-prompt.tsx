@@ -5,7 +5,7 @@ import { Star } from "lucide-react";
 // Separate keys so a count written by another tab can never undo a dismissal.
 export const STAR_PROMPT_SENT_KEY = "rakazo.githubStarPrompt.sent";
 export const STAR_PROMPT_DISMISSED_KEY = "rakazo.githubStarPrompt.dismissed";
-const REPOSITORY_URL = "https://github.com/aikingcorp-spec/VNbot-News";
+const REPOSITORY_URL = "https://github.com/aikingcorp-spec/VNBot";
 const MESSAGES_BEFORE_ASKING = 5;
 const TOAST_ID = "github-star-prompt";
 

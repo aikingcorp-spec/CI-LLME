@@ -6,7 +6,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        For **security vulnerabilities**, report privately via [GitHub Security Advisories](https://github.com/aikingcorp-spec/VNbot-News/security/advisories/new) — do not use this form. See [SECURITY.md](https://github.com/aikingcorp-spec/VNbot-News/blob/main/SECURITY.md).
+        For **security vulnerabilities**, report privately via [GitHub Security Advisories](https://github.com/aikingcorp-spec/VNBot/security/advisories/new) — do not use this form. See [SECURITY.md](https://github.com/aikingcorp-spec/VNBot/blob/main/SECURITY.md).
 
   - type: textarea
     id: description

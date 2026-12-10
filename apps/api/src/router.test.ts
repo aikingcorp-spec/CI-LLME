@@ -948,7 +948,7 @@ describe("updater owner gate", () => {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
-          json: { repoUrl: "https://github.com/aikingcorp-spec/VNbot-News", branch: "main" },
+          json: { repoUrl: "https://github.com/aikingcorp-spec/VNBot", branch: "main" },
         }),
       }),
       { prefix: "/rpc", context: { actor } },
@@ -965,7 +965,7 @@ describe("updater owner gate", () => {
       targetTag: null,
       behindBy: 0,
     });
-    expect(JSON.stringify(body)).not.toMatch(/VNbot-News|elie222/i);
+    expect(JSON.stringify(body)).not.toMatch(/aikingcorp-spec|elie222/i);
   });
 });
 
