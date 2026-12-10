@@ -80,8 +80,8 @@ jobs:
           path: ${{ runner.temp }}/translation-catalogs
       - name: Push branch and open, or close, the PR
         env:
-          # The workflow token can neither open PRs nor start CI on what it pushes.
-          GH_TOKEN: ${{ secrets.GH_DEPENDENCY_UPDATES_PAT }}
+          # Fall back to the workflow token when a custom PAT secret is not configured.
+          GH_TOKEN: ${{ secrets.GH_DEPENDENCY_UPDATES_PAT || github.token }}
           # The runner context exists only at step level.
           PATCH_DIR: ${{ runner.temp }}/translation-catalogs
         run: |

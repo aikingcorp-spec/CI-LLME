@@ -5,6 +5,9 @@
   "relative": [
     ".github/scripts/staging-desktop-verify.mjs -> ../../apps/desktop/src/main/native-smoke.ts",
     ".github/scripts/staging-desktop-verify.mjs -> ../../apps/desktop/src/main/public-distribution.ts",
+    ".github/scripts/windows-upgrade-smoke.mjs -> ../../apps/desktop/src/main/native-process.ts",
+    ".github/scripts/windows-upgrade-smoke.mjs -> ../../apps/desktop/src/main/native-smoke.ts",
+    ".github/scripts/windows-upgrade-smoke.mjs -> ../../apps/desktop/src/main/postgres-ready.ts",
     "apps/api/src/account/account-deletion.postgres.test.ts -> ../../../../packages/adapters/src/storage/object-storage.test-support.js",
     "apps/api/src/auth/desktop-host-choice.postgres.test.ts -> ../../../../packages/testkit/src/index.js",
     "apps/api/src/auth/request-auth-queries.postgres.test.ts -> ../../../../packages/testkit/src/index.js",
