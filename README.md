@@ -6,7 +6,7 @@
 
 **Trợ lý AI làm việc thật cho người Việt: có máy tính riêng, nhớ việc, tự chạy theo lịch.**
 
-[![License: Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
+[![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue.svg)](LICENSE)
 [![CI](https://github.com/aikingcorp-spec/VNBot/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/aikingcorp-spec/VNBot/actions/workflows/ci.yml)
 ![Version](https://img.shields.io/badge/version-0.6.1-brightgreen.svg)
 ![Platforms](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey.svg)
@@ -19,7 +19,7 @@
 
 VNBot giúp chủ shop, doanh nghiệp nhỏ và người làm việc một mình có những con bot làm việc thật: trả lời khách, đọc mail, làm báo cáo, nhắn Telegram, dùng máy tính thay mình. Giao diện tiếng Việt trước, có English.
 
-Mã nguồn mở theo giấy phép Apache 2.0. Bạn có thể dùng bản cài sẵn, tự chạy trên máy chủ của mình bằng Docker, hoặc sửa và đóng góp.
+Mã nguồn mở theo giấy phép GNU AGPL-3.0. Bạn có thể dùng bản cài sẵn, tự chạy trên máy chủ của mình bằng Docker, hoặc sửa và đóng góp.
 
 ## Tính năng
 
@@ -132,7 +132,9 @@ Lỗi bảo mật xin **không** mở issue công khai; báo riêng theo [SECURI
 
 VNBot được xây dựng trên [Rakazo](https://github.com/elie222/rakazo), dự án mã nguồn mở theo giấy phép Apache 2.0. Cảm ơn các tác giả Rakazo. VNBot bổ sung giao diện tiếng Việt, kho bot, bản desktop cài sẵn và các tính năng cho người dùng Việt Nam.
 
-Phát hành theo [Apache License 2.0](LICENSE). Xem [NOTICE](NOTICE).
+VNBot phát hành theo [GNU Affero General Public License v3.0](LICENSE) (AGPL-3.0-only). Nói gọn: bạn được dùng, sửa và phân phối lại; nếu phân phối bản đã sửa, hoặc cho người khác dùng bản đã sửa qua mạng, bạn phải công khai mã nguồn của bản đó theo cùng giấy phép.
+
+Phần mã lấy từ Rakazo vẫn giữ giấy phép Apache 2.0 gốc ([LICENSE-APACHE](LICENSE-APACHE)). Chi tiết ghi công ở [NOTICE](NOTICE).
 
 ---
 
@@ -144,4 +146,4 @@ Phát hành theo [Apache License 2.0](LICENSE). Xem [NOTICE](NOTICE).
 - **Bring your own model**: ChatGPT, Claude, Gemini, local models and other compatible providers.
 - **Develop**: Node.js 24 and pnpm 12, then `pnpm install && pnpm dev`. Conventions are in [AGENTS.md](AGENTS.md) and [CONTRIBUTING.md](CONTRIBUTING.md).
 
-VNBot is built on [Rakazo](https://github.com/elie222/rakazo) and released under the [Apache License 2.0](LICENSE).
+VNBot is built on [Rakazo](https://github.com/elie222/rakazo) (Apache-2.0, see [LICENSE-APACHE](LICENSE-APACHE)). VNBot itself is released under the [GNU AGPL-3.0](LICENSE): if you distribute a modified version, or let others use one over a network, you must publish its source under the same license.

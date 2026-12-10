@@ -54,6 +54,7 @@ execFileSync(
     "turbo.json",
     "LICENSE",
     "NOTICE",
+    "LICENSE-APACHE",
   ],
   { cwd: root, stdio: "pipe" },
 );

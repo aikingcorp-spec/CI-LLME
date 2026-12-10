@@ -127,6 +127,7 @@ capability config, fixtures, logs, or snapshots; use the encrypted secret store 
 - Target the `main` branch.
 - Title and describe it as [AGENTS.md](AGENTS.md) says: a plain-sentence title, then What, Why, Changes and Tested (the PR template has the headings).
 - Link related issues when applicable.
+- By contributing, you agree that your contribution is licensed under the [GNU AGPL-3.0](LICENSE), the license of this repository.
 
 ## Contact
 
