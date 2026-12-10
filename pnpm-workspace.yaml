@@ -41,7 +41,7 @@ overrides:
   ws@>=7 <7.5.14: 7.5.14
   cross-spawn@>=7 <7.1.1: 7.1.1
   engine.io@<6.6.13: 6.6.13
-  minimatch@>=11 <11.0.7: 11.0.7
+  minimatch@>=11 <11.0.10: 11.0.10
   "@grpc/grpc-js@<1.14.5": 1.14.7
   "@opentelemetry/core@>=2 <2.8.0": 2.12.0
   # Vitest takes the API as an optional peer, so each API version installs its own vitest build.
