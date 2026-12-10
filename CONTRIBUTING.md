@@ -1,6 +1,6 @@
-# Contributing to Rakazo
+# Contributing to VNBot
 
-Thanks for helping improve Rakazo. Keep changes focused and testable.
+Thanks for helping improve VNBot. VNBot is based on [Rakazo](https://github.com/elie222/rakazo); changes that belong upstream are welcome there too. Keep changes focused and testable.
 
 ## Run locally
 
@@ -130,8 +130,6 @@ capability config, fixtures, logs, or snapshots; use the encrypted secret store 
 
 ## Contact
 
-| Address                                           | Use for                                               |
-| ------------------------------------------------- | ----------------------------------------------------- |
-| [security@rakazo.com](mailto:security@rakazo.com) | Vulnerabilities only — see [SECURITY.md](SECURITY.md) |
-| [support@rakazo.com](mailto:support@rakazo.com)   | User and support questions                            |
-| [elie@rakazo.com](mailto:elie@rakazo.com)         | Maintainer                                            |
+- Vulnerabilities: report privately through [GitHub Security Advisories](https://github.com/aikingcorp-spec/VNbot-News/security/advisories/new); see [SECURITY.md](SECURITY.md).
+- User questions: [vnbot.run/support](https://vnbot.run/support/).
+- Bugs and feature requests: [GitHub Issues](https://github.com/aikingcorp-spec/VNbot-News/issues).

@@ -2,7 +2,7 @@
 
 ## Reporting vulnerabilities
 
-Email **security@rakazo.com** only. Do not open public GitHub issues for security bugs.
+Report privately through [GitHub Security Advisories](https://github.com/aikingcorp-spec/VNbot-News/security/advisories/new) ("Report a vulnerability" on the Security tab). Do not open public GitHub issues for security bugs.
 
 Please include:
 
@@ -14,12 +14,12 @@ We will acknowledge your report and work on a fix. Please do not file a public i
 
 ## Other contact
 
-- General support: **support@rakazo.com**
-- Maintainer: **elie@rakazo.com**
+- General support: [vnbot.run/support](https://vnbot.run/support/)
+- A vulnerability that also affects upstream Rakazo: report it to Rakazo as well, following [its security policy](https://github.com/elie222/rakazo/blob/main/SECURITY.md).
 
 ## Scope
 
-This policy covers the Rakazo self-hosted product in **this repository**.
+This policy covers VNBot (desktop app, server and self-hosted Docker setup) in **this repository**.
 
 Out of scope:
 

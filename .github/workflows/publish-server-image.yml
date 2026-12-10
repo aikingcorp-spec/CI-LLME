@@ -125,7 +125,7 @@ jobs:
             image-sbom.json
           if-no-files-found: warn
       - name: Export the verified server for integration staging
-        if: matrix.name == 'app' && github.repository == 'aikingcorp-spec/CI-LLME' && startsWith(github.head_ref, 'ci/head-080-') && github.event.pull_request.head.repo.full_name == github.repository
+        if: matrix.name == 'app' && startsWith(github.head_ref, 'ci/head-080-') && github.event.pull_request.head.repo.full_name == github.repository
         env:
           IMAGE_ID: ${{ steps.image.outputs.imageid }}
           STAGING_TAG: vnbot-integration:${{ github.event.pull_request.head.sha }}
@@ -135,7 +135,7 @@ jobs:
           bash infra/compose/check-image.sh "$STAGING_TAG" linux/amd64
           docker save "$STAGING_TAG" | zstd -T2 -3 -o "$RUNNER_TEMP/vnbot-server-image.tar.zst"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        if: matrix.name == 'app' && github.repository == 'aikingcorp-spec/CI-LLME' && startsWith(github.head_ref, 'ci/head-080-') && github.event.pull_request.head.repo.full_name == github.repository
+        if: matrix.name == 'app' && startsWith(github.head_ref, 'ci/head-080-') && github.event.pull_request.head.repo.full_name == github.repository
         with:
           name: vnbot-server-image-${{ github.event.pull_request.head.sha }}
           path: ${{ runner.temp }}/vnbot-server-image.tar.zst

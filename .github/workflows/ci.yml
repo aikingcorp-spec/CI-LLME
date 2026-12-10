@@ -47,8 +47,7 @@ jobs:
   # GitHub's runners for Web E2E, native computer, publishing and deploys.
   tests:
     name: Tests
-    # The flat VNBot integration mirror has no Depot runner.
-    if: github.event_name == 'push' || (github.repository == 'aikingcorp-spec/CI-LLME' && startsWith(github.head_ref, 'ci/head-080-'))
+    # VNBot has no Depot runner, so pull requests run the suites here too.
     uses: ./.github/workflows/test-suites.yml
     with:
       runner: ubuntu-latest
@@ -127,7 +126,8 @@ jobs:
 
   publish-mobile-update:
     name: Publish compatible mobile update
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    # VNBot does not publish the mobile app yet; set this variable once it does.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.MOBILE_UPDATES_ENABLED == 'true'
     needs: tests
     runs-on: ubuntu-latest
     timeout-minutes: 20
