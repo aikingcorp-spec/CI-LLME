@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync
 import { FetchError } from "@boatdev/sdk";
 import type { AgentHomeStore, JobPublisher, SandboxProvider } from "@rakazo/adapter-kit";
 import {
+  RetryJobLaterError,
   SandboxDamagedError,
   SandboxDiskTooLargeError,
   SandboxProviderAccountError,
@@ -1733,6 +1734,33 @@ describe("monthly computer allowance", () => {
       spaceId: harness.computer.spaceId,
       leaseId: "lease",
     });
+  });
+
+  it("reports a paid stop that the computer refuses, before the stop job is retried", async () => {
+    const harness = idleHarness({
+      billsWhileRunning: true,
+      runningSince: new Date(now - 60_000),
+      backgroundWorkProbeCode: 0,
+      computerHours: 25,
+    });
+    harness.sandbox.stop.mockRejectedValue(
+      new SandboxUnresponsiveError("Boat sandbox did not reach archived"),
+    );
+
+    await expect(sleepComputerIfIdle(harness.deps, harness.computer.id, true)).rejects.toThrow(
+      RetryJobLaterError,
+    );
+
+    expect(harness.sandbox.stop).toHaveBeenCalledTimes(2);
+    expect(harness.computer.state).toBe("running");
+    expect(harness.prisma.message.create).toHaveBeenCalledOnce();
+    expect(harness.prisma.message.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          blocks: [expect.objectContaining({ text: expect.stringContaining("still running") })],
+        }),
+      }),
+    );
   });
 
   it("stops a computer whose allowance is spent even while a coding agent works", async () => {

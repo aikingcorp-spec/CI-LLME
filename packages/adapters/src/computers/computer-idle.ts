@@ -679,9 +679,10 @@ export async function sleepComputerIfIdle(
         where: ownClaim(),
         data: { ...(await disk), state: "running" },
       });
-      retryStop(undefined, rateLimitEnds(error));
+      // Report before retryStop, which throws for a paid stop and would skip it.
       if (kept.count === 1 && limitReached && cannotStop(error))
         await reportStuckComputer(deps, computer, error);
+      retryStop(undefined, rateLimitEnds(error));
       if (deferSleep(error, computer)) {
         if (error instanceof WorkspaceTooLargeError)
           await announceUnsavedHome(deps, computer, error);
@@ -744,9 +745,10 @@ export async function sleepComputerIfIdle(
       where: ownClaim(),
       data: { ...(await disk), state: "running" },
     });
-    retryStop(undefined, rateLimitEnds(error));
+    // Report before retryStop, which throws for a paid stop and would skip it.
     if (kept.count === 1 && limitReached && cannotStop(error))
       await reportStuckComputer(deps, computer, error);
+    retryStop(undefined, rateLimitEnds(error));
     if (deferSleep(error, computer)) {
       if (error instanceof WorkspaceTooLargeError) await announceUnsavedHome(deps, computer, error);
       return;
