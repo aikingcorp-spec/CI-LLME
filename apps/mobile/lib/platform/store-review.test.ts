@@ -4,7 +4,7 @@ const store = new Map<string, string>();
 const native = vi.hoisted(() => ({
   os: "ios",
   appState: "active",
-  appId: "com.rakazo.app" as string | null,
+  appId: "com.example.official" as string | null,
   module: {} as object | null,
   available: true,
   requestReview: vi.fn(async () => undefined),
@@ -44,7 +44,11 @@ vi.mock("expo-store-review", () => ({
   requestReview: native.requestReview,
 }));
 vi.mock("./open-url", () => ({ openExternalUrl: native.openUrl }));
-vi.mock("./store-update", () => ({ OFFICIAL_BUNDLE_ID: "com.rakazo.app" }));
+vi.mock("@rakazo/contracts", () => ({
+  MOBILE_STORE_BUNDLE_ID: "com.example.official",
+  IOS_APP_STORE_URL: "https://apps.apple.com/app/example/id12345",
+  ANDROID_APP_STORE_URL: "https://play.google.com/store/apps/details?id=com.example.official",
+}));
 
 const DAY = 24 * 60 * 60_000;
 const start = new Date(2026, 10, 2, 12).getTime();
@@ -76,7 +80,7 @@ describe("store review prompt", () => {
     Object.assign(native, {
       os: "ios",
       appState: "active",
-      appId: "com.rakazo.app",
+      appId: "com.example.official",
       module: {},
       available: true,
     });
@@ -193,12 +197,12 @@ describe("store review prompt", () => {
     const review = await load();
     review.openWriteReview();
     expect(native.openUrl).toHaveBeenLastCalledWith(
-      "https://apps.apple.com/app/rakazo/id6801531099?action=write-review",
+      "https://apps.apple.com/app/example/id12345?action=write-review",
     );
     native.os = "android";
     review.openWriteReview();
     expect(native.openUrl).toHaveBeenLastCalledWith(
-      "https://play.google.com/store/apps/details?id=com.rakazo.app",
+      "https://play.google.com/store/apps/details?id=com.example.official",
     );
     native.appId = "com.example.fork";
     expect(review.writeReviewUrl()).toBeNull();

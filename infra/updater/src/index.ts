@@ -60,7 +60,9 @@ export { applyStableUpdate } from "./schedule.js";
 
 import type { UpdaterConfig } from "./updater-logic.js";
 import {
+  checkImagePublishers,
   missingSecretAssignments,
+  readEnvAssignment,
   readTagState,
   resolveUpdaterConfig,
   scheduledImageEnvironment,
@@ -524,6 +526,12 @@ export function createUpdaterApp(
   ) {
     const decision = chooseUpdateStrategy(request);
     const envContents = await readEnvFile();
+    if (decision.strategy === "pull") {
+      checkImagePublishers(
+        readEnvAssignment(envContents, "RAKAZO_IMAGE"),
+        readEnvAssignment(envContents, "RAKAZO_COMPUTER_IMAGE"),
+      );
+    }
     const imageEnvironment = scheduled ? scheduledImageEnvironment(config, envContents) : undefined;
     const tags = readTagState(envContents);
     const checkout = await readCheckout();

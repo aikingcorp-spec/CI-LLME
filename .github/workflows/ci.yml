@@ -121,14 +121,15 @@ jobs:
       packages: write
       id-token: write
       attestations: write
-    secrets:
-      LEGACY_GHCR_TOKEN: ${{ secrets.LEGACY_GHCR_TOKEN }}
 
   publish-mobile-update:
     name: Publish compatible mobile update
     # VNBot does not publish the mobile app yet; set this variable once it does.
     if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.MOBILE_UPDATES_ENABLED == 'true'
     needs: tests
+    env:
+      RAKAZO_EXPO_PROJECT_ID: ${{ vars.VNBOT_EXPO_PROJECT_ID }}
+      RAKAZO_EXPO_OWNER: ${{ vars.VNBOT_EXPO_OWNER }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     concurrency:
@@ -153,7 +154,7 @@ jobs:
           # a published update for the current runtime, the commit that introduced the runtime
           # version anchors the diff, so a native change from an earlier push cannot escape it.
           runtime="$(jq -r .expo.version apps/mobile/app.json)"
-          project="$(jq -r .expo.extra.eas.projectId apps/mobile/app.json)"
+          project="${RAKAZO_EXPO_PROJECT_ID:?Configure the VNBot Expo project before publishing}"
           # The GraphQL API reports failures inside an HTTP 200 body, and transport failures
           # leave no body; ota-base.sh must not read either as "no published update".
           # Filter before limiting: updates for other runtimes must not hide this runtime's base.
@@ -215,7 +216,7 @@ jobs:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
         run: |
           if [[ -z "$EXPO_TOKEN" ]]; then
-            echo "Add an EXPO_TOKEN repository secret with access to the inbox-zero/rakazo Expo project." >&2
+            echo "Add an EXPO_TOKEN repository secret with access to the VNBot Expo project." >&2
             exit 1
           fi
 
@@ -294,7 +295,7 @@ jobs:
       queue: max
     environment:
       name: production
-      url: https://app.rakazo.com
+      url: https://app.vnbot.run
     permissions:
       contents: read
       id-token: write

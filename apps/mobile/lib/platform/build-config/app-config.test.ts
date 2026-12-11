@@ -4,11 +4,13 @@ import appConfig from "../../../app.config";
 
 beforeEach(() => {
   vi.stubEnv("EAS_BUILD_PROFILE", "production");
+  vi.stubEnv("EAS_BUILD", undefined);
   vi.stubEnv("EXPO_PUBLIC_API_URL", "https://app.example.com");
   vi.stubEnv("RAKAZO_IOS_BUNDLE_ID", undefined);
   vi.stubEnv("RAKAZO_APPLE_TEAM_ID", undefined);
   vi.stubEnv("RAKAZO_EXPO_PROJECT_ID", undefined);
   vi.stubEnv("RAKAZO_EXPO_OWNER", undefined);
+  vi.stubEnv("VNBOT_ANDROID_PACKAGE", undefined);
 });
 
 afterEach(() => {
@@ -55,6 +57,30 @@ describe("mobile app config", () => {
 
     expect(appConfig(context(existing))).toBe(existing);
     expect(appConfig(context(config))).toBe(config);
+  });
+
+  it.each([
+    ["android", "VNBOT_ANDROID_PACKAGE"],
+    ["ios", "RAKAZO_IOS_BUNDLE_ID"],
+  ])("requires owned identifiers on the %s release builder", (platform, key) => {
+    vi.stubEnv("EAS_BUILD", "true");
+    vi.stubEnv("EAS_BUILD_PLATFORM", platform);
+    expect(() => appConfig(context(config))).toThrow(/release build environment/);
+    vi.stubEnv("RAKAZO_EXPO_PROJECT_ID", "own-project");
+    vi.stubEnv(key, "com.rakazo.app");
+    expect(() => appConfig(context(config))).toThrow(/release build environment/);
+    vi.stubEnv(key, "com.example.owned");
+    expect(appConfig(context(config)).extra?.eas.projectId).toBe("own-project");
+  });
+
+  it("uses the distributor's Android application ID and preserves permissions", () => {
+    vi.stubEnv("VNBOT_ANDROID_PACKAGE", "com.example.owned");
+    expect(appConfig(context(config)).android).toEqual({
+      ...config.android,
+      package: "com.example.owned",
+    });
+    vi.stubEnv("VNBOT_ANDROID_PACKAGE", "bad-id");
+    expect(() => appConfig(context(config))).toThrow(/Android application ID/);
   });
 
   it("adds Android config when none exists", () => {
@@ -216,6 +242,20 @@ describe("mobile app config", () => {
     });
     expect(actual).not.toHaveProperty("owner");
     expect(upstream.ios?.bundleIdentifier).toBe("com.rakazo.app");
+  });
+
+  it("detaches a legacy Expo project even when the bundle ID is unchanged", () => {
+    const resolved = appConfig(
+      context({
+        ...config,
+        owner: "upstream",
+        extra: { eas: { projectId: "old-project" } },
+        updates: { url: "https://u.expo.dev/old-project" },
+      }),
+    );
+    expect(resolved.owner).toBeUndefined();
+    expect(resolved.extra?.eas?.projectId).toBeUndefined();
+    expect(resolved.updates).toEqual({ enabled: false });
   });
 
   it("points push tokens and OTA updates at a self-built app's own Expo project", () => {
