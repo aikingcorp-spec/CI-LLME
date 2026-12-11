@@ -29,6 +29,7 @@ import {
   nativeHostComputerEnv,
   prepareCurrentNativeLayout,
   readNativeDeviceConfig,
+  runNativeCommand,
   selectDesktopStack,
 } from "./native-stack.js";
 
@@ -746,4 +747,51 @@ it("enables curated stdio MCP commands per platform while honouring operator ove
     MCP_STDIO_ENABLED: "false",
     MCP_STDIO_ALLOWED_COMMANDS: "node",
   });
+});
+
+it("keeps a native command's output and exit in its log file, without credentials", async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), "native-command-"));
+  const logFile = path.join(dir, "migrate.log");
+  try {
+    await expect(
+      runNativeCommand(
+        process.execPath,
+        [
+          "-e",
+          "console.log('Applying migration 20261201_x'); console.error('Error: P3009 postgres://owner:s3cret-pass@127.0.0.1:5432/db'); process.exit(1)",
+        ],
+        dir,
+        process.env,
+        AbortSignal.timeout(30_000),
+        { logFile },
+      ),
+    ).rejects.toThrow("Native command failed.");
+    const log = await readFile(logFile, "utf8");
+    expect(log).toContain("Applying migration 20261201_x");
+    expect(log).toContain("Error: P3009");
+    expect(log).toContain("[exit code=1");
+    expect(log).not.toContain("s3cret-pass");
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+it("records in the log when a native command is cut off by its time limit", async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), "native-command-"));
+  const logFile = path.join(dir, "migrate.log");
+  try {
+    await expect(
+      runNativeCommand(
+        process.execPath,
+        ["-e", "console.log('started'); setTimeout(() => {}, 10_000)"],
+        dir,
+        process.env,
+        AbortSignal.timeout(30_000),
+        { timeoutMs: 500, logFile },
+      ),
+    ).rejects.toThrow("Native command failed.");
+    expect(await readFile(logFile, "utf8")).toContain("killed=true");
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
 });
