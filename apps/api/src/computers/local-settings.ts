@@ -1,5 +1,5 @@
 import { randomUUID, timingSafeEqual } from "node:crypto";
-import { sandboxKindCapabilities } from "@rakazo/adapters";
+import { isAbandonedLifecycleClaim, sandboxKindCapabilities } from "@rakazo/adapters";
 import { LOCAL_COMPUTER_HOST_PATH, LOCAL_SETTINGS_TOKEN_HEADER } from "@rakazo/contracts";
 import { LOCAL_SIGNUP_COOKIE, localSignupKey } from "@rakazo/core/node/local-signup";
 import type { PrismaClient } from "@rakazo/db";
@@ -9,15 +9,10 @@ import type { Hono } from "hono";
 import { parse } from "hono/utils/cookie";
 import { readBoundedBody } from "../http/http-body.js";
 
-const STALE_LIFECYCLE_MS = 5 * 60_000;
-
-function isLiveLifecycleClaim(
-  row: { state: string; updatedAt?: Date | null },
-  now: number,
-): boolean {
+/** A boot or suspend left behind by a crashed app must not block switching modes forever. */
+function isLiveLifecycleClaim(row: { state: string; updatedAt?: Date | null }, now: number) {
   if (row.state !== "booting" && row.state !== "suspending") return false;
-  if (!(row.updatedAt instanceof Date)) return true;
-  return now - row.updatedAt.getTime() < STALE_LIFECYCLE_MS;
+  return !isAbandonedLifecycleClaim(row.updatedAt, now);
 }
 
 export function validLocalSettingsToken(
