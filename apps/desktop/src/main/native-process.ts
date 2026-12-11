@@ -15,10 +15,12 @@ import type { NativeRuntimeService } from "./native-runtime.js";
 const PROCESS_LOG_MAX_BYTES = 2 * 1024 * 1024;
 const SENSITIVE_LOG_PATTERNS: ReadonlyArray<[RegExp, string]> = [
   [/\b(Bearer\s+)[A-Za-z0-9._~+/=-]{8,}/gi, "$1[REDACTED]"],
+  // Error codes (`code: 'ECONNREFUSED'`, `P3009`) stay readable: they are what the log is for.
   [
-    /((?:authorization|cookie|set-cookie|token|secret|password|otp|code)["']?\s*[:=]\s*["']?)[^\s"',;}{]+/gi,
+    /((?:authorization|cookie|set-cookie|token|secret|password|otp)["']?\s*[:=]\s*["']?)[^\s"',;}{]+/gi,
     "$1[REDACTED]",
   ],
+  [/(\b[a-z][a-z0-9+.-]*:\/\/[^:/@\s]+:)[^@\s]+@/gi, "$1[REDACTED]@"],
   [/\bsk-[A-Za-z0-9_-]{12,}\b/g, "[REDACTED_KEY]"],
 ];
 
@@ -35,18 +37,18 @@ function attachRedactedLogWriter(child: ChildProcess, requestedFile: string): vo
   try {
     mkdirSync(path.dirname(requestedFile), { recursive: true });
     const activeFile = serverLog(requestedFile);
+    let size = statSync(activeFile).size;
     const writeChunk = (raw: Buffer | string) => {
       try {
-        try {
-          if (statSync(activeFile).size >= PROCESS_LOG_MAX_BYTES) {
-            const rotated = `${activeFile}.1`;
-            rmSync(rotated, { force: true });
-            renameSync(activeFile, rotated);
-          }
-        } catch {
-          // File may not exist yet before the first write.
+        if (size >= PROCESS_LOG_MAX_BYTES) {
+          const rotated = `${activeFile}.1`;
+          rmSync(rotated, { force: true });
+          renameSync(activeFile, rotated);
+          size = 0;
         }
-        appendFileSync(activeFile, redactProcessLogChunk(String(raw)), "utf8");
+        const text = redactProcessLogChunk(String(raw));
+        appendFileSync(activeFile, text, "utf8");
+        size += Buffer.byteLength(text);
       } catch {
         // Logging failures must never crash or block desktop startup.
       }

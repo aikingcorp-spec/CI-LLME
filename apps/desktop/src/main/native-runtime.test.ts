@@ -280,6 +280,16 @@ describe("native cluster compatibility", () => {
     expect(cleaned).toContain("ok");
   });
 
+  it("keeps error codes but hides passwords in connection URLs in native process logs (MB-05)", () => {
+    const cleaned = redactProcessLogChunk(
+      "connect ECONNREFUSED code: 'ECONNREFUSED' Error: P3009 postgres://rakazo:hunter2-secret@127.0.0.1:5432/rakazo",
+    );
+    expect(cleaned).toContain("code: 'ECONNREFUSED'");
+    expect(cleaned).toContain("P3009");
+    expect(cleaned).not.toContain("hunter2-secret");
+    expect(cleaned).toContain("postgres://rakazo:[REDACTED]@127.0.0.1:5432/rakazo");
+  });
+
   it("restarts an unexpectedly exited supervisor with bounded backoff without restarting API/DB (MB-08)", async () => {
     vi.useFakeTimers();
     const supervisor = {
