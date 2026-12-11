@@ -21,10 +21,10 @@ import {
   runDocker,
 } from "./docker-cli.js";
 import { allocateLoopbackPort, usesLocalDaemon } from "./local-stack.js";
+import { nativeEnvironment } from "./native-environment.js";
 import type { NativeSandboxEnv } from "./native-sandbox-provider.js";
 import { detectNativeSandboxProvider } from "./native-sandbox-provider.js";
 import type { NativeSecrets } from "./native-stack.js";
-import { nativeEnvironment } from "./native-environment.js";
 
 const DOCKER_INFO_TIMEOUT_MS = 5_000;
 const SUPERVISOR_STARTUP_TIMEOUT_MS = 15_000;
