@@ -25,7 +25,10 @@ test("asks before using an app on the user's computer", async ({ page }, testInf
   const api = process.env.API_URL ?? "http://127.0.0.1:3110";
   await expect
     .poll(async () => {
-      const response = await page.request.get(`${api}/__e2e/user-device-requests`);
+      const response = await page.request.get(`${api}/__e2e/user-device-requests`, {
+        maxRetries: 1,
+      });
+      expect(response.ok()).toBe(true);
       const requests = (await response.json()) as Array<{
         request: { method: string; app?: string };
       }>;
