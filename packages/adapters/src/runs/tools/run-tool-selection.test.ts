@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { BUILTIN_AGENT_TOOL_NAMES, unavailableBuiltinToolReasons } from "./run-tool-selection.js";
+import {
+  BUILTIN_AGENT_TOOL_NAMES,
+  selectBuiltinToolsForRun,
+  unavailableBuiltinToolReasons,
+} from "./run-tool-selection.js";
 
 const none: { name: string }[] = [];
 
@@ -61,6 +65,27 @@ describe("unavailableBuiltinToolReasons", () => {
     );
   });
 
+  it("explains computer tools when no computer is configured while respecting higher-priority reasons", () => {
+    const reasons = unavailableBuiltinToolReasons(
+      {
+        groupId: null,
+        trigger: "user",
+        disabledBuiltinTools: ["read_file"],
+        computerAvailable: false,
+      },
+      none,
+    );
+
+    expect(reasons.shell).toBe(
+      "shell requires a computer, and this bot cannot use one in this run.",
+    );
+    expect(reasons.attach_file).toBe(
+      "attach_file requires a computer, and this bot cannot use one in this run.",
+    );
+    expect(reasons.read_file).toBe("read_file is turned off for this bot.");
+    expect(reasons).not.toHaveProperty("web_search");
+  });
+
   it("gives no reason to a tool that was offered", () => {
     const reasons = unavailableBuiltinToolReasons(
       { groupId: "g", trigger: "tickets", disabledBuiltinTools: ["message_user"] },
@@ -80,4 +105,55 @@ describe("unavailableBuiltinToolReasons", () => {
     expect(reasons).not.toHaveProperty("not_a_tool");
     for (const name of Object.keys(reasons)) expect(BUILTIN_AGENT_TOOL_NAMES.has(name)).toBe(true);
   });
+});
+
+it("keeps credential and wallet tools without directing a computerless run to the desktop", () => {
+  const tools = (computerAvailable: boolean) =>
+    selectBuiltinToolsForRun({
+      computerAvailable,
+      graphicalToolsAllowed: computerAvailable,
+      paymentWalletEnabled: true,
+      groupId: null,
+      trigger: "user",
+      semanticMemoryEnabled: false,
+      messagingChannelRun: false,
+    });
+  const desktop = tools(true);
+  const withoutComputer = tools(false);
+  for (const name of ["request_secret", "generate_secret", "purchase_status"]) {
+    const tool = withoutComputer.find((item) => item.name === name);
+    expect(tool?.description).toBeTruthy();
+    expect(tool?.description).not.toMatch(/browser_act|request_takeover|shell commands/);
+    expect(tool?.inputSchema).toEqual(desktop.find((item) => item.name === name)?.inputSchema);
+  }
+  expect(desktop.find((item) => item.name === "request_secret")?.description).toContain(
+    "request_takeover",
+  );
+});
+
+it("hides bot computer tools when no computer is configured while keeping user computer and non-computer tools", () => {
+  const offered = selectBuiltinToolsForRun({
+    computerAvailable: false,
+    graphicalToolsAllowed: false,
+    pageBrowserAllowed: false,
+    groupId: null,
+    trigger: "user",
+    semanticMemoryEnabled: false,
+    messagingChannelRun: false,
+    userComputer: true,
+  }).map((tool) => tool.name);
+
+  for (const name of [
+    "shell",
+    "read_file",
+    "write_file",
+    "list_files",
+    "attach_file",
+    "render_plot",
+    "request_takeover",
+  ])
+    expect(offered).not.toContain(name);
+  expect(offered).toContain("web_search");
+  expect(offered).toContain("save_page");
+  expect(offered).toContain("user_computer_shell");
 });

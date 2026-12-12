@@ -23,7 +23,11 @@ import {
 import type { RunExecutorServices, RunHold } from "../lifecycle/run-attempt.js";
 import { completeRun } from "../lifecycle/run-complete.js";
 import { failRun, handoffEndedTurn, requeueRunAfterDatabaseOutage } from "../lifecycle/run-fail.js";
-import { followUpsOffered, offeredFleetTools } from "../tools/run-tool-selection.js";
+import {
+  COMPUTER_TOOL_NAMES,
+  followUpsOffered,
+  offeredFleetTools,
+} from "../tools/run-tool-selection.js";
 import { applyTool } from "../tools/run-tools.js";
 import { consumeRunEvents } from "./run-turn.js";
 import { claimRunSteering } from "./run-turn-images.js";
@@ -246,7 +250,9 @@ function modelTurnRequest(
                 .map((tool) => tool.name)
                 .filter((name) => !strategicBuiltins.some((tool) => tool.name === name)),
             )
-          : disabledBuiltinTools,
+          : turn.computer.computerAvailable
+            ? disabledBuiltinTools
+            : new Set([...disabledBuiltinTools, ...COMPUTER_TOOL_NAMES]),
       offeredFleetTools: offeredFleetTools(strategicBuiltins),
       followUpsOffered: followUpsOffered(strategicBuiltins, ownerStartedRun, run.trigger),
       backgroundHelpersAllowed: backgroundHelpersAllowed({
@@ -387,6 +393,7 @@ function modelTurnRequest(
         {
           messageId: currentTurnMessage?.id,
           hasImages: Boolean(currentTurnImages?.length),
+          computerAvailable: turn.computer.computerAvailable,
           resumeAnswerReplyContexts,
         },
       ),

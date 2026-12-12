@@ -84,14 +84,16 @@ export class ComputerBrowserProvider implements BrowserProvider {
     this.fake = new FakeBrowserProvider(fakeOptions);
   }
 
-  describe() {
+  describe(computer?: { kind: ComputerRef["kind"]; pageBrowser: boolean }) {
     return {
       id: "computer",
       contractVersion: "1",
       adapterVersion: "0.1.0",
       capabilities: {
         page: Boolean(
-          this.liveDriver || this.sandbox?.pageBrowser || this.sandbox?.describe().id === "fake",
+          this.liveDriver ||
+            (this.sandbox?.pageBrowser && (computer?.pageBrowser ?? true)) ||
+            (computer?.kind ?? this.sandbox?.describe().id) === "fake",
         ),
         refs: true,
         keyless: true,

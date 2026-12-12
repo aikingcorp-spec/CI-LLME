@@ -23,7 +23,9 @@ import {
 import { SKILL_TOOL_NAMES } from "../../tools/skill-tools.js";
 import {
   backgroundRunToolUnavailableReason,
+  computerUnavailableToolReason,
   createdRunToolUnavailableReason,
+  descriptionWithoutComputer,
   disabledBuiltinToolUnavailableReason,
   groupMessageBotUnavailableReason,
 } from "./run-tool-selection.prompt.js";
@@ -142,6 +144,8 @@ export function selectBuiltinToolsForRun(options: {
   /** A routine with its owner's computer: only OWN_PROMPT_ONLY_TOOLS. */
   ownPromptOnly?: boolean;
   meetingTranscriptsAvailable?: boolean;
+  /** False when the bot's computer provider is unavailable (e.g. SANDBOX_PROVIDER=none). */
+  computerAvailable?: boolean;
   graphicalToolsAllowed: boolean;
   /** Page browser tools need a graphical computer (Chrome), not model vision. */
   pageBrowserAllowed?: boolean;
@@ -197,11 +201,14 @@ export function selectBuiltinToolsForRun(options: {
     !options.groupId &&
     !options.messagingChannelRun;
   const emailMailbox = Boolean(options.emailInbox) || emailClaimOffered;
-  const builtins = options.historyMyChats
-    ? builtinAgentTools
-    : builtinAgentTools.map((tool) =>
-        tool.name === "search_history" ? searchHistoryThisChat : tool,
-      );
+  const builtins = builtinAgentTools.map((tool) => {
+    if (!options.historyMyChats && tool.name === "search_history") return searchHistoryThisChat;
+    if (options.computerAvailable === false) {
+      const description = descriptionWithoutComputer(tool.name);
+      if (description) return { ...tool, description };
+    }
+    return tool;
+  });
   return selectCloudAgentTools(
     selectMemoryTools(
       filterBuiltinToolsForRun(
@@ -223,6 +230,7 @@ export function selectBuiltinToolsForRun(options: {
   ).filter(
     (tool) =>
       !disabled.has(tool.name) &&
+      (options.computerAvailable !== false || !COMPUTER_TOOL_NAMES.has(tool.name)) &&
       (options.trigger !== "created" || CREATED_RUN_TOOL_NAMES.has(tool.name)) &&
       (options.trigger !== BACKGROUND_HELPER_TRIGGER || !SUBAGENT_HIDDEN_TOOLS.has(tool.name)) &&
       // A run nobody is watching is offered them too; its writes wait for the owner's approval.
@@ -288,6 +296,7 @@ export function unavailableBuiltinToolReasons(
     groupId: string | null;
     trigger: string;
     disabledBuiltinTools?: readonly string[];
+    computerAvailable?: boolean;
   },
   offered: readonly { name: string }[],
 ): Record<string, string> {
@@ -300,6 +309,8 @@ export function unavailableBuiltinToolReasons(
       reasons[name] = createdRunToolUnavailableReason(name);
     } else if (disabled.has(name)) {
       reasons[name] = disabledBuiltinToolUnavailableReason(name);
+    } else if (options.computerAvailable === false && COMPUTER_TOOL_NAMES.has(name)) {
+      reasons[name] = computerUnavailableToolReason(name);
     } else if (options.groupId && name === "message_bot") {
       reasons[name] = groupMessageBotUnavailableReason(offeredNames.has("handoff_to_bot"));
     } else if (isBackgroundRunTrigger(options.trigger) && BACKGROUND_DROPPED_TOOL_NAMES.has(name)) {
@@ -313,6 +324,22 @@ export const PAGE_BROWSER_TOOL_NAMES = new Set([
   "browser_navigate",
   "browser_snapshot",
   "browser_act",
+]);
+
+/** Built-in tools that run on, read from, or write to the bot's own computer. */
+export const COMPUTER_TOOL_NAMES: ReadonlySet<string> = new Set([
+  "computer_observe",
+  "computer_act",
+  ...PAGE_BROWSER_TOOL_NAMES,
+  "open_path",
+  "launch_app",
+  "list_files",
+  "read_file",
+  "write_file",
+  "shell",
+  "attach_file",
+  "render_plot",
+  "request_takeover",
 ]);
 
 export function filterPageBrowserTools<T extends { name: string }>(

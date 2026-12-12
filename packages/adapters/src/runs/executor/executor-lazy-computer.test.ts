@@ -1,4 +1,4 @@
-import type { AgentRunRequest, ComputerRef } from "@rakazo/adapter-kit";
+import type { AgentRunRequest, ComputerRef, SandboxProvider } from "@rakazo/adapter-kit";
 import {
   SandboxDamagedError,
   SandboxProviderAccountError,
@@ -10,8 +10,13 @@ import { COMPUTER_DAMAGED_ERROR, COMPUTER_START_FAILED_ERROR } from "@rakazo/con
 import { createLogger, createTestSink, installLogger } from "@rakazo/logging";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type * as ComputerLifecycleModule from "../../computers/computer-lifecycle.js";
+import { ConfiguredSandbox } from "../../computers/sandbox/configured-sandbox.js";
+import { ComputerBrowserProvider } from "../../computers/screens/computer-browser.js";
+import { FakeSandboxProvider } from "../../providers/computer/fake/fake-sandbox.js";
+import { NoneSandboxProvider } from "../../providers/computer/none/none-sandbox.js";
 import { VaultKeyUnavailableError } from "../../secrets/bot-secrets.js";
 import * as runMessages from "../assembly/run-messages.js";
+import { COMPUTER_TOOL_NAMES } from "../tools/run-tool-selection.js";
 import { createRunExecutor } from "./executor.js";
 
 const sink = createTestSink();
@@ -40,7 +45,15 @@ async function runRoutine(
     takeover?: boolean;
     takeoverReleased?: boolean;
     native?: boolean;
+    provider?: SandboxProvider;
+    browser?: ComputerBrowserProvider;
+    vision?: boolean;
+    homeKey?: string;
+    disabledBuiltinTools?: string[];
     nativeUnavailable?: boolean;
+    noSandbox?: boolean;
+    nativeChoice?: boolean;
+    nativeBlocked?: boolean;
     toolFailure?: "abort" | "recover";
     attachments?: "file" | "image";
     steering?: boolean;
@@ -162,12 +175,13 @@ async function runRoutine(
         thinkingLevel: null,
         computerId: "computer-1",
         computerSwitching: false,
+        disabledBuiltinTools: options.disabledBuiltinTools,
         memoryScope: null,
         computer: {
           id: "computer-1",
           scope: "dedicated",
           kind: options.native ? "desktop" : "e2b",
-          homeKey: "home-1",
+          homeKey: options.homeKey ?? "home-1",
         },
       })),
       findUnique: vi.fn(async () => ({ name: "Assistant" })),
@@ -228,7 +242,7 @@ async function runRoutine(
     deploymentSettings: {
       findUnique: vi.fn(async () => ({
         defaultModelProvider: "openrouter",
-        defaultModelId: "deepseek/deepseek-v4-flash-0731",
+        defaultModelId: options.vision ? "openai/gpt-4o" : "deepseek/deepseek-v4-flash-0731",
       })),
     },
     taughtSkill: { findMany: vi.fn(async () => []) },
@@ -253,7 +267,15 @@ async function runRoutine(
     },
   };
   const sandbox = {
-    describe: () => ({ id: "e2b", capabilities: { graphical: false } }),
+    describe: () => ({
+      id: "e2b",
+      capabilities: {
+        graphical: false,
+        localModeBrowser: options.nativeChoice || options.nativeBlocked,
+      },
+    }),
+    provisionKind: options.nativeChoice || options.nativeBlocked ? async () => "none" : undefined,
+    canOfferComputer: async () => (options.nativeBlocked ? false : options.nativeChoice),
     environment: options.native
       ? vi.fn(async () => {
           if (options.nativeUnavailable) throw new Error("native app is closed");
@@ -286,7 +308,8 @@ async function runRoutine(
     prisma: withEmptyModels(prisma),
     deploymentModelKey: "fake-deployment-key",
     runtime: { describe: () => ({ capabilities: { scripted: false } }), run: runtimeRun },
-    sandbox,
+    browser: options.browser,
+    sandbox: options.provider ?? (options.noSandbox ? new NoneSandboxProvider() : sandbox),
     home: { commit: vi.fn(async () => "fixture-revision") },
     memory: { read: async () => ({ documents: [] }) },
     memoryProviders: {
@@ -857,6 +880,123 @@ describe("run computer provisioning", () => {
     expect(finalizeRun).not.toHaveBeenCalled();
     expect(run.status).toBe("cancelled");
     expect(continueJobs(enqueue)).toEqual([]);
+  });
+
+  it.each([true, false])(
+    "uses the selected computer's graphical=%s in the runtime request",
+    async (graphical) => {
+      const primary = graphical ? new NoneSandboxProvider() : new FakeSandboxProvider();
+      const selected = new FakeSandboxProvider();
+      const descriptor = selected.describe();
+      vi.spyOn(selected, "describe").mockReturnValue({
+        ...descriptor,
+        id: "wuying",
+        capabilities: { ...descriptor.capabilities, graphical },
+      });
+      const provision = vi.spyOn(selected, "provision");
+      let connected = true;
+      const provider = new ConfiguredSandbox(
+        primary,
+        async () => ({ provider: "default", settings: null }),
+        {
+          loadOwn: async (home) =>
+            home === "home-1" && connected ? { provider: "wuying", values: {} } : null,
+          createProvider: async () => selected,
+        },
+      );
+      async function tools(homeKey: string, disabledBuiltinTools?: string[], vision = true) {
+        const { runtimeRun } = await runRoutine([], {
+          provider,
+          homeKey,
+          disabledBuiltinTools,
+          vision,
+        });
+        expect(provisionComputer).not.toHaveBeenCalled();
+        expect(provision).not.toHaveBeenCalled();
+        return runtimeRun.mock.calls[0]![0].tools.map((tool) => tool.name);
+      }
+
+      const offered = await tools("home-1");
+      expect(offered).toContain("shell");
+      expect(offered.includes("computer_observe")).toBe(graphical);
+      expect(offered.includes("computer_act")).toBe(graphical);
+      expect(offered).not.toContain("browser_navigate");
+      expect(await tools("home-1", ["computer_act"])).not.toContain("computer_act");
+
+      expect(await tools("home-1", [], false)).not.toContain("computer_observe");
+
+      const other = await tools("other-owner");
+      expect(other.includes("computer_observe")).toBe(!graphical);
+      expect(other.includes("browser_navigate")).toBe(!graphical);
+      connected = false;
+      expect(await tools("home-1")).toEqual(other);
+      connected = true;
+      expect(await tools("home-1")).toEqual(offered);
+    },
+  );
+
+  it("offers page tools on a graphical default only with a browser route", async () => {
+    const primary = new FakeSandboxProvider();
+    vi.spyOn(primary, "describe").mockReturnValue({ ...primary.describe(), id: "wuying" });
+    const provider = new ConfiguredSandbox(primary, async () => ({
+      provider: "default",
+      settings: null,
+    }));
+    const liveDriver = vi.fn();
+    for (const live of [false, true]) {
+      const browser = live
+        ? new ComputerBrowserProvider({ sandbox: provider, liveDriver })
+        : undefined;
+      const { runtimeRun } = await runRoutine([], { provider, browser, vision: true });
+      const names = runtimeRun.mock.calls[0]![0].tools.map((tool) => tool.name);
+      expect(names).toContain("computer_observe");
+      expect(names.includes("browser_navigate")).toBe(live);
+    }
+    expect(liveDriver).not.toHaveBeenCalled();
+    expect(provisionComputer).not.toHaveBeenCalled();
+  });
+
+  it("keeps the native first-use choice reachable before a computer is selected", async () => {
+    const { runtimeRun } = await runRoutine([], { nativeChoice: true });
+    const request = runtimeRun.mock.calls[0]![0];
+    expect(request.tools.map((tool) => tool.name)).toContain("shell");
+    expect(provisionComputer).not.toHaveBeenCalled();
+  });
+
+  it("does not offer the native bridge when this actor cannot use or choose it", async () => {
+    const { runtimeRun } = await runRoutine([], { nativeBlocked: true });
+    const request = runtimeRun.mock.calls[0]![0];
+    expect(request.tools.map((tool) => tool.name)).not.toContain("shell");
+    expect(provisionComputer).not.toHaveBeenCalled();
+  });
+
+  it("hides computer tools and prompts when the deployment uses NoneSandboxProvider", async () => {
+    const { finalizeRun, runtimeRun, toolResults } = await runRoutine(
+      [
+        { name: "shell", args: { command: "pwd" } },
+        { name: "render_plot", args: { spec: {} } },
+      ],
+      { noSandbox: true, attachments: "file" },
+    );
+
+    expect(provisionComputer).not.toHaveBeenCalled();
+    expect(finalizeRun).toHaveBeenCalledWith(expect.objectContaining({ outcome: "completed" }));
+    expect(toolResults).toEqual([
+      { error: "shell requires a computer, and this bot cannot use one in this run." },
+      {
+        error: "render_plot requires a computer, and this bot cannot use one in this run.",
+      },
+    ]);
+    const request = runtimeRun.mock.calls[0]?.[0] as AgentRunRequest;
+    const offeredNames = request.tools.map((tool) => tool.name);
+    for (const name of COMPUTER_TOOL_NAMES) expect(offeredNames).not.toContain(name);
+    expect(request.instructions).not.toContain("You have a persistent");
+    expect(request.instructions).not.toContain("Use the computer");
+    expect(request.instructions).not.toContain("private home");
+    expect(request.instructions).not.toContain("request_takeover");
+    expect(request.instructions).not.toContain("render_plot");
+    expect(request.instructions).not.toContain("When your shell commands need a secret value");
+    expect(request.prompt).not.toContain("Attachments will be copied");
   });
 });
 

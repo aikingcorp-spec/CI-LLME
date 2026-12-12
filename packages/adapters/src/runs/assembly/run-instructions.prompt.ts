@@ -249,8 +249,11 @@ function secretGuidance(disabled?: ReadonlySet<string>): string[] {
     const fill = builtinOffered(disabled, "browser_act")
       ? "; fill it with browser_act fill_secret, which only works on its site and its alsoOn sites"
       : "";
+    const shellSecret = builtinOffered(disabled, "shell")
+      ? " When your shell commands need a secret value, use request_secret with auth type command; it is exported as the environment variable that request_secret and list_secrets report."
+      : "";
     clauses.push(
-      `Use request_secret with a credential destination to save reusable API credentials, or with auth type login when the user wants a website login saved${fill}. When your shell commands need a secret value, use request_secret with auth type command; it is exported as the environment variable that request_secret and list_secrets report.`,
+      `Use request_secret with a credential destination to save reusable API credentials, or with auth type login when the user wants a website login saved${fill}.${shellSecret}`,
     );
   }
   if (builtinOffered(disabled, "request_secret") && builtinOffered(disabled, "browser_act")) {
@@ -278,7 +281,11 @@ function secretGuidance(disabled?: ReadonlySet<string>): string[] {
   }
   // Shell can still take a pasted credential after every secret tool is off.
   if (clauses.length > 0 || builtinOffered(disabled, "shell")) {
-    clauses.push("Never ask for a raw credential in chat or inject it into shell commands.");
+    clauses.push(
+      builtinOffered(disabled, "shell")
+        ? "Never ask for a raw credential in chat or inject it into shell commands."
+        : "Never ask for a raw credential in chat.",
+    );
   }
   return clauses;
 }
@@ -375,7 +382,7 @@ function toolUsageLine(parts: {
     webLookupClause(disabled),
     ...secretGuidance(disabled),
     builtinOffered(disabled, "connect_app")
-      ? "Use connect_app when an app needs connecting or the user asks to connect one, then wait for them."
+      ? "Use connect_app when an app needs connecting or the user asks to connect one. Wait for the user only if a connection card is pending."
       : undefined,
     builtinOffered(disabled, "remember")
       ? "Save lasting facts the user mentions about themselves, people they know, their work or decisions with remember in the same turn, even unasked: using a fact in your answer does not keep it. When the user sets an instruction or a state for a period (a pause until they're back, someone away until the 18th, nothing booked before the 20th), save it with until: the last date it holds, or the event that ends it. A detail of one task, such as a code, tracking number or budget, is not worth saving because it ends; save it only when asked. Each entry shows the date it was saved; work out relative dates from that. Remove a temporary entry as soon as the user lifts it or its event happens; dated ones drop out by themselves."
@@ -387,7 +394,7 @@ function toolUsageLine(parts: {
       : undefined,
     "Use destination_write only for connected destination records.",
   ].filter((clause): clause is string => Boolean(clause));
-  return `${parts.computerInstruction} ${clauses.join(" ")}`;
+  return [parts.computerInstruction, ...clauses].filter(Boolean).join(" ");
 }
 
 /** Names the apps a run reaches through plugin tools, so it uses them before browsing. */
@@ -489,7 +496,9 @@ export function userTurnInstructions(parts: {
     toolUsageLine(parts),
     parts.taskCatalogInstruction,
     parts.workspaceInstruction,
-    parts.agentEnvironmentInstruction,
+    builtinOffered(parts.disabledBuiltinTools, "shell")
+      ? parts.agentEnvironmentInstruction
+      : undefined,
     "A bot and a subagent are different. Never use both for the same request.",
     offeredBuiltinClause(
       parts.disabledBuiltinTools,

@@ -318,8 +318,8 @@ export class ConfiguredSandbox implements SandboxProvider {
     // next start provisions where Settings now says.
     throw sandboxNotFoundError("The computer's provider connection is no longer configured");
   }
-  private async target(homeKey?: string) {
-    const own = homeKey ? await this.ownSettings(homeKey) : null;
+  private async target(homeKey?: string, fresh = false) {
+    const own = homeKey ? await this.ownSettings(homeKey, fresh) : null;
     if (own) return this.providerFor(own, homeKey!);
     // An unreadable store must not stop every computer from starting: use the last settings read.
     await this.current().catch((error) => {
@@ -333,14 +333,31 @@ export class ConfiguredSandbox implements SandboxProvider {
     ).describe();
   }
 
+  async previewComputer(homeKey: string, context: AdapterContext) {
+    const target = await this.target(homeKey, true);
+    if (target.previewComputer) return target.previewComputer(homeKey, context);
+    const { id, capabilities } = target.describe();
+    return {
+      kind: (await target.provisionKind?.(homeKey, context)) ?? id,
+      graphical: capabilities.graphical,
+      pageBrowser: Boolean(this.pageBrowser && target.pageBrowser),
+      canOffer: await target.canOfferComputer?.(homeKey, context),
+    };
+  }
+
+  async canOfferComputer(homeKey: string, context: AdapterContext) {
+    if (!this.primary.describe().capabilities.localModeBrowser) return undefined;
+    return (await this.target(homeKey)).canOfferComputer?.(homeKey, context);
+  }
+
   async assertProvisionAllowed(homeKey: string, context: AdapterContext) {
     await (await this.target(homeKey)).assertProvisionAllowed?.(homeKey, context);
   }
 
-  async provisionKind(homeKey?: string): Promise<ComputerRef["kind"]> {
+  async provisionKind(homeKey?: string, context?: AdapterContext): Promise<ComputerRef["kind"]> {
     const target = await this.target(homeKey);
     if (target !== this.primary) return target.describe().id;
-    return (await this.primary.provisionKind?.(homeKey)) ?? this.primary.describe().id;
+    return (await this.primary.provisionKind?.(homeKey, context)) ?? this.primary.describe().id;
   }
 
   async provision(

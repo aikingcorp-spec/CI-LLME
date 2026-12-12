@@ -1,7 +1,21 @@
 import type { MessageBlock } from "@rakazo/contracts";
 import { expect, it, vi } from "vitest";
 import type { ExecutorDeps } from "../executor/executor-deps.js";
-import { loadCurrentTurnImages, withRecentTurnImages } from "./run-turn-images.js";
+import {
+  claimRunSteering,
+  loadCurrentTurnImages,
+  withRecentTurnImages,
+} from "./run-turn-images.js";
+
+const imageContext = {
+  operationId: "operation-1",
+  traceId: "trace-1",
+  spaceId: "space-1",
+  userId: "user-1",
+  botId: "bot-1",
+  runId: "run-1",
+  signal: new AbortController().signal,
+};
 
 it("sends a PNG labeled as JPEG with its actual type on the current turn and in history", async () => {
   const data = Buffer.from(
@@ -21,15 +35,7 @@ it("sends a PNG labeled as JPEG with its actual type on the current turn and in 
   const blocks: MessageBlock[] = [
     { kind: "image", artifactId: "art-1", mimeType: "image/jpeg", name: "photo.jpg" },
   ];
-  const context = {
-    operationId: "operation-1",
-    traceId: "trace-1",
-    spaceId: "space-1",
-    userId: "user-1",
-    botId: "bot-1",
-    runId: "run-1",
-    signal: new AbortController().signal,
-  };
+  const context = imageContext;
   const images = [{ name: "photo.jpg", mimeType: "image/png", data }];
   expect(await loadCurrentTurnImages(deps, blocks, context)).toEqual(images);
 
@@ -37,4 +43,53 @@ it("sends a PNG labeled as JPEG with its actual type on the current turn and in 
   expect(
     await withRecentTurnImages(deps, [message], [{ id: message.id, blocks }], context),
   ).toEqual([{ ...message, images }]);
+});
+
+it("skips workspace file queueing and instructions in claimRunSteering when no computer is configured", async () => {
+  const png = Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+    "base64",
+  );
+  const blocks: MessageBlock[] = [
+    {
+      kind: "file",
+      artifactId: "art-doc",
+      mimeType: "application/pdf",
+      name: "spec.pdf",
+      size: 1024,
+    },
+    { kind: "image", artifactId: "art-img", mimeType: "image/png", name: "shot.png" },
+  ];
+  const deps = {
+    events: {
+      claimSteering: vi.fn(async () => [
+        { id: "steer-1", messageId: "msg-steer", origin: "user", text: "See attached", blocks },
+      ]),
+    },
+    prisma: {
+      message: { findFirst: vi.fn(async () => null) },
+      artifact: {
+        findMany: vi.fn(async () => [
+          { id: "art-img", storageKey: "img.png", size: png.byteLength },
+        ]),
+      },
+    },
+    artifacts: { get: vi.fn(async () => png) },
+  } as unknown as ExecutorDeps;
+  const pendingTurnFiles: MessageBlock[][] = [];
+
+  const claimed = await claimRunSteering(
+    deps,
+    { threadId: "thread-1", botId: "bot-1", runId: "run-1", leaseOwner: "w-1", leaseFence: 1 },
+    [],
+    imageContext,
+    pendingTurnFiles,
+    { hasImages: false, computerAvailable: false },
+  );
+
+  expect(pendingTurnFiles).toEqual([]);
+  expect(claimed).toHaveLength(1);
+  expect(claimed[0]?.text).toBe("See attached");
+  expect(claimed[0]?.images).toEqual([{ name: "shot.png", mimeType: "image/png", data: png }]);
+  expect(claimed[0]?.imageFileFallback).toBe(false);
 });

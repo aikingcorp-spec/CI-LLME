@@ -97,7 +97,7 @@ export async function connectorTool(ctx: RunContext, call: ToolCall) {
     // Background work posts no cards, so it does not fetch the app either.
     const withApp = Boolean(deps.artifacts) && !isBackgroundRunTrigger(run.trigger);
     const connectorContext =
-      context.workspaceFiles !== undefined
+      context.workspaceFiles !== undefined || ctx.computer?.available === false
         ? context
         : { ...context, workspaceFiles: connectorWorkspaceFiles(ctx, call) };
     for await (const event of deps.connector.execute(

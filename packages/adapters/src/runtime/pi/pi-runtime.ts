@@ -62,8 +62,8 @@ import { fallbackSystemPrompt } from "../runtime.prompt.js";
 import { withoutThinkingFrom } from "../thinking-signatures.js";
 import { estimatePiImageTokens } from "./pi-image-context.js";
 import {
-  ANSWERED_ON_RESUME,
   buildTurnCheckpoint,
+  isAnsweredOnResume,
   isTurnEndingAfterToolBatch,
   serializeCapturedTurnCheckpoint,
   shouldRecordFinishedToolCall,
@@ -1099,25 +1099,25 @@ export class PiAgentRuntime implements AgentRuntime {
                 if (call.type !== "toolCall" || !unresolved.has(call)) continue;
                 const tool = tools.find((candidate) => candidate.name === call.name);
                 if (!tool) throw new Error("Pending checkpoint tool is no longer available");
-                const interaction =
-                  call.id === restored.pendingToolCallId && ANSWERED_ON_RESUME.has(call.name);
                 let result: AgentToolResult<JsonValue | undefined>;
                 try {
                   signal.throwIfAborted();
-                  const args = validateToolArguments(tool, {
-                    ...call,
-                    arguments: (tool.prepareArguments?.(call.arguments) ??
-                      call.arguments) as typeof call.arguments,
-                  });
-                  result = interaction
-                    ? {
-                        ...request.resumeToolResult,
-                        content: request.resumeToolResult?.content ?? [
-                          { type: "text", text: initialPrompt },
-                        ],
-                        details: undefined,
-                      }
-                    : await tool.execute(call.id, args, signal);
+                  if (isAnsweredOnResume(call, restored.pendingToolCallId)) {
+                    result = {
+                      ...request.resumeToolResult,
+                      content: request.resumeToolResult?.content ?? [
+                        { type: "text", text: initialPrompt },
+                      ],
+                      details: undefined,
+                    };
+                  } else {
+                    const args = validateToolArguments(tool, {
+                      ...call,
+                      arguments: (tool.prepareArguments?.(call.arguments) ??
+                        call.arguments) as typeof call.arguments,
+                    });
+                    result = await tool.execute(call.id, args, signal);
+                  }
                 } catch (error) {
                   signal.throwIfAborted();
                   result = {

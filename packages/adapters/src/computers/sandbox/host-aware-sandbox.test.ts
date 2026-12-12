@@ -11,6 +11,7 @@ import { FakeSandboxProvider } from "../../providers/computer/fake/fake-sandbox.
 import { HostComputerSandbox } from "../host/host-computer-sandbox.js";
 import { startHostComputerServer } from "../host/host-computer-server.js";
 import { ComputerBrowserProvider } from "../screens/computer-browser.js";
+import { ConfiguredSandbox } from "./configured-sandbox.js";
 import { createRunSandbox, HostAwareSandbox } from "./host-aware-sandbox.js";
 
 function ownerComputerPrisma(computerHost: string, role = "owner") {
@@ -318,6 +319,57 @@ describe("host-aware sandbox", () => {
     expect(execute).not.toHaveBeenCalled();
   });
 
+  it.each([
+    [null, "u", true],
+    ["requested", "u", true],
+    [null, "guest", false],
+    ["this-mac", "guest", false],
+    ["this-mac", "u", true],
+    ["docker", "u", false],
+  ] as const)(
+    "previews %s for %s without requesting or granting access",
+    async (computerHost, userId, expected) => {
+      const onChoiceRequested = vi.fn(async () => {});
+      const sandbox = await createRunSandbox("none", {
+        hostComputerUrl: "http://127.0.0.1:9",
+        hostComputerToken: "ab".repeat(32),
+        onChoiceRequested,
+        prisma: {
+          deploymentSettings: { findUnique: async () => ({ computerHost }) },
+          space: { findUnique: async () => ({ organizationId: "org-1" }) },
+          member: { findUnique: async () => ({ role: "owner" }) },
+          user: { findFirst: async () => ({ id: "u" }) },
+        } as unknown as PrismaClient,
+      });
+      const actor = { ...ctx, userId };
+      let connected = true;
+      const configured = new ConfiguredSandbox(
+        sandbox,
+        async () => ({
+          provider: "default",
+          settings: null,
+        }),
+        {
+          loadOwn: async () => (connected ? { provider: "fake", values: {} } : null),
+          createProvider: async () => new FakeSandboxProvider(),
+        },
+      );
+      expect(await configured.previewComputer("bridge", actor)).toMatchObject({
+        kind: "fake",
+        graphical: true,
+      });
+      connected = false;
+      expect(await configured.previewComputer("bridge", actor)).toMatchObject({
+        canOffer: expected,
+        graphical: false,
+        pageBrowser: expected,
+      });
+      expect(onChoiceRequested).not.toHaveBeenCalled();
+      if (!expected)
+        await expect(sandbox.assertProvisionAllowed?.("bridge", actor)).rejects.toThrow();
+    },
+  );
+
   it("sends a granted native none computer through the loopback bridge", async () => {
     const hostProvision = vi.spyOn(HostComputerSandbox.prototype, "provision");
     const direct = vi.spyOn(DesktopSandboxProvider.prototype, "provision");
@@ -448,6 +500,8 @@ describe("host-aware sandbox", () => {
       expect(direct).not.toHaveBeenCalled();
       direct.mockRestore();
       server.setEnabled(true);
+      expect(await sandbox.provisionKind?.("bridge", ctx)).toBe("desktop");
+      expect(await sandbox.provisionKind?.("bridge", { ...ctx, userId: "guest" })).toBe("none");
       const computer = await sandbox.provision({ botId: "bridge", homePath: "/unused" }, ctx);
       expect(computer.kind).toBe("desktop");
       const content = new Uint8Array([4, 5, 6]);
@@ -613,10 +667,12 @@ it("keeps an upgraded 0.5.1 Linux owner's host bots and files working when SANDB
 
     // A07 denies all runtime access until the machine owner enables isolation.
     const guestCtx = { ...ctx, userId: guestId, spaceId: "space-guest" };
+    expect(await sandbox.canOfferComputer?.("bot-guest", guestCtx)).toBe(false);
     await expect(
       sandbox.provision({ botId: "bot-guest", homePath: root }, guestCtx),
     ).rejects.toMatchObject({ kind: "FORBIDDEN", code: "COMPUTER_OWNER_CHOICE_REQUIRED" });
     computerHost = "docker";
+    expect(await sandbox.canOfferComputer?.("bot-guest", guestCtx)).toBe(true);
     const guestRef = await sandbox.provision(
       { botId: "bot-guest", homePath: path.join(root, "homes", "bot-guest") },
       guestCtx,

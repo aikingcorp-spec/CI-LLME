@@ -164,12 +164,13 @@ async function createBaseRunSandbox(
     ),
     loopbackHost || opts.onChoiceRequested ? nativeHostEnabled(prisma) : dockerHostEnabled(prisma),
     opts.onChoiceRequested
-      ? async (context) => {
+      ? async (context, purpose) => {
           const settings = await prisma.deploymentSettings.findUnique({
             where: { id: "default" },
             select: { computerHost: true },
           });
           if (settings?.computerHost === "docker") {
+            if (purpose === "preview") return kind !== "none";
             if (kind === "none")
               throw new ClientError(
                 "SERVICE_UNAVAILABLE",
@@ -177,18 +178,19 @@ async function createBaseRunSandbox(
                   readinessDetail[opts.unavailableReason ?? "supervisor-failed"],
                 "COMPUTER_HOST_UNAVAILABLE",
               );
-            return;
+            return true;
           }
           const owner =
             (await machineOwnerUserId(prisma)) === context.userId &&
             (await isSpaceOrganizationOwner(prisma, context));
+          if (purpose === "preview") return owner;
           if (!owner)
             throw new ClientError(
               "FORBIDDEN",
               "Máy bot chưa bật, nhờ chủ máy chọn Bảo mật dữ liệu",
               "COMPUTER_OWNER_CHOICE_REQUIRED",
             );
-          if (settings?.computerHost === "this-mac") return;
+          if (settings?.computerHost === "this-mac") return true;
           // A concurrent choice must win over the first-use marker.
           await runAsSystem("record the first local computer request", async () => {
             await prisma.deploymentSettings.upsert({
@@ -241,7 +243,10 @@ export class HostAwareSandbox implements SandboxProvider {
     private readonly isolated: SandboxProvider,
     private readonly host: SandboxProvider,
     private readonly hostEnabled: (context?: AdapterContext) => Promise<boolean>,
-    private readonly checkMode?: (context: AdapterContext) => Promise<void>,
+    private readonly checkMode?: (
+      context: AdapterContext,
+      purpose: "preview" | "provision",
+    ) => Promise<boolean>,
   ) {
     if (isolated.pageBrowser || host.pageBrowser) {
       this.pageBrowser = (computer, request, context) => {
@@ -286,12 +291,31 @@ export class HostAwareSandbox implements SandboxProvider {
     return this.route(computer);
   }
 
-  async assertProvisionAllowed(_homeKey: string, context: AdapterContext) {
-    await this.checkMode?.(context);
+  async previewComputer(homeKey: string, context: AdapterContext) {
+    const kind = await this.provisionKind(homeKey, context);
+    const provider = this.route({ kind });
+    const canOffer = await this.canOfferComputer(homeKey, context);
+    return {
+      kind,
+      graphical: provider.describe().capabilities.graphical,
+      pageBrowser: Boolean(
+        provider.pageBrowser ||
+          (canOffer && sandboxKindCapabilities(kind).unavailable && this.host.pageBrowser),
+      ),
+      canOffer,
+    };
   }
 
-  async provisionKind() {
-    const provider = (await this.hostEnabled()) ? this.host : this.isolated;
+  async canOfferComputer(_homeKey: string, context: AdapterContext) {
+    return this.checkMode?.(context, "preview");
+  }
+
+  async assertProvisionAllowed(_homeKey: string, context: AdapterContext) {
+    await this.checkMode?.(context, "provision");
+  }
+
+  async provisionKind(_homeKey?: string, context?: AdapterContext) {
+    const provider = (await this.hostEnabled(context)) ? this.host : this.isolated;
     return provider.describe().id;
   }
 
@@ -305,7 +329,7 @@ export class HostAwareSandbox implements SandboxProvider {
     context: AdapterContext,
   ) {
     const provider = (await this.hostEnabled(context)) ? this.host : this.isolated;
-    await this.checkMode?.(context);
+    await this.checkMode?.(context, "provision");
     const providerKind = provider.describe().id;
     return provider.provision(
       {
