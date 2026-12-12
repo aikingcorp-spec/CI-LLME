@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync
 import { FetchError } from "@boatdev/sdk";
 import type { AgentHomeStore, JobPublisher, SandboxProvider } from "@rakazo/adapter-kit";
 import {
+  RetryJobLaterError,
   SandboxDamagedError,
   SandboxDiskTooLargeError,
   SandboxProviderAccountError,
@@ -531,6 +532,23 @@ describe("sandbox idle", () => {
         error: expect.objectContaining({ name: "SandboxUnresponsiveError" }),
       }),
     );
+  });
+
+  it("stops a computer that does not answer without a checkpoint when its provider keeps its disk", async () => {
+    const harness = idleHarness({
+      exportError: new SandboxUnresponsiveError("Boat did not answer in time"),
+      persistentHome: true,
+    });
+
+    await expect(sleepComputerIfIdle(harness.deps, harness.computer.id)).resolves.toBeUndefined();
+
+    expect(harness.home.commit).not.toHaveBeenCalled();
+    expect(harness.sandbox.stop).toHaveBeenCalledExactlyOnceWith(
+      expect.anything(),
+      expect.anything(),
+      undefined,
+    );
+    expect(harness.computer.state).toBe("suspended");
   });
 
   it("stops a computer whose system cannot start programs without a checkpoint", async () => {
@@ -1244,6 +1262,69 @@ describe("maximum active lifetime", () => {
     expect(harness.computer.runningSince).toBeNull();
   });
 
+  it("forces a refused stop past the limit", async () => {
+    const harness = idleHarness({ billsWhileRunning: true, runningSince: longAgo });
+    harness.sandbox.stop.mockRejectedValueOnce(
+      new SandboxUnresponsiveError("Boat sandbox did not reach archived"),
+    );
+
+    await sleepComputerIfIdle(harness.deps, harness.computer.id);
+
+    expect(harness.sandbox.stop).toHaveBeenNthCalledWith(
+      1,
+      expect.anything(),
+      expect.anything(),
+      undefined,
+    );
+    expect(harness.sandbox.stop).toHaveBeenLastCalledWith(expect.anything(), expect.anything(), {
+      discardUnsaved: true,
+    });
+    expect(harness.computer.state).toBe("suspended");
+  });
+
+  it("tells the computer's bots once and reports it when it still cannot be stopped past the limit", async () => {
+    const sink = createTestSink();
+    installLogger(createLogger({ service: "test", sinks: [sink] }));
+    const harness = idleHarness({ billsWhileRunning: true, runningSince: longAgo });
+    harness.sandbox.stop.mockRejectedValue(
+      new SandboxUnresponsiveError("Boat sandbox did not reach archived"),
+    );
+
+    await sleepComputerIfIdle(harness.deps, harness.computer.id);
+    await sleepComputerIfIdle(harness.deps, harness.computer.id);
+
+    expect(harness.computer.state).toBe("running");
+    expect(harness.prisma.message.create).toHaveBeenCalledOnce();
+    expect(
+      sink.events.filter((event) => event.level === "error" && event.message === "computer.stuck"),
+    ).toHaveLength(2);
+  });
+
+  it("posts no stuck note when a recovery took the computer during the failed stop", async () => {
+    const harness = idleHarness({ billsWhileRunning: true, runningSince: longAgo });
+    harness.sandbox.stop.mockImplementation(async () => {
+      takeOver(harness);
+      throw new SandboxUnresponsiveError("Boat sandbox did not reach archived");
+    });
+
+    await sleepComputerIfIdle(harness.deps, harness.computer.id);
+
+    expect(harness.prisma.message.create).not.toHaveBeenCalled();
+  });
+
+  it("leaves a stop its provider account refused past the limit to the operator", async () => {
+    const sink = createTestSink();
+    installLogger(createLogger({ service: "test", sinks: [sink] }));
+    const harness = idleHarness({ billsWhileRunning: true, runningSince: longAgo });
+    harness.sandbox.stop.mockRejectedValue(new SandboxProviderAccountError());
+
+    await sleepComputerIfIdle(harness.deps, harness.computer.id);
+
+    expect(harness.sandbox.stop).toHaveBeenCalledOnce();
+    expect(harness.prisma.message.create).not.toHaveBeenCalled();
+    expect(sink.events.some((event) => event.message === "computer.stuck")).toBe(false);
+  });
+
   it("still waits for background work within the limit", async () => {
     const harness = idleHarness({
       billsWhileRunning: true,
@@ -1655,6 +1736,33 @@ describe("monthly computer allowance", () => {
     });
   });
 
+  it("reports a paid stop that the computer refuses, before the stop job is retried", async () => {
+    const harness = idleHarness({
+      billsWhileRunning: true,
+      runningSince: new Date(now - 60_000),
+      backgroundWorkProbeCode: 0,
+      computerHours: 25,
+    });
+    harness.sandbox.stop.mockRejectedValue(
+      new SandboxUnresponsiveError("Boat sandbox did not reach archived"),
+    );
+
+    await expect(sleepComputerIfIdle(harness.deps, harness.computer.id, true)).rejects.toThrow(
+      RetryJobLaterError,
+    );
+
+    expect(harness.sandbox.stop).toHaveBeenCalledTimes(2);
+    expect(harness.computer.state).toBe("running");
+    expect(harness.prisma.message.create).toHaveBeenCalledOnce();
+    expect(harness.prisma.message.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          blocks: [expect.objectContaining({ text: expect.stringContaining("still running") })],
+        }),
+      }),
+    );
+  });
+
   it("stops a computer whose allowance is spent even while a coding agent works", async () => {
     const harness = idleHarness({
       billsWhileRunning: true,
@@ -2027,13 +2135,18 @@ describe("background work launch and probe", () => {
       `os.${failure.operation} = fail`,
       "exec(sys.stdin.read())",
     ].join("\n");
-    const setup = `python3() { command python3 -c '${script}' "$@"; }`;
+    const setup = `python3() { [ "\${1:-}" = "-I" ] && shift; command python3 -I -c '${script}' "$@"; }`;
     expect(await probeBackgroundWork(computerId, setup)).toBe(failure.status);
     expect(existsSync(marker)).toBe(failure.status === 2);
   });
 });
 
 describe("CANCEL_PRIMARY_BROWSER_WORK", () => {
+  it("runs the background holder probe with python3 isolated mode (-I)", () => {
+    expect(BACKGROUND_WORK_PROBE).toContain('python3 -I - "$prefix" "$@"');
+    expect(CANCEL_COMPUTER_RUN_WORK).toContain('python3 -I - "$prefix" "$@"');
+  });
+
   it("targets the primary profile and matches browser argv0 only", () => {
     expect(CANCEL_PRIMARY_BROWSER_WORK).toContain(".browser-profiles/chromium");
     expect(CANCEL_PRIMARY_BROWSER_WORK).toContain("chromium-screen-");

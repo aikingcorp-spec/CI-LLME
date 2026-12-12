@@ -67,6 +67,7 @@ vi.mock("./models/pi-openai-compatible-provider.js", () => ({
   registerOpenAiCompatibleRuntime: (models: unknown) => models,
 }));
 
+import { internalAgentToolResult } from "../../approvals/approval-effect.js";
 import { sharedTokenPacer } from "../../models/endpoints/token-pacer.js";
 import { estimateModelContextTokens } from "../../models/model-context.js";
 import { IMAGE_RETURNING_COMPUTER_TOOLS } from "../../models/model-vision.js";
@@ -1302,11 +1303,13 @@ describe("Pi runtime ordered model fallback", () => {
         readOnly: true,
       },
     ];
-    input.executeTool = vi.fn(async () => ({
-      kind: "agent_tool_result",
-      content: [{ type: "image", data: "iVBORw0KGgo=", mimeType: "image/png" }],
-      details: { frameId: "test-frame" },
-    }));
+    input.executeTool = vi.fn(async () =>
+      internalAgentToolResult({
+        kind: "agent_tool_result",
+        content: [{ type: "image", data: "iVBORw0KGgo=", mimeType: "image/png" }],
+        details: { frameId: "test-frame" },
+      }),
+    );
     let calls = 0;
     const counts: number[] = [];
     providerState.stream.mockImplementation(
@@ -1471,11 +1474,11 @@ describe("Pi runtime ordered model fallback", () => {
     let shots = 0;
     input.executeTool = vi.fn(async () => {
       shots += 1;
-      return {
+      return internalAgentToolResult({
         kind: "agent_tool_result" as const,
         content: [{ type: "image" as const, data: "iVBORw0KGgo=", mimeType: "image/png" as const }],
         details: { frameId: `frame-${shots}` },
-      };
+      });
     });
     let primaryCalls = 0;
     const backupImageCounts: number[] = [];
@@ -1525,14 +1528,14 @@ describe("Pi runtime ordered model fallback", () => {
     let shots = 0;
     input.executeTool = vi.fn(async () => {
       shots += 1;
-      return {
+      return internalAgentToolResult({
         kind: "agent_tool_result" as const,
         content: [
           { type: "text" as const, text: `frame ${shots}` },
           { type: "image" as const, data: "iVBORw0KGgo=", mimeType: "image/png" as const },
         ],
         details: { frameId: `frame-${shots}` },
-      };
+      });
     });
     const backupImageCounts: number[] = [];
     let backupCalls = 0;

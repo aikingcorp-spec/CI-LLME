@@ -41,7 +41,10 @@ import {
 import { declaredVisionModelIds, inputModalities } from "../../../models/model-modalities.js";
 import type { ResolvedAddress, ResolveHostname } from "../../../network/network-address.js";
 import { createAddressCheckedLookup } from "../../../network/network-address.js";
-import { createCheckedProxyDispatcher } from "../../../network/proxy-dispatcher.js";
+import {
+  ADDRESS_ATTEMPT_TIMEOUT_MS,
+  createCheckedProxyDispatcher,
+} from "../../../network/proxy-dispatcher.js";
 import { dispatcherFetch, fetchPairedWithDispatcher } from "../../../network/undici-fetch.js";
 import {
   MODEL_CONNECT_TIMEOUT_MS,
@@ -304,6 +307,7 @@ export function createOpenAiCompatibleFetch(
           ...responseTimeouts,
           connect: {
             timeout: modelConnectTimeoutMs(),
+            autoSelectFamilyAttemptTimeout: ADDRESS_ATTEMPT_TIMEOUT_MS,
             ...(ipVersion(hostname) === 0
               ? { lookup: createOpenAiCompatibleLookup(url, resolve, opts) }
               : {}),

@@ -58,6 +58,19 @@ export function breachedPasswordCheck() {
   } satisfies BetterAuthPlugin;
 }
 
+/** The same lookup for a password set outside Better Auth; fails open like the hook. */
+export async function checkBreachedPassword(
+  password: string,
+  logger: { error: (message: string, error: unknown) => void },
+): Promise<boolean> {
+  try {
+    return await isPasswordBreached(password);
+  } catch (error) {
+    logger.error("Breached password check unavailable", error);
+    return false;
+  }
+}
+
 /** Have I Been Pwned k-anonymity range lookup, aborted at the deadline. */
 async function isPasswordBreached(password: string): Promise<boolean> {
   const hash = createHash("sha1").update(password).digest("hex").toUpperCase();

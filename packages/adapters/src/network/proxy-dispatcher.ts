@@ -20,6 +20,30 @@ type TunnelRequest = { protocol: string; hostname: string };
 const tunnelRequest = new AsyncLocalStorage<TunnelRequest>();
 
 /**
+ * How long a connect to a host with several addresses gives each one before moving on. Node's
+ * default of 250 ms abandons every address that is slower, so on a link whose first packets after
+ * idle are slow the whole connect fails in well under a second, long before its own timeout.
+ */
+export const ADDRESS_ATTEMPT_TIMEOUT_MS = 2_000;
+
+/** Node's built-in fetch honors HTTP(S)_PROXY only when asked to. */
+function nodeFetchUsesEnvProxy(): boolean {
+  const flags = [...process.execArgv, ...(process.env.NODE_OPTIONS?.split(/\s+/) ?? [])];
+  return process.env.NODE_USE_ENV_PROXY === "1" || flags.includes("--use-env-proxy");
+}
+
+/** Sends where Node's own fetch would, with the per-address connect wait above. */
+export function createNodeFetchDispatcher(
+  responseTimeouts?: Pick<Agent.Options, "headersTimeout" | "bodyTimeout">,
+): Dispatcher {
+  const options = {
+    ...responseTimeouts,
+    connect: { autoSelectFamilyAttemptTimeout: ADDRESS_ATTEMPT_TIMEOUT_MS },
+  };
+  return nodeFetchUsesEnvProxy() ? new EnvHttpProxyAgent(options) : new Agent(options);
+}
+
+/**
  * Honors HTTP(S)_PROXY / NO_PROXY. Direct routes connect through the checked lookup; proxied
  * requests are tunneled with CONNECT to the checked IP, so the proxy never resolves the hostname
  * itself and DNS rebinding cannot reach past it.
@@ -46,6 +70,7 @@ export function createCheckedProxyDispatcher(
   );
   const connect = {
     ...(connectTimeout === undefined ? {} : { timeout: connectTimeout }),
+    autoSelectFamilyAttemptTimeout: ADDRESS_ATTEMPT_TIMEOUT_MS,
     lookup: createAddressCheckedLookup(resolve, validate),
   };
   if (!proxies.some(Boolean)) return new Agent({ ...responseTimeouts, connect });

@@ -1,6 +1,7 @@
 import { parseArgs } from "node:util";
 import { accessGrantCommand } from "./access-grant.js";
 import { accountDeleteCommand } from "./account-delete.js";
+import { accountPasswordResetCommand } from "./account-password-reset.js";
 import type { AdminCommand, AdminContext, AdminResult } from "./admin-command.js";
 import { billingCancelCommand, billingRefundCommand } from "./billing-commands.js";
 import {
@@ -23,6 +24,7 @@ export const ADMIN_COMMANDS: readonly AdminCommand[] = [
   accessGrantCommand,
   catalogGiftCommand,
   accountDeleteCommand,
+  accountPasswordResetCommand,
   billingCancelCommand,
   billingRefundCommand,
   billingSimulatePrepaidCommand,
