@@ -280,12 +280,14 @@ export async function prepareRunComputer(
     },
     () => runAbortController?.abort(),
   );
+  const { homeKey } = storedComputer;
+  const preview = await deps.sandbox.previewComputer?.(homeKey, context);
   const computerKind =
-    (await deps.sandbox.provisionKind?.(storedComputer.homeKey, context)) ?? storedComputer.kind;
-  // The native bridge can still ask the owner to choose a computer on first use.
-  const computerAvailable =
-    (await deps.sandbox.canOfferComputer?.(storedComputer.homeKey, context)) ??
-    !sandboxKindCapabilities(computerKind).unavailable;
+    preview?.kind ?? (await deps.sandbox.provisionKind?.(homeKey, context)) ?? storedComputer.kind;
+  const canOffer = preview
+    ? preview.canOffer
+    : await deps.sandbox.canOfferComputer?.(homeKey, context);
+  const computerAvailable = canOffer ?? !sandboxKindCapabilities(computerKind).unavailable;
   const workspaceCheckpoint = createRunWorkspaceCheckpoint(
     async () => {
       if (!runComputer.ready) return;
@@ -373,7 +375,7 @@ export async function prepareRunComputer(
   const graphical =
     computerAvailable &&
     !sandboxKindCapabilities(computerKind).runsOnUserMachine &&
-    deps.sandbox.describe().capabilities.graphical;
+    (preview?.graphical ?? deps.sandbox.describe().capabilities.graphical);
   // Gate on the pair written to the run row above; re-deriving it would drop the
   // deployment fallback and gate a vision-capable default as text-only.
   const modelSeesImages = modelAcceptsImageInput(
@@ -394,6 +396,7 @@ export async function prepareRunComputer(
     currentTurnFiles,
     attachedFilesPrompt,
     graphical,
+    preview,
     modelSeesImages,
   };
 }
@@ -541,11 +544,8 @@ export async function resolveRunCapabilities(
   const graphicalToolsAllowed = graphical && acceptsImages && !heldForTakeover;
   const pageBrowserAllowed =
     computerAvailable &&
-    (graphical ||
-      deps.sandbox.describe().capabilities.localModeBrowser ||
-      (sandboxKindCapabilities(parts.computer.computerKind).runsOnUserMachine &&
-        Boolean(deps.sandbox.pageBrowser))) &&
-    browser.describe().capabilities.page &&
+    (graphical || (parts.computer.preview?.pageBrowser ?? Boolean(deps.sandbox.pageBrowser))) &&
+    browser.describe(parts.computer.preview).capabilities.page &&
     !heldForTakeover;
   const disabledBuiltinTools = disabledBuiltinToolSet(bot.disabledBuiltinTools);
   const replyMode = runReplyMode(run.trigger, bot.replyMode, disabledBuiltinTools);

@@ -11,6 +11,7 @@ import { createLogger, createTestSink, installLogger } from "@rakazo/logging";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type * as ComputerLifecycleModule from "../../computers/computer-lifecycle.js";
 import { ConfiguredSandbox } from "../../computers/sandbox/configured-sandbox.js";
+import { ComputerBrowserProvider } from "../../computers/screens/computer-browser.js";
 import { FakeSandboxProvider } from "../../providers/computer/fake/fake-sandbox.js";
 import { NoneSandboxProvider } from "../../providers/computer/none/none-sandbox.js";
 import { VaultKeyUnavailableError } from "../../secrets/bot-secrets.js";
@@ -45,6 +46,7 @@ async function runRoutine(
     takeoverReleased?: boolean;
     native?: boolean;
     provider?: SandboxProvider;
+    browser?: ComputerBrowserProvider;
     vision?: boolean;
     homeKey?: string;
     disabledBuiltinTools?: string[];
@@ -306,6 +308,7 @@ async function runRoutine(
     prisma: withEmptyModels(prisma),
     deploymentModelKey: "fake-deployment-key",
     runtime: { describe: () => ({ capabilities: { scripted: false } }), run: runtimeRun },
+    browser: options.browser,
     sandbox: options.provider ?? (options.noSandbox ? new NoneSandboxProvider() : sandbox),
     home: { commit: vi.fn(async () => "fixture-revision") },
     memory: { read: async () => ({ documents: [] }) },
@@ -890,6 +893,7 @@ describe("run computer provisioning", () => {
         id: "wuying",
         capabilities: { ...descriptor.capabilities, graphical },
       });
+      const provision = vi.spyOn(selected, "provision");
       let connected = true;
       const provider = new ConfiguredSandbox(
         primary,
@@ -900,14 +904,15 @@ describe("run computer provisioning", () => {
           createProvider: async () => selected,
         },
       );
-      async function tools(homeKey: string, disabledBuiltinTools?: string[]) {
+      async function tools(homeKey: string, disabledBuiltinTools?: string[], vision = true) {
         const { runtimeRun } = await runRoutine([], {
           provider,
           homeKey,
           disabledBuiltinTools,
-          vision: true,
+          vision,
         });
         expect(provisionComputer).not.toHaveBeenCalled();
+        expect(provision).not.toHaveBeenCalled();
         return runtimeRun.mock.calls[0]![0].tools.map((tool) => tool.name);
       }
 
@@ -918,13 +923,38 @@ describe("run computer provisioning", () => {
       expect(offered).not.toContain("browser_navigate");
       expect(await tools("home-1", ["computer_act"])).not.toContain("computer_act");
 
+      expect(await tools("home-1", [], false)).not.toContain("computer_observe");
+
       const other = await tools("other-owner");
       expect(other.includes("computer_observe")).toBe(!graphical);
       expect(other.includes("browser_navigate")).toBe(!graphical);
       connected = false;
       expect(await tools("home-1")).toEqual(other);
+      connected = true;
+      expect(await tools("home-1")).toEqual(offered);
     },
   );
+
+  it("offers page tools on a graphical default only with a browser route", async () => {
+    const primary = new FakeSandboxProvider();
+    vi.spyOn(primary, "describe").mockReturnValue({ ...primary.describe(), id: "wuying" });
+    const provider = new ConfiguredSandbox(primary, async () => ({
+      provider: "default",
+      settings: null,
+    }));
+    const liveDriver = vi.fn();
+    for (const live of [false, true]) {
+      const browser = live
+        ? new ComputerBrowserProvider({ sandbox: provider, liveDriver })
+        : undefined;
+      const { runtimeRun } = await runRoutine([], { provider, browser, vision: true });
+      const names = runtimeRun.mock.calls[0]![0].tools.map((tool) => tool.name);
+      expect(names).toContain("computer_observe");
+      expect(names.includes("browser_navigate")).toBe(live);
+    }
+    expect(liveDriver).not.toHaveBeenCalled();
+    expect(provisionComputer).not.toHaveBeenCalled();
+  });
 
   it("keeps the native first-use choice reachable before a computer is selected", async () => {
     const { runtimeRun } = await runRoutine([], { nativeChoice: true });

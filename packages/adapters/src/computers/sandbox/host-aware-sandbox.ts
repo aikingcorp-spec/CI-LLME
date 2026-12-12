@@ -291,6 +291,21 @@ export class HostAwareSandbox implements SandboxProvider {
     return this.route(computer);
   }
 
+  async previewComputer(homeKey: string, context: AdapterContext) {
+    const kind = await this.provisionKind(homeKey, context);
+    const provider = this.route({ kind });
+    const canOffer = await this.canOfferComputer(homeKey, context);
+    return {
+      kind,
+      graphical: provider.describe().capabilities.graphical,
+      pageBrowser: Boolean(
+        provider.pageBrowser ||
+          (canOffer && sandboxKindCapabilities(kind).unavailable && this.host.pageBrowser),
+      ),
+      canOffer,
+    };
+  }
+
   async canOfferComputer(_homeKey: string, context: AdapterContext) {
     return this.checkMode?.(context, "preview");
   }

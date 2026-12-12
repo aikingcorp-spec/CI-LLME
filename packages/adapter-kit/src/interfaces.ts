@@ -174,6 +174,16 @@ export interface SandboxProvider {
    * choice can depend on whose it is.
    */
   provisionKind?(homeKey?: string, context?: AdapterContext): Promise<ComputerRef["kind"]>;
+  /** Read the selected computer's tools without provisioning or requesting consent. */
+  previewComputer?(
+    homeKey: string,
+    context: AdapterContext,
+  ): Promise<{
+    kind: ComputerRef["kind"];
+    graphical: boolean;
+    pageBrowser: boolean;
+    canOffer: boolean | undefined;
+  }>;
   /** Read-only actor check for offering tools. Undefined uses the provider kind.
    * Never grants access or starts a computer. Provisioning rechecks permissions. */
   canOfferComputer?(homeKey: string, context: AdapterContext): Promise<boolean | undefined>;
@@ -850,7 +860,10 @@ export interface WebProvider extends WebSearchProvider, WebFetchProvider {
  * for web pages; use computer_act when the page tool cannot operate or the task needs the desktop.
  */
 export interface BrowserProvider {
-  describe(): AdapterDescriptor<BrowserCapabilities>;
+  describe(computer?: {
+    kind: ComputerRef["kind"];
+    pageBrowser: boolean;
+  }): AdapterDescriptor<BrowserCapabilities>;
   navigate(
     computer: ComputerRef,
     request: BrowserNavigateRequest,

@@ -318,8 +318,8 @@ export class ConfiguredSandbox implements SandboxProvider {
     // next start provisions where Settings now says.
     throw sandboxNotFoundError("The computer's provider connection is no longer configured");
   }
-  private async target(homeKey?: string) {
-    const own = homeKey ? await this.ownSettings(homeKey) : null;
+  private async target(homeKey?: string, fresh = false) {
+    const own = homeKey ? await this.ownSettings(homeKey, fresh) : null;
     if (own) return this.providerFor(own, homeKey!);
     // An unreadable store must not stop every computer from starting: use the last settings read.
     await this.current().catch((error) => {
@@ -331,6 +331,18 @@ export class ConfiguredSandbox implements SandboxProvider {
     return (
       this.selection.provider !== "default" && this.selected ? this.selected : this.primary
     ).describe();
+  }
+
+  async previewComputer(homeKey: string, context: AdapterContext) {
+    const target = await this.target(homeKey, true);
+    if (target.previewComputer) return target.previewComputer(homeKey, context);
+    const { id, capabilities } = target.describe();
+    return {
+      kind: (await target.provisionKind?.(homeKey, context)) ?? id,
+      graphical: capabilities.graphical,
+      pageBrowser: Boolean(this.pageBrowser && target.pageBrowser),
+      canOffer: await target.canOfferComputer?.(homeKey, context),
+    };
   }
 
   async canOfferComputer(homeKey: string, context: AdapterContext) {

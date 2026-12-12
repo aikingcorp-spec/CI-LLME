@@ -11,6 +11,7 @@ import { FakeSandboxProvider } from "../../providers/computer/fake/fake-sandbox.
 import { HostComputerSandbox } from "../host/host-computer-sandbox.js";
 import { startHostComputerServer } from "../host/host-computer-server.js";
 import { ComputerBrowserProvider } from "../screens/computer-browser.js";
+import { ConfiguredSandbox } from "./configured-sandbox.js";
 import { createRunSandbox, HostAwareSandbox } from "./host-aware-sandbox.js";
 
 function ownerComputerPrisma(computerHost: string, role = "owner") {
@@ -341,7 +342,28 @@ describe("host-aware sandbox", () => {
         } as unknown as PrismaClient,
       });
       const actor = { ...ctx, userId };
-      expect(await sandbox.canOfferComputer?.("bridge", actor)).toBe(expected);
+      let connected = true;
+      const configured = new ConfiguredSandbox(
+        sandbox,
+        async () => ({
+          provider: "default",
+          settings: null,
+        }),
+        {
+          loadOwn: async () => (connected ? { provider: "fake", values: {} } : null),
+          createProvider: async () => new FakeSandboxProvider(),
+        },
+      );
+      expect(await configured.previewComputer("bridge", actor)).toMatchObject({
+        kind: "fake",
+        graphical: true,
+      });
+      connected = false;
+      expect(await configured.previewComputer("bridge", actor)).toMatchObject({
+        canOffer: expected,
+        graphical: false,
+        pageBrowser: expected,
+      });
       expect(onChoiceRequested).not.toHaveBeenCalled();
       if (!expected)
         await expect(sandbox.assertProvisionAllowed?.("bridge", actor)).rejects.toThrow();
