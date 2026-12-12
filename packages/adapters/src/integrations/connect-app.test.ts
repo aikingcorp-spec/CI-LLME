@@ -107,6 +107,44 @@ describe("connect_app execution", () => {
     expect(await f.call()).toMatchObject({ status: "connected" });
     expect(stored).toHaveLength(0);
   });
+  it("distinguishes an incomplete lookup from a confirmed miss, including on retry", async () => {
+    const f = fixture([]);
+    f.catalog.mockResolvedValueOnce([]).mockRejectedValueOnce(new Error("private details"));
+    const failed = await f.call();
+    expect(failed).toMatchObject({ status: "lookup_failed", error: expect.any(String) });
+    expect(JSON.stringify(failed)).not.toContain("private details");
+    expect(await f.call()).toMatchObject({ status: "unavailable" });
+    expect(stored).toHaveLength(0);
+  });
+  it("keeps a matching provider usable when another catalog fails", async () => {
+    const f = fixture();
+    f.providers.push({
+      ...f.providers[0]!,
+      describe: () => ({ ...f.providers[0]!.describe(), id: "other" }),
+      catalog: vi.fn().mockRejectedValue(new Error("offline")),
+    });
+    expect(await f.call()).toMatchObject({ status: "pending" });
+    expect(stored).toHaveLength(1);
+  });
+  it("does not post a card after cancellation during a catalog read", async () => {
+    const f = fixture();
+    const controller = new AbortController();
+    f.catalog.mockImplementation(async () => {
+      controller.abort();
+      return [entry];
+    });
+    await expect(
+      connectApp(
+        f.deps,
+        f.providers,
+        { ...f.context, signal: controller.signal },
+        f.target,
+        "Gmail",
+        "effect",
+      ),
+    ).rejects.toMatchObject({ name: "AbortError" });
+    expect(stored).toHaveLength(0);
+  });
   it("dedupes replay even after the original card connects", async () => {
     const f = fixture();
     await f.call();
