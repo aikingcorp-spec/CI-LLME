@@ -1,0 +1,10 @@
+# Sổ upstream: mọi quyết định về commit Rakazo. Quy trình: .agents/skills/upstream-sync/SKILL.md
+# repo: https://github.com/elie222/rakazo.git
+# decision: base | taken | adapted | skipped | deferred. Dòng base mới nhất là mốc; commit cherry-pick -x tự được tính, không cần ghi.
+upstream_commit	pr	decision	note
+6e24f7e63a80272b09ce1a5d89c0f33a41682365	-	base	VNBot 0.6.1 dựng trên Rakazo v0.16.0
+401a94e14ae395b059e423d241608d82dbfff9b1	6778	taken	lấy vào 0.6.0, trước khi repo public
+ac6b485421a411f6518994c35c6de7d5b13a0c6e	6773	taken	lấy vào 0.6.0, trước khi repo public
+d79c4190ac573a9cc22326170cda580e973ebb7e	6988	taken	lấy vào 0.6.0, trước khi repo public
+e454e811825b2f1b53c3700d9fd6776c6d2d6a3e	6493	taken	lấy vào 0.6.0, trước khi repo public
+f45719f107e42076b39d8bb251d572c2ee02b416	6777	taken	lấy vào 0.6.0, trước khi repo public
