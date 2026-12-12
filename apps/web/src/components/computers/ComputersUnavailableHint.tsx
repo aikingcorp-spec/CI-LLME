@@ -103,7 +103,7 @@ export function ComputersUnavailableHint({
               again.
             </Trans>
           ) : (
-            <Trans>Computers are off on this server.</Trans>
+            <Trans>This server has no default computer.</Trans>
           )}
         </p>
       ) : null}

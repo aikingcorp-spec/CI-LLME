@@ -84,3 +84,50 @@ for (const enabled of [undefined, false]) {
     await captureScreenshot(page, testInfo, "computer-settings-hidden");
   });
 }
+
+test("a team owner can cancel a personal connection on a server with no default", async ({
+  page,
+}) => {
+  await signup(page, `team-computer-${randomUUID()}@rakazo.test`, "password12", "Team owner");
+  await completeOnboarding(page);
+  const noDefault = async (route: Route) => {
+    const response = await route.fetch();
+    const body = await response.json();
+    Object.assign(body.json.me ?? body.json, {
+      sandboxProvider: "none",
+      computerSettingsEnabled: true,
+      isAdmin: false,
+    });
+    await route.fulfill({ response, json: body });
+  };
+  await page.route("**/rpc/me", noDefault);
+  await page.route("**/rpc/bootstrap", noDefault);
+  await page.route(/\/rpc\/computerProvider\/account\/get(\?|$)/, (route) =>
+    route.fulfill({
+      json: {
+        json: {
+          provider: "default",
+          defaultProvider: "none",
+          providers: computerProviderDescriptors(true),
+          values: {},
+          savedSecrets: {},
+        },
+      },
+    }),
+  );
+  let writes = 0;
+  await page.route("**/rpc/computerProvider/account/update", (route) => {
+    writes++;
+    return route.abort();
+  });
+  await page.reload();
+  const settings = await openUserSettings(page, "computer");
+  const form = settings.getByTestId("computer-provider-settings");
+  await expect(form).toContainText("Your provider may charge you");
+  await chooseOption(form.getByLabel("Team Computer", { exact: true }), "Test desktop");
+  await form.getByLabel("Access key secret").fill("synthetic-token");
+  await form.getByRole("button", { name: "Cancel" }).click();
+  await expect(form.getByLabel("Access key secret")).toHaveCount(0);
+  await expect(form).toContainText("Team Computers are unavailable");
+  expect(writes).toBe(0);
+});

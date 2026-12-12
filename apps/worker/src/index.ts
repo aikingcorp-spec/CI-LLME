@@ -20,6 +20,7 @@ await unwrapEnvFromKeyManager();
 registerPiBundledModules();
 
 import {
+  allowAccountWithoutDefault,
   apnsVoipConfig,
   CodexCatalogCache,
   closeServerFoundation,
@@ -199,6 +200,7 @@ async function main() {
     { personalIntegrationKey: !hostedCentralPortal },
   );
   const sandbox = await createRunSandbox(sandboxProvider, {
+    allowAccountWithoutDefault: allowAccountWithoutDefault(process.env),
     unavailableReason: SandboxFallbackReasonSchema.safeParse(process.env.SANDBOX_FALLBACK_REASON)
       .data,
     onChoiceRequested: !process.env.RAKAZO_DESKTOP_STACK_TOKEN

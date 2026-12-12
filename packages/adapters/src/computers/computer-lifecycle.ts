@@ -294,7 +294,8 @@ export async function provisionComputer(
   const homePath = resolveAgentHomePath(deps.home, existing.homeKey, deps.dataDir ?? "./data");
   const size = await planComputerSize(deps.prisma, computerId);
 
-  const startKind = (await deps.sandbox.provisionKind?.(existing.homeKey)) ?? existing.kind;
+  const startKind =
+    (await deps.sandbox.provisionKind?.(existing.homeKey, context)) ?? existing.kind;
   let allowance = await computerAllowance(deps, {
     spaceId: existing.spaceId,
     kind: existing.state === "running" ? existing.kind : startKind,
@@ -496,7 +497,8 @@ export async function provisionComputer(
     const hydrated =
       cache !== undefined &&
       sandboxKindCapabilities(
-        (await deps.sandbox.provisionKind?.(existing.homeKey)) ?? deps.sandbox.describe().id,
+        (await deps.sandbox.provisionKind?.(existing.homeKey, context)) ??
+          deps.sandbox.describe().id,
       ).serverHomeMount === "always";
     if (hydrated)
       await cache.hydrate(existing.homeKey, {

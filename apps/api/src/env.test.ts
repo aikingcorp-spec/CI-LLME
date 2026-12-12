@@ -12,6 +12,27 @@ const base = {
 };
 
 describe("loadEnv", () => {
+  it("requires explicit self-host opt-in for account computers without a default", () => {
+    const none = { ...base, SANDBOX_PROVIDER: "none" };
+    expect(loadEnv(none).allowAccountWithoutDefault).toBe(false);
+    const settings = { ...none, COMPUTER_SETTINGS_ENABLED: "true" };
+    expect(loadEnv(settings).allowAccountWithoutDefault).toBe(false);
+    const enabled = { ...settings, VNBOT_ACCOUNT_COMPUTERS_WITHOUT_DEFAULT: "true" };
+    expect(loadEnv(enabled).allowAccountWithoutDefault).toBe(true);
+    expect(
+      loadEnv({ ...enabled, VNBOT_HOSTED_ACCOUNT_SERVICES: "1" }).allowAccountWithoutDefault,
+    ).toBe(false);
+    expect(loadEnv({ ...enabled, SANDBOX_PROVIDER: "docker" }).allowAccountWithoutDefault).toBe(
+      false,
+    );
+    expect(loadEnv({ ...enabled, BILLING_EMULATOR: "true" }).allowAccountWithoutDefault).toBe(
+      false,
+    );
+    expect(
+      loadEnv({ ...enabled, RAKAZO_DESKTOP_STACK_TOKEN: "desktop" }).allowAccountWithoutDefault,
+    ).toBe(false);
+  });
+
   it("defaults the attachment count to four and accepts configured bounds", () => {
     expect(loadEnv(base).maxAttachmentsPerMessage).toBe(4);
     expect(loadEnv({ ...base, MAX_ATTACHMENTS_PER_MESSAGE: " " }).maxAttachmentsPerMessage).toBe(4);

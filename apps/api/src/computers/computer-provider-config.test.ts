@@ -1,6 +1,11 @@
 import type { BackgroundJob, SandboxProvider } from "@rakazo/adapter-kit";
 import {
+  ConfiguredSandbox,
   computerProviderDescriptors,
+  FakeSandboxProvider,
+  loadComputerOwnerSettings,
+  loadComputerProviderSelection,
+  NoneSandboxProvider,
   recordSecretCleanup,
   retrySecretCleanup,
   secretCleanupJobKey,
@@ -11,6 +16,7 @@ import {
   effectiveSandboxProvider,
   getAccountComputerSettings,
   getComputerProviderSettings,
+  teamComputerConfigured,
   updateAccountComputerSettings,
   updateComputerProviderSettings,
 } from "./computer-provider-config.js";
@@ -400,6 +406,13 @@ function makeAccountDeps(sandboxProvider = "docker", remote = false) {
   };
   Object.assign(deps.prisma, { secret });
   deps.env.sandboxProvider = sandboxProvider;
+  if (sandboxProvider === "docker") {
+    deps.sandbox = new ConfiguredSandbox(
+      deps.sandbox,
+      async () => ({ provider: "default", settings: null }),
+      { loadOwn: async () => null },
+    );
+  }
   return { deps, state, rows, queued };
 }
 
@@ -417,6 +430,214 @@ describe("an account's own computer", () => {
       updateAccountComputerSettings(deps, actor, { provider: "default", values: {} }),
     ).resolves.toMatchObject({ provider: "default", providers: [] });
     expect(rows).toEqual([]);
+  });
+
+  it("uses a verified connection only for its owner's team computer without a default", async () => {
+    const { deps, state, rows } = makeAccountDeps("none");
+    const owner = { userId: "user-1", spaceId: "space-1", scope: "team" };
+    Object.assign(deps.prisma, {
+      computer: {
+        findUnique: async ({ where }: { where: { homeKey: string } }) => {
+          if (where.homeKey === "dedicated") return { ...owner, scope: "dedicated" };
+          if (where.homeKey === "other") return { ...owner, userId: "user-2" };
+          return owner;
+        },
+      },
+      spaceMember: { findFirst: async () => owner },
+    });
+    const fake = new FakeSandboxProvider();
+    const descriptor = fake.describe();
+    const desktop = Object.assign(fake, { describe: () => ({ ...descriptor, id: "desktop" }) });
+    const start = vi.spyOn(desktop, "provision");
+    const sandbox = (enabled: boolean) =>
+      new ConfiguredSandbox(
+        new NoneSandboxProvider(),
+        async () => ({ provider: "default", settings: null }),
+        {
+          allowAccountWithoutDefault: enabled,
+          loadOwn: (homeKey, caller) =>
+            loadComputerOwnerSettings(deps.prisma, deps.secrets, homeKey, true, caller),
+          createProvider: async () => desktop,
+        },
+      );
+    deps.sandbox = sandbox(true);
+    const worker = sandbox(true);
+    const input = { provider: "desktop", values: testDesktop };
+    const ctx = {
+      userId: "user-1",
+      spaceId: "space-1",
+      operationId: "1",
+      traceId: "1",
+      signal: new AbortController().signal,
+    };
+    const request = { botId: "mine", homePath: "/h" };
+    deps.verifyConnection.mockRejectedValueOnce(new Error("invalid"));
+    await expect(updateAccountComputerSettings(deps, actor, input)).rejects.toThrow(
+      "Could not verify",
+    );
+    expect(rows).toEqual([]);
+    const saved = await updateAccountComputerSettings(deps, actor, input);
+    expect(saved).toMatchObject({
+      provider: "desktop",
+      defaultProvider: "none",
+      providers: [{ id: "desktop" }],
+    });
+    expect(state.settings).toBeNull();
+    expect(await teamComputerConfigured(deps, actor)).toBe(true);
+    expect(await teamComputerConfigured(deps, other)).toBe(false);
+    expect(await worker.previewComputer("mine", ctx)).toMatchObject({ kind: "desktop" });
+    expect(await worker.previewComputer("dedicated", ctx)).toMatchObject({ kind: "none" });
+    const stranger = { ...ctx, userId: "user-2" };
+    expect(await worker.previewComputer("other", stranger)).toMatchObject({ kind: "none" });
+    await expect(worker.provision({ ...request, botId: "dedicated" }, ctx)).rejects.toThrow();
+    await expect(worker.provision({ ...request, botId: "other" }, stranger)).rejects.toThrow();
+    await expect(worker.provision(request, stranger)).rejects.toMatchObject({ kind: "FORBIDDEN" });
+    await expect(
+      worker.previewComputer("mine", { ...ctx, spaceId: "space-2" }),
+    ).resolves.toMatchObject({ kind: "none" });
+    await expect(worker.previewComputer("mine", stranger)).resolves.toMatchObject({ kind: "none" });
+    await expect(worker.provision(request, { ...ctx, spaceId: "space-2" })).rejects.toMatchObject({
+      kind: "FORBIDDEN",
+    });
+    expect(start).not.toHaveBeenCalled();
+    const ref = { ...(await worker.provision(request, ctx)), kind: "desktop" };
+    expect(start).toHaveBeenCalledOnce();
+    await expect(worker.isRunning(ref, ctx)).resolves.toBe(true);
+    await expect(worker.isRunning(ref, stranger)).rejects.toMatchObject({ kind: "FORBIDDEN" });
+    owner.userId = "user-2";
+    await expect(worker.provision(request, ctx)).rejects.toMatchObject({ kind: "FORBIDDEN" });
+    owner.userId = "user-1";
+    const disabled = sandbox(false);
+    await expect(disabled.assertProvisionAllowed("mine", ctx)).rejects.toMatchObject({
+      kind: "SERVICE_UNAVAILABLE",
+    });
+    await expect(disabled.stop(ref, ctx)).resolves.toBeUndefined();
+    await updateAccountComputerSettings(deps, actor, { provider: "default", values: {} });
+    expect(await teamComputerConfigured(deps, actor)).toBe(false);
+    await expect(worker.provision(request, ctx)).rejects.toThrow();
+    await expect(worker.isRunning(ref, ctx)).rejects.toMatchObject({ kind: "SERVICE_UNAVAILABLE" });
+    expect(await worker.previewComputer("mine", ctx)).toMatchObject({ kind: "none" });
+    expect(start).toHaveBeenCalledOnce();
+    expect(rows).toEqual([]);
+    expect(state.settings).toBeNull();
+  });
+
+  it.each([false, true])(
+    "rechecks the current default before using a legacy account with beta %s",
+    async (enabled) => {
+      const { deps, state } = makeAccountDeps("none");
+      const owner = { userId: "user-1", spaceId: "space-1", scope: "team" };
+      Object.assign(deps.prisma, {
+        computer: { findUnique: async () => owner },
+        spaceMember: { findFirst: async () => owner },
+      });
+      const ctx = {
+        ...owner,
+        operationId: "start",
+        traceId: "test",
+        signal: new AbortController().signal,
+      };
+      const member = { ...ctx, userId: "user-2" };
+      const request = { botId: "mine", homePath: "/unused" };
+      const cloud = { computerProvider: "test-cloud", computerProviderCipher: "cloud" };
+      state.settings = cloud;
+      state.secrets.set(
+        "cloud",
+        JSON.stringify({ provider: "test-cloud", values: { apiKey: "synthetic" } }),
+      );
+      const account = new FakeSandboxProvider();
+      const descriptor = account.describe();
+      Object.assign(account, { describe: () => ({ ...descriptor, id: "desktop" }) });
+      const deployment = new FakeSandboxProvider();
+      const fallback = vi.spyOn(deployment, "provision");
+      const start = vi.spyOn(account, "provision");
+      let outage = false;
+      const create = () =>
+        new ConfiguredSandbox(
+          new NoneSandboxProvider(),
+          async () => {
+            if (outage) throw new Error("settings unreadable");
+            return loadComputerProviderSelection(deps.prisma, deps.secrets, true);
+          },
+          {
+            allowAccountWithoutDefault: enabled,
+            loadOwn: (key, caller) =>
+              loadComputerOwnerSettings(deps.prisma, deps.secrets, key, true, caller),
+            createProvider: async (settings) =>
+              settings.provider === "desktop" ? account : deployment,
+          },
+        );
+      const worker = create();
+      deps.sandbox = create();
+      const input = { provider: "desktop", values: testDesktop };
+      await updateAccountComputerSettings(deps, actor, input);
+      const running = { ...(await worker.provision(request, ctx)), kind: "desktop" };
+      expect(start).toHaveBeenCalledOnce();
+      state.settings = null;
+      await expect(worker.isRunning(running, member)).rejects.toThrow();
+      await expect(worker.provision(request, member)).rejects.toThrow();
+      await expect(worker.provision(request, ctx)).rejects.toThrow();
+      expect(await worker.previewComputer("mine", member)).toMatchObject({ kind: "none" });
+      expect(await teamComputerConfigured(deps, actor)).toBe(false);
+      expect(await getAccountComputerSettings(deps, actor)).toMatchObject({
+        needsVerification: true,
+      });
+      expect(start).toHaveBeenCalledOnce();
+      expect(fallback).not.toHaveBeenCalled();
+      if (!enabled) {
+        await expect(updateAccountComputerSettings(deps, actor, input)).rejects.toThrow(
+          "cannot use account",
+        );
+        await expect(worker.stop(running, ctx)).resolves.toBeUndefined();
+        return;
+      }
+      deps.verifyConnection.mockRejectedValueOnce(new Error("stopped"));
+      await expect(updateAccountComputerSettings(deps, actor, input)).rejects.toThrow(
+        "Could not verify",
+      );
+      await expect(worker.provision(request, ctx)).rejects.toThrow();
+      await updateAccountComputerSettings(deps, actor, input);
+      expect(await teamComputerConfigured(deps, actor)).toBe(true);
+      state.settings = cloud;
+      await worker.refresh();
+      await expect(worker.provision(request, member)).rejects.toMatchObject({ kind: "FORBIDDEN" });
+      await expect(worker.previewComputer("mine", member)).resolves.toMatchObject({
+        kind: "none",
+        canOffer: false,
+      });
+      await expect(worker.isRunning(running, member)).rejects.toMatchObject({ kind: "FORBIDDEN" });
+      await expect(worker.provision(request, undefined as never)).rejects.toMatchObject({
+        kind: "FORBIDDEN",
+      });
+      expect(await updateAccountComputerSettings(deps, actor, input)).toMatchObject({
+        ownerOnly: true,
+      });
+      await expect(worker.provision(request, member)).rejects.toMatchObject({ kind: "FORBIDDEN" });
+      await expect(worker.provisionKind("mine", ctx)).resolves.toBe("desktop");
+      state.settings = null;
+      await expect(worker.provision(request, member)).rejects.toMatchObject({ kind: "FORBIDDEN" });
+      await expect(worker.isRunning(running, member)).rejects.toMatchObject({ kind: "FORBIDDEN" });
+      await worker.provision(request, ctx);
+      outage = true;
+      await expect(worker.provision(request, ctx)).rejects.toThrow("settings unreadable");
+      await expect(worker.stop(running, ctx)).resolves.toBeUndefined();
+      expect(start).toHaveBeenCalledTimes(2);
+      expect(fallback).not.toHaveBeenCalled();
+    },
+  );
+
+  it("requires an enabled owner lookup, even when the deployment opts in", async () => {
+    const { deps } = makeAccountDeps("none");
+    deps.sandbox = new ConfiguredSandbox(
+      new NoneSandboxProvider(),
+      async () => ({ provider: "default", settings: null }),
+      { allowAccountWithoutDefault: true },
+    );
+    await expect(getAccountComputerSettings(deps, actor)).resolves.toMatchObject({ providers: [] });
+    await expect(
+      updateAccountComputerSettings(deps, actor, { provider: "desktop", values: testDesktop }),
+    ).rejects.toThrow("cannot use account");
+    expect(deps.verifyConnection).not.toHaveBeenCalled();
   });
 
   it("lets any account save its own desktop, kept to that account", async () => {
@@ -500,7 +721,7 @@ describe("an account's own computer", () => {
         values: testDesktop,
       }),
     ).rejects.toThrow("This deployment cannot use account computer settings");
-    // Without computers, an account's private computers would have nowhere to run.
+    // A bare sandbox cannot route account settings.
     const none = makeAccountDeps("none");
     await expect(
       updateAccountComputerSettings(none.deps, actor, { provider: "desktop", values: testDesktop }),

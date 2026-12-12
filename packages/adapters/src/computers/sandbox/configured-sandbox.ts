@@ -15,6 +15,7 @@ import type {
   WorkspaceDirectoryRequest,
   WorkspaceExportLimits,
 } from "@rakazo/adapter-kit";
+import { ClientError } from "@rakazo/core";
 import type { PrismaClient } from "@rakazo/db";
 import { runAsSystem } from "@rakazo/db";
 import { credentialDigest } from "../../secrets/credential-digest.js";
@@ -35,11 +36,33 @@ const SETTINGS_TTL_MS = 5_000;
 export interface StoredComputerSettings {
   provider: string;
   values: Record<string, string>;
+  verifiedWithoutDefault?: true;
   /** Retain other deployment connections for computers already running there. */
   connections?: Record<string, Record<string, string>>;
   /** Ciphertext identifies a credential version without retaining another plaintext copy. */
   ciphertext?: string;
 }
+type OwnerSettings = StoredComputerSettings & {
+  owner?: Pick<AdapterContext, "userId" | "spaceId">;
+};
+
+function checkOwner(settings: OwnerSettings | null, actor?: AdapterContext, cleanup = false) {
+  if (!settings?.verifiedWithoutDefault || (cleanup && !actor)) return settings;
+  if (!actor)
+    throw new ClientError(
+      "FORBIDDEN",
+      "Thiếu thông tin chủ máy tính nhóm.",
+      "COMPUTER_OWNER_REQUIRED",
+    );
+  if (
+    !settings.owner ||
+    actor.userId !== settings.owner.userId ||
+    actor.spaceId !== settings.owner.spaceId
+  )
+    throw new ClientError("FORBIDDEN", "Chỉ chủ máy tính nhóm mới có thể dùng kết nối này.");
+  return settings;
+}
+
 export interface ComputerProviderSelection {
   provider: string;
   settings: StoredComputerSettings | null;
@@ -73,6 +96,7 @@ export function parseStoredComputerSettings(plaintext: string): StoredComputerSe
     return {
       provider: value.provider,
       values: value.values,
+      ...(value.verifiedWithoutDefault === true ? { verifiedWithoutDefault: true as const } : {}),
       ...(Object.keys(connections).length ? { connections } : {}),
     };
   } catch {
@@ -157,13 +181,21 @@ export async function loadComputerOwnerSettings(
   secrets: Pick<SecretStore, "load">,
   homeKey: string,
   strict = false,
+  actor?: Pick<AdapterContext, "userId" | "spaceId">,
 ) {
   const computer = await runAsSystem("read computer owner", () =>
-    prisma.computer.findUnique({ where: { homeKey }, select: { userId: true, scope: true } }),
+    prisma.computer.findUnique({
+      where: { homeKey },
+      select: { userId: true, spaceId: true, scope: true },
+    }),
   );
-  return computer?.scope === "team"
-    ? loadAccountComputerSettings(prisma, secrets, computer.userId, strict)
-    : null;
+  if (computer?.scope !== "team") return null;
+  if (actor && (actor.userId !== computer.userId || actor.spaceId !== computer.spaceId))
+    throw new ClientError("FORBIDDEN", "Chỉ chủ máy tính nhóm mới có thể dùng kết nối này.");
+  const settings = await loadAccountComputerSettings(prisma, secrets, computer.userId, strict);
+  return settings?.verifiedWithoutDefault
+    ? { ...settings, owner: { userId: computer.userId, spaceId: computer.spaceId } }
+    : settings;
 }
 export async function refreshComputerProvider(sandbox: SandboxProvider) {
   if (sandbox instanceof ConfiguredSandbox) await sandbox.refresh();
@@ -172,12 +204,13 @@ export async function refreshComputerProvider(sandbox: SandboxProvider) {
 /** Resolve settings per operation; retain only the adapter for each current ciphertext. */
 export class ConfiguredSandbox implements SandboxProvider {
   readonly pageBrowser?: SandboxProvider["pageBrowser"];
+  private readonly noBaseProvider: boolean;
   private selection: ComputerProviderSelection = { provider: "default", settings: null };
   private selectionLoadedAt = 0;
   private selected?: SandboxProvider;
   private readonly owners = new Map<
     string,
-    { at: number; settings: Promise<StoredComputerSettings | null> }
+    { at: number; settings: Promise<OwnerSettings | null> }
   >();
   private readonly providers = new Map<
     string,
@@ -192,11 +225,14 @@ export class ConfiguredSandbox implements SandboxProvider {
     private readonly primary: SandboxProvider,
     private readonly load: () => Promise<ComputerProviderSelection>,
     private readonly options: {
-      loadOwn?: (homeKey: string) => Promise<StoredComputerSettings | null>;
+      baseKind?: string;
+      allowAccountWithoutDefault?: boolean;
+      loadOwn?: (homeKey: string, actor?: AdapterContext) => Promise<OwnerSettings | null>;
       onSecretChange?: SecretStore["onChange"];
       createProvider?: (settings: StoredComputerSettings) => Promise<SandboxProvider>;
     } = {},
   ) {
+    this.noBaseProvider = options.baseKind === "none" || primary.describe().id === "none";
     options.onSecretChange?.((ref) => {
       for (const [key, entry] of this.providers)
         if (entry.ciphertext === ref) this.providers.delete(key);
@@ -204,7 +240,7 @@ export class ConfiguredSandbox implements SandboxProvider {
     // Bots are offered page tools only where the deployment's own computers have them.
     if (primary.pageBrowser)
       this.pageBrowser = async (computer, request, context) => {
-        const provider = await this.route(computer);
+        const provider = await this.route(computer, context);
         return provider.pageBrowser
           ? provider.pageBrowser(computer, request, context)
           : {
@@ -223,13 +259,15 @@ export class ConfiguredSandbox implements SandboxProvider {
   private async reload() {
     const selection = await this.load();
     // A connection kept after going back to the default is built only when a computer needs it.
-    this.selected =
+    const selected =
       selection.settings && selection.provider !== "default"
         ? await this.providerFor(selection.settings, "deployment")
         : undefined;
     if (!selection.settings) this.forgetOwner("deployment");
+    this.selected = selected;
     this.selection = selection;
     this.selectionLoadedAt = Date.now();
+    return { selection, selected };
   }
   private async current() {
     if (Date.now() - this.selectionLoadedAt >= SETTINGS_TTL_MS) await this.reload();
@@ -264,33 +302,82 @@ export class ConfiguredSandbox implements SandboxProvider {
     );
     return provider;
   }
-  private async ownSettings(homeKey: string, fresh = false) {
+  canRouteAccountComputers(defaultProvider: string) {
+    if (!this.options.loadOwn) return false;
+    if (defaultProvider !== "none") return true;
+    return this.noBaseProvider && this.options.allowAccountWithoutDefault === true;
+  }
+
+  private async verifiedOwner(homeKey: string, actor?: AdapterContext, cleanup = false) {
+    if (!cleanup && !this.canRouteAccountComputers("none")) return null;
+    const settings = await this.options.loadOwn?.(homeKey, actor);
+    if (settings && (cleanup || settings.verifiedWithoutDefault))
+      return checkOwner(settings, actor, cleanup);
+    this.forgetOwner(homeKey);
+    return null;
+  }
+
+  private async ownSettings(
+    homeKey: string,
+    fresh: boolean,
+    actor?: AdapterContext,
+    cleanup = false,
+  ) {
     const cached = this.owners.get(homeKey);
-    if (!fresh && cached && Date.now() - cached.at < SETTINGS_TTL_MS) return cached.settings;
+    if (!fresh && cached && Date.now() - cached.at < SETTINGS_TTL_MS)
+      return checkOwner(await cached.settings, actor, cleanup);
     const settings = Promise.resolve(this.options.loadOwn?.(homeKey) ?? null);
     this.owners.delete(homeKey);
     this.owners.set(homeKey, { at: Date.now(), settings });
     if (this.owners.size > 1000) this.owners.delete(this.owners.keys().next().value!);
     settings.then(
-      (loaded) => loaded || this.forgetOwner(homeKey),
+      (loaded) => {
+        if (!loaded) this.forgetOwner(homeKey);
+        if (loaded?.verifiedWithoutDefault && this.owners.get(homeKey)?.settings === settings)
+          this.owners.delete(homeKey);
+      },
       () => this.owners.get(homeKey)?.settings === settings && this.owners.delete(homeKey),
     );
-    return settings;
+    return checkOwner(await settings, actor, cleanup);
   }
   private async route(
     computer: Pick<ComputerRef, "kind" | "botId" | "providerRef">,
-    fresh = false,
+    context?: AdapterContext,
+    { fresh = false, cleanup = false }: { fresh?: boolean; cleanup?: boolean } = {},
   ): Promise<SandboxProvider> {
     // Kinds Settings never selects (Docker, a local host computer) can only belong to the primary.
     const descriptor = computerProviderRegistry.find((entry) => entry.id === computer.kind);
     if (!descriptor && (this.primary.ownsReference?.(computer) ?? true)) return this.primary;
     // Only a provider an account can choose for itself ever runs that account's computers.
     const perAccount = descriptor?.capabilities.perAccount;
+    // A deployment connection can disappear on another instance before the cache expires.
+    // Use the same read for the ownership decision and the deployment fallback.
+    const deployment =
+      perAccount && this.noBaseProvider
+        ? await this.reload().catch((error: unknown) => {
+            if (!cleanup) throw error;
+            return { selection: { provider: "default", settings: null }, selected: undefined };
+          })
+        : undefined;
+    if (deployment && !deployment.selected) {
+      const owner = await this.verifiedOwner(computer.botId, context, cleanup);
+      if (owner?.provider === computer.kind) {
+        const provider = await this.providerFor(owner, computer.botId);
+        if (provider.ownsReference?.(computer) ?? true) return provider;
+      }
+      throw new ClientError("SERVICE_UNAVAILABLE", "Kết nối máy tính nhóm không còn khả dụng.");
+    }
     // While the secret store cannot be read, route on what was last read and never call the
     // computer gone: the store failing is not evidence the connection was removed.
     let unreadable: unknown;
     const own = perAccount
-      ? await this.ownSettings(computer.botId, fresh).catch((error: unknown) => {
+      ? await this.ownSettings(
+          computer.botId,
+          fresh || this.noBaseProvider,
+          context,
+          cleanup,
+        ).catch((error: unknown) => {
+          if (deployment || error instanceof ClientError) throw error;
           unreadable = error;
           return null;
         })
@@ -299,10 +386,14 @@ export class ConfiguredSandbox implements SandboxProvider {
       const provider = await this.providerFor(own, computer.botId);
       if (provider.ownsReference?.(computer) ?? true) return provider;
     }
-    await (fresh ? this.reload() : this.current()).catch((error: unknown) => {
-      unreadable = error;
-    });
-    const saved = computerSettingsForProvider(this.selection.settings, computer.kind);
+    if (!deployment)
+      await (fresh ? this.reload() : this.current()).catch((error: unknown) => {
+        unreadable = error;
+      });
+    const saved = computerSettingsForProvider(
+      (deployment?.selection ?? this.selection).settings,
+      computer.kind,
+    );
     if (saved) {
       const provider = await this.providerFor(saved, "deployment");
       if (provider.ownsReference?.(computer) ?? true) return provider;
@@ -313,14 +404,21 @@ export class ConfiguredSandbox implements SandboxProvider {
       return this.primary;
     if (unreadable) throw unreadable;
     // Another instance may have saved the connection since these settings were read.
-    if (!fresh) return this.route(computer, true);
+    if (!fresh) return this.route(computer, context, { fresh: true, cleanup });
     // No connection reaches it any more, so it is gone: Reset and deletion can clear it and the
     // next start provisions where Settings now says.
     throw sandboxNotFoundError("The computer's provider connection is no longer configured");
   }
-  private async target(homeKey?: string, fresh = false) {
-    const own = homeKey ? await this.ownSettings(homeKey, fresh) : null;
-    if (own) return this.providerFor(own, homeKey!);
+  private async target(homeKey?: string, context?: AdapterContext, fresh = false) {
+    const deployment = this.noBaseProvider ? await this.reload() : undefined;
+    if (homeKey && this.options.loadOwn) {
+      const own =
+        deployment && !deployment.selected
+          ? await this.verifiedOwner(homeKey, context)
+          : await this.ownSettings(homeKey, fresh || this.noBaseProvider, context);
+      if (own) return this.providerFor(own, homeKey);
+    }
+    if (deployment) return deployment.selected ?? this.primary;
     // An unreadable store must not stop every computer from starting: use the last settings read.
     await this.current().catch((error) => {
       if (!this.selectionLoadedAt) throw error;
@@ -334,7 +432,11 @@ export class ConfiguredSandbox implements SandboxProvider {
   }
 
   async previewComputer(homeKey: string, context: AdapterContext) {
-    const target = await this.target(homeKey, true);
+    const target = await this.target(homeKey, context, true).catch((error: unknown) => {
+      if (error instanceof ClientError && error.kind === "FORBIDDEN") return null;
+      throw error;
+    });
+    if (!target) return { kind: "none", graphical: false, pageBrowser: false, canOffer: false };
     if (target.previewComputer) return target.previewComputer(homeKey, context);
     const { id, capabilities } = target.describe();
     return {
@@ -347,15 +449,23 @@ export class ConfiguredSandbox implements SandboxProvider {
 
   async canOfferComputer(homeKey: string, context: AdapterContext) {
     if (!this.primary.describe().capabilities.localModeBrowser) return undefined;
-    return (await this.target(homeKey)).canOfferComputer?.(homeKey, context);
+    return (await this.target(homeKey, context)).canOfferComputer?.(homeKey, context);
   }
 
   async assertProvisionAllowed(homeKey: string, context: AdapterContext) {
-    await (await this.target(homeKey)).assertProvisionAllowed?.(homeKey, context);
+    const target = await this.target(homeKey, context, true);
+    if (
+      target === this.primary &&
+      this.noBaseProvider &&
+      !target.assertProvisionAllowed &&
+      this.options.loadOwn
+    )
+      throw new ClientError("SERVICE_UNAVAILABLE", "Máy tính chưa có kết nối khả dụng.");
+    await target.assertProvisionAllowed?.(homeKey, context);
   }
 
   async provisionKind(homeKey?: string, context?: AdapterContext): Promise<ComputerRef["kind"]> {
-    const target = await this.target(homeKey);
+    const target = await this.target(homeKey, context);
     if (target !== this.primary) return target.describe().id;
     return (await this.primary.provisionKind?.(homeKey, context)) ?? this.primary.describe().id;
   }
@@ -364,7 +474,7 @@ export class ConfiguredSandbox implements SandboxProvider {
     request: Parameters<SandboxProvider["provision"]>[0],
     context: AdapterContext,
   ): Promise<ComputerRef> {
-    const target = await this.target(request.botId);
+    const target = await this.target(request.botId, context, true);
     const kind = target.describe().id;
     // A reference from the other provider means nothing to this one.
     const expectedKind = (await target.provisionKind?.(request.botId)) ?? kind;
@@ -373,25 +483,25 @@ export class ConfiguredSandbox implements SandboxProvider {
   }
 
   async bootProgress(context: AdapterContext) {
-    return (await this.target(context.botId)).bootProgress?.(context) ?? null;
+    return (await this.target(context.botId, context)).bootProgress?.(context) ?? null;
   }
 
   async isRunning(computer: ComputerRef, context: AdapterContext) {
-    return (await this.route(computer)).isRunning?.(computer, context) ?? false;
+    return (await this.route(computer, context)).isRunning?.(computer, context) ?? false;
   }
 
   async isStopped(computer: ComputerRef, context: AdapterContext) {
-    return (await this.route(computer)).isStopped?.(computer, context) ?? false;
+    return (await this.route(computer, context)).isStopped?.(computer, context) ?? false;
   }
 
   async hasMountedHome(computer: ComputerRef, context: AdapterContext) {
-    return (await this.route(computer)).hasMountedHome?.(computer, context) ?? false;
+    return (await this.route(computer, context)).hasMountedHome?.(computer, context) ?? false;
   }
 
   async environment(computer: ComputerRef, context: AdapterContext) {
     // Asked before a new or moving computer starts, so describe where it will start.
-    const provider = await this.route(computer).catch(async (error: unknown) => {
-      const target = await this.target(computer.botId);
+    const provider = await this.route(computer, context).catch(async (error: unknown) => {
+      const target = await this.target(computer.botId, context);
       if (target.describe().id !== computer.kind) throw error;
       return target;
     });
@@ -404,7 +514,7 @@ export class ConfiguredSandbox implements SandboxProvider {
     context: AdapterContext,
   ) {
     return manageComputerWorkspaceDirectories(
-      await this.route(computer),
+      await this.route(computer, context),
       computer,
       request,
       context,
@@ -412,7 +522,7 @@ export class ConfiguredSandbox implements SandboxProvider {
   }
 
   async prepare(computer: ComputerRef, context: AdapterContext) {
-    return (await this.route(computer)).prepare(computer, context);
+    return (await this.route(computer, context)).prepare(computer, context);
   }
 
   async *execute(
@@ -420,7 +530,7 @@ export class ConfiguredSandbox implements SandboxProvider {
     request: CommandRequest,
     context: AdapterContext,
   ): AsyncIterable<ProcessEvent> {
-    yield* (await this.route(computer)).execute(computer, request, context);
+    yield* (await this.route(computer, context)).execute(computer, request, context);
   }
 
   async cancelRunWork(
@@ -429,22 +539,28 @@ export class ConfiguredSandbox implements SandboxProvider {
     runId: string,
     context: AdapterContext,
   ) {
-    return cancelComputerRunWork(await this.route(computer), computer, computerId, runId, context);
+    return cancelComputerRunWork(
+      await this.route(computer, context),
+      computer,
+      computerId,
+      runId,
+      context,
+    );
   }
 
   async inspectBackgroundWork(computer: ComputerRef, markerId: string, context: AdapterContext) {
-    const provider = await this.route(computer);
+    const provider = await this.route(computer, context);
     return provider.inspectBackgroundWork
       ? provider.inspectBackgroundWork(computer, markerId, context)
       : probeBackgroundWork(provider, computer, markerId, context);
   }
 
   async connectScreen(computer: ComputerRef, request: ScreenRequest, context: AdapterContext) {
-    return (await this.route(computer)).connectScreen(computer, request, context);
+    return (await this.route(computer, context)).connectScreen(computer, request, context);
   }
 
   async connectTerminal(computer: ComputerRef, request: TerminalRequest, context: AdapterContext) {
-    const provider = await this.route(computer);
+    const provider = await this.route(computer, context);
     if (!provider.connectTerminal) throw new Error("terminal is unavailable on this computer");
     return provider.connectTerminal(computer, request, context);
   }
@@ -455,7 +571,7 @@ export class ConfiguredSandbox implements SandboxProvider {
     context: AdapterContext,
     controlToken?: string,
   ) {
-    await (await this.route(computer)).setScreenControl?.(
+    await (await this.route(computer, context)).setScreenControl?.(
       computer,
       interactive,
       context,
@@ -469,19 +585,19 @@ export class ConfiguredSandbox implements SandboxProvider {
     lease: ControlLeaseRef,
     context: AdapterContext,
   ) {
-    return (await this.route(computer)).sendInput(computer, input, lease, context);
+    return (await this.route(computer, context)).sendInput(computer, input, lease, context);
   }
 
   async observe(computer: ComputerRef, context: AdapterContext) {
-    return (await this.route(computer)).observe(computer, context);
+    return (await this.route(computer, context)).observe(computer, context);
   }
 
   async act(computer: ComputerRef, request: ComputerActionRequest, context: AdapterContext) {
-    return (await this.route(computer)).act(computer, request, context);
+    return (await this.route(computer, context)).act(computer, request, context);
   }
 
   async listFiles(computer: ComputerRef, path: string, context: AdapterContext) {
-    return (await this.route(computer)).listFiles(computer, path, context);
+    return (await this.route(computer, context)).listFiles(computer, path, context);
   }
 
   async readFile(
@@ -490,15 +606,15 @@ export class ConfiguredSandbox implements SandboxProvider {
     context: AdapterContext,
     options?: { maxBytes?: number },
   ) {
-    return (await this.route(computer)).readFile(computer, path, context, options);
+    return (await this.route(computer, context)).readFile(computer, path, context, options);
   }
 
   async readStoppedFile(...args: Parameters<NonNullable<SandboxProvider["readStoppedFile"]>>) {
-    return (await this.route(args[0])).readStoppedFile?.(...args);
+    return (await this.route(args[0], args[2])).readStoppedFile?.(...args);
   }
 
   async writeFile(computer: ComputerRef, file: PortableFile, context: AdapterContext) {
-    return (await this.route(computer)).writeFile(computer, file, context);
+    return (await this.route(computer, context)).writeFile(computer, file, context);
   }
 
   async *exportWorkspace(
@@ -506,7 +622,7 @@ export class ConfiguredSandbox implements SandboxProvider {
     context: AdapterContext,
     limits?: WorkspaceExportLimits,
   ) {
-    yield* (await this.route(computer)).exportWorkspace(computer, context, limits);
+    yield* (await this.route(computer, context)).exportWorkspace(computer, context, limits);
   }
 
   async importWorkspace(
@@ -514,11 +630,11 @@ export class ConfiguredSandbox implements SandboxProvider {
     files: AsyncIterable<PortableFile>,
     context: AdapterContext,
   ) {
-    return (await this.route(computer)).importWorkspace(computer, files, context);
+    return (await this.route(computer, context)).importWorkspace(computer, files, context);
   }
 
   async snapshot(computer: ComputerRef, context: AdapterContext) {
-    return (await this.route(computer)).snapshot(computer, context);
+    return (await this.route(computer, context)).snapshot(computer, context);
   }
 
   billsWhileRunning(computer: ComputerRef): boolean {
@@ -537,15 +653,23 @@ export class ConfiguredSandbox implements SandboxProvider {
   }
 
   async keepsHome(computer: ComputerRef) {
-    return providerKeepsHome(await this.route(computer), computer);
+    return providerKeepsHome(await this.route(computer, undefined, { cleanup: true }), computer);
   }
 
   async keepAlive(computer: ComputerRef) {
-    await (await this.route(computer)).keepAlive?.(computer);
+    // An actorless idle check must neither extend an owner-funded session nor block its stop.
+    const provider = await this.route(computer).catch((error: unknown) => {
+      if (error instanceof ClientError && error.code === "COMPUTER_OWNER_REQUIRED") return null;
+      throw error;
+    });
+    await provider?.keepAlive?.(computer);
   }
 
   async releaseScreen(computer: ComputerRef, context: AdapterContext) {
-    await (await this.route(computer)).releaseScreen?.(computer, context);
+    await (await this.route(computer, context, { cleanup: true })).releaseScreen?.(
+      computer,
+      context,
+    );
   }
 
   async stop(
@@ -553,19 +677,27 @@ export class ConfiguredSandbox implements SandboxProvider {
     context: AdapterContext,
     options?: { discardUnsaved?: boolean },
   ) {
-    return (await this.route(computer)).stop(computer, context, options);
+    return (await this.route(computer, context, { cleanup: true })).stop(
+      computer,
+      context,
+      options,
+    );
   }
 
   async destroy(computer: ComputerRef, context: AdapterContext) {
-    return (await this.route(computer)).destroy(computer, context);
+    return (await this.route(computer, context, { cleanup: true })).destroy(computer, context);
   }
 
   async deleteMachine(machine: UnreferencedMachine, signal: AbortSignal) {
-    const provider = await this.route({
-      kind: machine.provider,
-      botId: machine.homeKey ?? "",
-      providerRef: machine.machineId,
-    });
+    const provider = await this.route(
+      {
+        kind: machine.provider,
+        botId: machine.homeKey ?? "",
+        providerRef: machine.machineId,
+      },
+      undefined,
+      { cleanup: true },
+    );
     // The deployment's own provider answers for every kind Settings cannot select, so it may be
     // another kind than the machine's: asking it would only report a machine it never had as gone.
     if (provider.describe().id !== machine.provider || !provider.deleteMachine)

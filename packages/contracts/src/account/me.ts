@@ -64,6 +64,8 @@ export const MeSchema = z.object({
   sandboxFallbackReason: SandboxFallbackReasonSchema.optional(),
   /** Whether Settings may choose where computers run. Absent from older servers. */
   computerSettingsEnabled: z.boolean().optional(),
+  /** Only the current owner in this Space, with no deployment computer. */
+  teamComputerConfigured: z.boolean().optional(),
   /** Whether this account can add stdio MCP servers here. Absent from older servers. */
   mcpStdioEnabled: z.boolean().default(false),
   avatarStyle: AvatarStyleSchema,

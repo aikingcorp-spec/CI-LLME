@@ -24,7 +24,10 @@ import {
 } from "@rakazo/contracts";
 import { chatPreferencesSelect, isSpaceOrganizationOwner, machineOwnerUserId } from "@rakazo/db";
 import { isAdmin, isHostedCentralPortal, isLocalMcpAdmin } from "../auth/admins.js";
-import { effectiveSandboxProvider } from "../computers/computer-provider-config.js";
+import {
+  effectiveSandboxProvider,
+  teamComputerConfigured,
+} from "../computers/computer-provider-config.js";
 import { isGuestOnlyUser } from "../local-presence.js";
 import type { RouterDeps } from "../router.js";
 
@@ -129,6 +132,9 @@ export async function meDto(deps: RouterDeps, actor: Actor): Promise<Me> {
       ? { sandboxFallbackReason: deps.env.sandboxFallbackReason }
       : {}),
     computerSettingsEnabled: Boolean(deps.env.computerSettingsEnabled),
+    ...(sandboxProvider === "none" && (await teamComputerConfigured(deps, actor))
+      ? { teamComputerConfigured: true }
+      : {}),
     mcpStdioEnabled:
       localMcpAdmin &&
       mcpStdioAvailable({

@@ -270,3 +270,69 @@ it("lets an optional choice go back to the provider's default", async () => {
     values: { ...saved.values, region: "" },
   });
 });
+
+it("explains team costs before selection and lets the owner cancel without saving", async () => {
+  const none = {
+    ...saved,
+    defaultProvider: "none",
+    provider: "default",
+    values: {},
+    savedSecrets: {},
+  };
+  account.get.mockResolvedValue(none);
+  await act(async () => root.render(settings({ scope: "account" })));
+  expect(host.textContent).toContain("Your provider may charge you");
+  expect(host.textContent).toContain("Dedicated computers cannot use this connection");
+  const choose = async (value: string) => {
+    const id = host.querySelector("label")!.htmlFor;
+    await act(async () => document.getElementById(id)!.click());
+    const option = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(
+      (node) => node.textContent === value,
+    );
+    await act(async () => option!.click());
+  };
+  await choose("Personal desktop");
+  await act(async () => paste("Token", "unsaved-test-token"));
+  await act(async () =>
+    [...host.querySelectorAll("button")].find((button) => button.textContent === "Cancel")!.click(),
+  );
+  expect(account.update).not.toHaveBeenCalled();
+  expect(host.querySelector('input[type="password"]')).toBeNull();
+  expect(host.textContent).toContain("Team Computers are unavailable");
+  await choose("Personal desktop");
+  expect(host.querySelector<HTMLInputElement>('input[type="password"]')?.value).toBe("");
+});
+
+it("removes only the account connection and reports that team computers are unavailable", async () => {
+  account.get.mockResolvedValue({ ...saved, defaultProvider: "none" });
+  account.update.mockResolvedValue({
+    ...saved,
+    defaultProvider: "none",
+    provider: "default",
+    values: {},
+    savedSecrets: {},
+  });
+  await act(async () => root.render(settings({ scope: "account" })));
+  const id = host.querySelector("label")!.htmlFor;
+  await act(async () => document.getElementById(id)!.click());
+  const option = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(
+    (node) => node.textContent === "No connection",
+  );
+  await act(async () => option!.click());
+  expect(host.textContent).toContain("VNBot only removes the connection");
+  await act(async () => host.querySelector("form")?.requestSubmit());
+  expect(account.update).toHaveBeenCalledWith({ provider: "default", values: {} });
+  expect(deployment.update).not.toHaveBeenCalled();
+  expect(host.textContent).toContain("Team Computers are unavailable");
+});
+
+it("explains how to verify an older saved account before using it without a default", async () => {
+  account.get.mockResolvedValue({ ...saved, defaultProvider: "none", needsVerification: true });
+  account.update.mockResolvedValue({ ...saved, defaultProvider: "none" });
+  await act(async () => root.render(settings({ scope: "account" })));
+  expect(host.textContent).toContain("unavailable until you verify");
+  expect(host.textContent).toContain("Save while the computer is running");
+  expect(account.update).not.toHaveBeenCalled();
+  await act(async () => host.querySelector("form")?.requestSubmit());
+  expect(host.textContent).not.toContain("unavailable until you verify");
+});

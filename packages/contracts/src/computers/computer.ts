@@ -102,6 +102,8 @@ export const ComputerProviderDescriptorSchema = z.object({
 });
 export type ComputerProviderDescriptor = z.infer<typeof ComputerProviderDescriptorSchema>;
 export const ComputerProviderSettingsSchema = z.object({
+  ownerOnly: z.boolean().optional(),
+  needsVerification: z.boolean().optional(),
   provider: z.string(),
   defaultProvider: z.string(),
   providers: z.array(ComputerProviderDescriptorSchema),

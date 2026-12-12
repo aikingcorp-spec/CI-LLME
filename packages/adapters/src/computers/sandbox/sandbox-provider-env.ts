@@ -34,3 +34,22 @@ export function sandboxProviderOptionsFromEnv(
   }
   return options;
 }
+
+/** The beta requires an explicit empty deployment, never a failed provider or desktop fallback. */
+export function allowAccountWithoutDefault(source: NodeJS.ProcessEnv): boolean {
+  return (
+    source.SANDBOX_PROVIDER?.trim() === "none" &&
+    source.COMPUTER_SETTINGS_ENABLED === "true" &&
+    source.VNBOT_ACCOUNT_COMPUTERS_WITHOUT_DEFAULT === "true" &&
+    !source.VNBOT_HOSTED_ACCOUNT_SERVICES &&
+    !source.RAKAZO_DESKTOP_STACK_TOKEN &&
+    !source.SANDBOX_FALLBACK_REASON &&
+    !source.CLOUD_AGENT_SPACE_ID?.trim() &&
+    !source.RAKAZO_IDENTITY_EXCHANGE?.trim() &&
+    !source.RAKAZO_REMOTE_ACCESS?.trim() &&
+    !source.STRIPE_SECRET_KEY?.trim() &&
+    !source.SEPAY_API_KEY?.trim() &&
+    !source.BILLING_WEBHOOK_SIGNING_SECRET?.trim() &&
+    source.BILLING_EMULATOR !== "true"
+  );
+}

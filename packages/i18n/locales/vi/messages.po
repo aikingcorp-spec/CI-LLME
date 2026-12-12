@@ -3622,8 +3622,32 @@ msgid "Computers are available. Reload or open a bot to continue."
 msgstr "Máy tính đã sẵn sàng. Bạn hãy tải lại hoặc mở một bot để tiếp tục."
 
 #: apps/web/src/components/computers/ComputersUnavailableHint.tsx
-msgid "Computers are off on this server."
-msgstr "Máy tính của bot đang tắt trên máy chủ này."
+msgid "This server has no default computer."
+msgstr "Máy chủ này chưa có máy tính mặc định."
+
+#: apps/web/src/components/computers/ComputerProviderSettings.tsx
+msgid "Your provider may charge you for Team Computers in Spaces you own. Dedicated computers cannot use this connection."
+msgstr "Nhà cung cấp có thể tính phí cho bạn khi dùng máy tính nhóm trong các Không gian bạn sở hữu. Máy tính riêng không dùng được kết nối này."
+
+#: apps/web/src/components/computers/ComputerProviderSettings.tsx
+msgid "Without a connection, your Team Computers are unavailable. VNBot only removes the connection. Your provider may keep the machine running and charge you."
+msgstr "Khi chưa kết nối, bạn không thể dùng máy tính nhóm. VNBot chỉ gỡ kết nối. Máy ở nhà cung cấp có thể vẫn chạy và phát sinh phí."
+
+#: apps/web/src/components/computers/ComputerProviderSettings.tsx
+msgid "Only you can use this connection. To share it with Space members, disconnect it first and then add it again."
+msgstr "Chỉ bạn có thể dùng kết nối này. Để chia sẻ với các thành viên Không gian, hãy gỡ kết nối rồi thêm lại."
+
+#: apps/web/src/components/computers/ComputerProviderSettings.tsx
+msgid "This saved connection is unavailable until you verify it again."
+msgstr "Bạn cần xác minh lại kết nối đã lưu trước khi sử dụng."
+
+#: apps/web/src/components/computers/ComputerProviderSettings.tsx
+msgid "Save while the computer is running to verify the connection. VNBot will not start it for this check."
+msgstr "Nhấn Lưu khi máy tính đang chạy để xác minh kết nối. VNBot sẽ không tự bật máy để kiểm tra."
+
+#: apps/web/src/components/computers/ComputerProviderSettings.tsx
+msgid "No connection"
+msgstr "Không kết nối"
 
 #. js-lingui-explicit-id
 #: packages/i18n/src/run-error.ts
