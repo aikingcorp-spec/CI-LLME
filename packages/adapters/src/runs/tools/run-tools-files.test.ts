@@ -104,3 +104,68 @@ describe("read_file with a suspended computer", () => {
     expect(get).toHaveBeenCalledOnce();
   });
 });
+
+describe("attach_file read failures", () => {
+  async function attach(path: string, error: Error, hostEnvironment?: object) {
+    const append = vi.fn().mockResolvedValue(undefined);
+    const readFile = vi.fn().mockRejectedValue(error);
+    const ctx = {
+      bot: { id: "bot-1" },
+      run: { spaceId: "space-1" },
+      thread: { id: "thread-1" },
+      computer: { mode: "team", get: async () => ({}), hostEnvironment },
+      context: {},
+      secrets: ["SECRET"],
+      deps: {
+        artifacts: {},
+        events: { append },
+        sandbox: { readFile },
+        maxUploadSizeBytes: 1024,
+      },
+    } as unknown as RunContext;
+    const result = await fileTools.attach_file!(ctx, {
+      name: "attach_file",
+      args: { path },
+      finish: async (value: unknown) => value,
+    } as unknown as ToolCall);
+    return { result, append, readFile };
+  }
+
+  it("explains the team home and how to find an existing output", async () => {
+    const { result } = await attach("out/video.mp4", new Error("missing"));
+    expect(result).toMatchObject({ error: expect.stringMatching(/list_files.*bots\/bot-1/) });
+  });
+
+  it("suggests copying an external file without exposing host paths or secrets", async () => {
+    const { result, append } = await attach("/tmp/SECRET.mp4", new Error("/private/source"));
+    expect(result).toMatchObject({ error: expect.stringContaining("attach the copy") });
+    expect(JSON.stringify([result, append.mock.calls])).not.toMatch(/tmp|SECRET|private/);
+  });
+
+  it("avoids sandbox path advice on a native host", async () => {
+    const { result } = await attach("/tmp/video.mp4", new Error("missing"), {});
+    expect(result).toMatchObject({ error: expect.stringContaining("Check access") });
+    expect(JSON.stringify(result)).not.toMatch(/tmp|workspace/);
+  });
+
+  it("reports the attachment limit and preserves the existing render", async () => {
+    const { result, readFile } = await attach("video.mp4", new SandboxFileTooLargeError(1024));
+    expect(result).toMatchObject({
+      error: expect.stringMatching(/too large.*1024 bytes.*smaller copy.*Do not regenerate/),
+    });
+    expect(readFile).toHaveBeenCalledOnce();
+    expect(readFile).toHaveBeenCalledWith(
+      expect.anything(),
+      "bots/bot-1/video.mp4",
+      expect.anything(),
+      { maxBytes: 1024 },
+    );
+  });
+
+  it("retries delivery after a provider failure without suggesting a new render", async () => {
+    const { result } = await attach("video.mp4", new SandboxProviderAccountError());
+    expect(result).toMatchObject({
+      error: expect.stringContaining("Retry later with the existing file"),
+    });
+  });
+});

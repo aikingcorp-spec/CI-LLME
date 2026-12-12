@@ -191,6 +191,10 @@ function isTeamRootPath(value: string): boolean {
   );
 }
 
+export function outsideWorkspaceHome(value: string): boolean {
+  return path.win32.isAbsolute(value) && expandHomePrefix(value) === value;
+}
+
 // A leading ~, /home/aiking, or the previous /home/rakazo means the workspace root.
 function expandHomePrefix(value: string): string {
   return value.replace(
