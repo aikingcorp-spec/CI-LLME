@@ -1,14 +1,39 @@
 import type { AgentMessage, AgentTool } from "@earendil-works/pi-agent-core";
-import type { Context, Message } from "@earendil-works/pi-ai";
+import type { Context, Message, ToolCall } from "@earendil-works/pi-ai";
 import type { AgentRunModel } from "@rakazo/adapter-kit";
 import type { ComputerModeCheckpoint, TurnCheckpoint } from "../../runs/turn/turn-checkpoint.js";
 import {
   serializeTurnCheckpoint,
   unresolvedTurnCheckpointCalls,
 } from "../../runs/turn/turn-checkpoint.js";
+import { USE_TOOL } from "../../tools/builtin.tool-definition.js";
 import { computerSelection } from "./tools/pi-runtime-computer-mode.js";
 
-export const ANSWERED_ON_RESUME = new Set(["ask_user", "request_takeover"]);
+const ANSWERED_ON_RESUME = new Set(["ask_user", "request_takeover"]);
+
+/** Only the paused interaction has an answer. Other calls in the same batch still execute. */
+export function isAnsweredOnResume(call: ToolCall, pendingToolCallId: string): boolean {
+  if (call.id !== pendingToolCallId) return false;
+  if (call.name !== USE_TOOL) return ANSWERED_ON_RESUME.has(call.name);
+
+  // Older checkpoints can hold the wrapper as JSON text, sometimes encoded twice.
+  let wrapper: unknown = call.arguments;
+  for (let depth = 0; depth < 2 && typeof wrapper === "string"; depth++) {
+    try {
+      wrapper = JSON.parse(wrapper);
+    } catch {
+      return false;
+    }
+  }
+  return (
+    typeof wrapper === "object" &&
+    wrapper !== null &&
+    "name" in wrapper &&
+    Object.hasOwn(wrapper, "name") &&
+    typeof wrapper.name === "string" &&
+    ANSWERED_ON_RESUME.has(wrapper.name)
+  );
+}
 
 export interface TurnStopState {
   pausePending: boolean;
@@ -73,10 +98,7 @@ export function buildTurnCheckpoint(input: {
   const answeredOnResume =
     assistant?.role === "assistant" &&
     assistant.content.some(
-      (call) =>
-        call.type === "toolCall" &&
-        call.id === input.pendingToolCallId &&
-        ANSWERED_ON_RESUME.has(call.name),
+      (call) => call.type === "toolCall" && isAnsweredOnResume(call, input.pendingToolCallId),
     );
   const toolCallCount = input.toolCallCount + (answeredOnResume ? 1 : 0);
   return {
