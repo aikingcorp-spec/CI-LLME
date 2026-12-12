@@ -1736,6 +1736,39 @@ describe("monthly computer allowance", () => {
     });
   });
 
+  it.each(["oversized", "stale"])(
+    "reports and retries a refused paid stop without discarding unsaved files (%s checkpoint)",
+    async (reason) => {
+      const harness = idleHarness({
+        billsWhileRunning: true,
+        runningSince: new Date(now - 60_000),
+        persistentHome: true,
+        computerHours: 25,
+        exportError: reason === "oversized" ? new WorkspaceTooLargeError("bytes") : undefined,
+      });
+      if (reason === "stale") {
+        const lifecycle = await harness.prisma.computer.findFirst();
+        harness.prisma.computer.findFirst.mockResolvedValueOnce(lifecycle).mockResolvedValueOnce({
+          ...lifecycle,
+          screenGeneration: lifecycle.screenGeneration + 1,
+        });
+      }
+      harness.sandbox.stop.mockRejectedValueOnce(new SandboxUnresponsiveError("stop refused"));
+
+      await expect(sleepComputerIfIdle(harness.deps, harness.computer.id, true)).rejects.toThrow(
+        RetryJobLaterError,
+      );
+
+      expect(harness.sandbox.stop).toHaveBeenCalledExactlyOnceWith(
+        expect.anything(),
+        expect.anything(),
+        undefined,
+      );
+      expect(harness.computer).toMatchObject({ state: "running", homeRevision: "rev-before" });
+      expect(harness.prisma.message.create).toHaveBeenCalledOnce();
+    },
+  );
+
   it("reports a paid stop that the computer refuses, before the stop job is retried", async () => {
     const harness = idleHarness({
       billsWhileRunning: true,

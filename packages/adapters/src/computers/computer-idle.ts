@@ -590,7 +590,7 @@ export async function sleepComputerIfIdle(
   const disk = measureComputerDisk(deps.sandbox, ref, ctx).then((measured) =>
     measured ? diskUpdate(measured) : {},
   );
-  let damaged = false;
+  let checkpoint: "saved" | "unsaved" | "damaged" = "unsaved";
   try {
     const revision = await checkpointComputerWorkspace(
       deps.home,
@@ -623,6 +623,7 @@ export async function sleepComputerIfIdle(
       retryStop();
       return;
     }
+    if (revision !== undefined) checkpoint = "saved";
   } catch (error) {
     if (isSandboxGoneError(error)) {
       // Nothing is left to checkpoint or stop. Retrying would fail the same way every idle
@@ -650,7 +651,7 @@ export async function sleepComputerIfIdle(
       // Nothing on it can run, or it cannot start to run anything, so no checkpoint can be taken,
       // now or later. Stop it anyway with its disk kept, rather than resume and fail on it every
       // idle window; Recover rebuilds it.
-      damaged = true;
+      checkpoint = "damaged";
       getLogger().warn("computer.checkpoint_skipped", {
         "computer.id": computerId,
         provider: computer.kind,
@@ -668,7 +669,8 @@ export async function sleepComputerIfIdle(
       // the disk itself failed, or waiting for a machine that does not answer, keeps it up and
       // counting hours to no end. A disk that fails reads can fail the provider's own save on
       // stop too, so it stops like a damaged computer.
-      damaged = error instanceof WorkspaceSaveFailedError && error.reason === "disk_error";
+      if (error instanceof WorkspaceSaveFailedError && error.reason === "disk_error")
+        checkpoint = "damaged";
       getLogger().warn("computer.checkpoint_skipped", {
         "computer.id": computerId,
         provider: computer.kind,
@@ -731,13 +733,11 @@ export async function sleepComputerIfIdle(
   const stop = (discardUnsaved: boolean) =>
     deps.sandbox.stop(ref, ctx, discardUnsaved ? { discardUnsaved } : undefined);
   try {
-    // Nothing on a damaged computer can be read, so a provider that cannot save it either stops
-    // it anyway, keeping its last good copy, rather than leave it running. Past its limit a
-    // computer whose stop was refused is stopped the same way.
+    // A refused stop may leave the provider's disk as the only copy of unsaved changes.
     try {
-      await stop(damaged);
+      await stop(checkpoint === "damaged");
     } catch (error) {
-      if (damaged || !limitReached || !cannotStop(error)) throw error;
+      if (checkpoint !== "saved" || !limitReached || !cannotStop(error)) throw error;
       await stop(true);
     }
   } catch (error) {
