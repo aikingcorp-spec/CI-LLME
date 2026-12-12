@@ -3,6 +3,7 @@ import {
   SandboxDamagedError,
   SandboxFileTooLargeError,
   SandboxRequestRejectedError,
+  SandboxUnavailableError,
   SandboxUnresponsiveError,
   WorkspaceTooLargeError,
 } from "@rakazo/adapter-kit";
@@ -388,6 +389,107 @@ describe("Docker sandbox", () => {
       vi.stubGlobal("fetch", fetchMock);
       const provider = new DockerSandboxProvider("http://supervisor.test", "test-token");
       await expect(provider.prepare(computer, context)).resolves.toBeUndefined();
+    });
+  });
+
+  describe("while the supervisor cannot be reached", () => {
+    const computer = {
+      id: "computer",
+      botId: "bot",
+      kind: "docker",
+      providerRef: "computer",
+    } as const;
+    const unreachable = () =>
+      new TypeError("fetch failed", {
+        cause: Object.assign(new Error("getaddrinfo ENOTFOUND supervisor"), {
+          code: "ENOTFOUND",
+        }),
+      });
+    const run = (provider: DockerSandboxProvider) =>
+      provider
+        .execute(computer, { argv: ["true"] }, context)
+        [Symbol.asyncIterator]()
+        .next();
+
+    it("reports a start as an outage the run waits out", async () => {
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async () => {
+          throw unreachable();
+        }),
+      );
+      const provider = new DockerSandboxProvider("http://supervisor.test", "test-token");
+      await expect(
+        provider.provision({ botId: "bot", homePath: "/homes/bot" }, context),
+      ).rejects.toBeInstanceOf(SandboxUnavailableError);
+    });
+
+    it("reports an outage during image polling without issuing another create request", async () => {
+      const fetchMock = vi
+        .fn<typeof fetch>()
+        .mockResolvedValueOnce(new Response(null, { status: 202 }))
+        .mockRejectedValue(unreachable());
+      vi.stubGlobal("fetch", fetchMock);
+      const provider = new DockerSandboxProvider("http://supervisor.test", "test-token");
+      await expect(
+        provider.provision({ botId: "bot", homePath: "/homes/bot" }, context),
+      ).rejects.toBeInstanceOf(SandboxUnavailableError);
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+      expect(fetchMock.mock.calls[1]?.[0]).toBe("http://supervisor.test/image/status");
+    });
+
+    it("keeps the caller's abort when a connection failure races cancellation", async () => {
+      const caller = new AbortController();
+      vi.stubGlobal("fetch", async () => {
+        caller.abort(new Error("cancelled"));
+        throw unreachable();
+      });
+      const provider = new DockerSandboxProvider("http://supervisor.test", "test-token");
+      const events = provider.execute(
+        computer,
+        { argv: ["true"] },
+        {
+          ...context,
+          signal: caller.signal,
+        },
+      );
+      await expect(events[Symbol.asyncIterator]().next()).rejects.toBe(caller.signal.reason);
+    });
+
+    it("does not replay a command after a connection reset", async () => {
+      const reset = Object.assign(new Error("socket reset"), { code: "ECONNRESET" });
+      const fetchMock = vi.fn().mockRejectedValue(new TypeError("fetch failed", { cause: reset }));
+      vi.stubGlobal("fetch", fetchMock);
+      const provider = new DockerSandboxProvider("http://supervisor.test", "test-token");
+      await expect(run(provider)).rejects.toBeInstanceOf(SandboxUnresponsiveError);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+
+    it("does not count a command it never received against the computer", async () => {
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async () => {
+          throw unreachable();
+        }),
+      );
+      const provider = new DockerSandboxProvider("http://supervisor.test", "test-token");
+      await expect(run(provider)).rejects.toBeInstanceOf(SandboxUnavailableError);
+      await expect(provider.prepare(computer, context)).rejects.toBeInstanceOf(
+        SandboxUnavailableError,
+      );
+    });
+
+    it("does not report a computer that stalled earlier as damaged", async () => {
+      const fetchMock = vi.fn(async () => {
+        throw unreachable();
+      });
+      fetchMock.mockRejectedValueOnce(new TypeError("terminated"));
+      vi.stubGlobal("fetch", fetchMock);
+      const provider = new DockerSandboxProvider("http://supervisor.test", "test-token");
+      await expect(run(provider)).rejects.toBeInstanceOf(SandboxUnresponsiveError);
+      await expect(provider.prepare(computer, context)).rejects.toBeInstanceOf(
+        SandboxUnavailableError,
+      );
     });
   });
 
