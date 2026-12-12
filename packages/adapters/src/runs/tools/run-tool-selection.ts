@@ -25,6 +25,7 @@ import {
   backgroundRunToolUnavailableReason,
   computerUnavailableToolReason,
   createdRunToolUnavailableReason,
+  descriptionWithoutComputer,
   disabledBuiltinToolUnavailableReason,
   groupMessageBotUnavailableReason,
 } from "./run-tool-selection.prompt.js";
@@ -200,11 +201,14 @@ export function selectBuiltinToolsForRun(options: {
     !options.groupId &&
     !options.messagingChannelRun;
   const emailMailbox = Boolean(options.emailInbox) || emailClaimOffered;
-  const builtins = options.historyMyChats
-    ? builtinAgentTools
-    : builtinAgentTools.map((tool) =>
-        tool.name === "search_history" ? searchHistoryThisChat : tool,
-      );
+  const builtins = builtinAgentTools.map((tool) => {
+    if (!options.historyMyChats && tool.name === "search_history") return searchHistoryThisChat;
+    if (options.computerAvailable === false) {
+      const description = descriptionWithoutComputer(tool.name);
+      if (description) return { ...tool, description };
+    }
+    return tool;
+  });
   return selectCloudAgentTools(
     selectMemoryTools(
       filterBuiltinToolsForRun(

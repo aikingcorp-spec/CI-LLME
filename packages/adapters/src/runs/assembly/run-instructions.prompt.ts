@@ -496,7 +496,9 @@ export function userTurnInstructions(parts: {
     toolUsageLine(parts),
     parts.taskCatalogInstruction,
     parts.workspaceInstruction,
-    parts.agentEnvironmentInstruction,
+    builtinOffered(parts.disabledBuiltinTools, "shell")
+      ? parts.agentEnvironmentInstruction
+      : undefined,
     "A bot and a subagent are different. Never use both for the same request.",
     offeredBuiltinClause(
       parts.disabledBuiltinTools,

@@ -107,6 +107,30 @@ describe("unavailableBuiltinToolReasons", () => {
   });
 });
 
+it("keeps credential and wallet tools without directing a computerless run to the desktop", () => {
+  const tools = (computerAvailable: boolean) =>
+    selectBuiltinToolsForRun({
+      computerAvailable,
+      graphicalToolsAllowed: computerAvailable,
+      paymentWalletEnabled: true,
+      groupId: null,
+      trigger: "user",
+      semanticMemoryEnabled: false,
+      messagingChannelRun: false,
+    });
+  const desktop = tools(true);
+  const withoutComputer = tools(false);
+  for (const name of ["request_secret", "generate_secret", "purchase_status"]) {
+    const tool = withoutComputer.find((item) => item.name === name);
+    expect(tool?.description).toBeTruthy();
+    expect(tool?.description).not.toMatch(/browser_act|request_takeover|shell commands/);
+    expect(tool?.inputSchema).toEqual(desktop.find((item) => item.name === name)?.inputSchema);
+  }
+  expect(desktop.find((item) => item.name === "request_secret")?.description).toContain(
+    "request_takeover",
+  );
+});
+
 it("hides bot computer tools when no computer is configured while keeping user computer and non-computer tools", () => {
   const offered = selectBuiltinToolsForRun({
     computerAvailable: false,

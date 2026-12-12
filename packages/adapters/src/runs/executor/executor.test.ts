@@ -1842,7 +1842,7 @@ describe("userTurnInstructions", () => {
     expect(computer).not.toContain("web_search");
   });
 
-  it("stops telling the model to use other disabled built-in tools", () => {
+  it.each([true, false])("omits disabled tool guidance (shell enabled: %s)", (shell) => {
     const instructions = userTurnInstructions({
       ...base,
       groupContext: undefined,
@@ -1850,12 +1850,13 @@ describe("userTurnInstructions", () => {
       redactedMemoryContext: undefined,
       redactedScratchpadContext: undefined,
       hasHistoricalContext: false,
-      agentEnvironmentInstruction: undefined,
+      agentEnvironmentInstruction: "Managed credentials are available to shell commands: TEST_VAR",
       botDirectory: undefined,
       pluginLine: undefined,
       agentSkillsLine: undefined,
       taughtSkillsLine: undefined,
       disabledBuiltinTools: new Set([
+        ...(shell ? [] : ["shell"]),
         "request_secret",
         "connect_app",
         "browser_act",
@@ -1879,6 +1880,7 @@ describe("userTurnInstructions", () => {
     }).filter(Boolean);
 
     const text = instructions.join("\n");
+    expect(text.includes("TEST_VAR")).toBe(shell);
     expect(text).not.toContain("request_secret");
     expect(text).not.toContain("connect_app");
     expect(text).not.toContain("fill_secret");
