@@ -19,7 +19,6 @@ import { displayName, phoneCallSettings, ringingCall } from "@rakazo/core";
 import type { ComputerMode } from "../computers/computers.js";
 import {
   ensureComputerRecord,
-  newComputerKind,
   parseComputerMode,
   resolveDefaultComputerMode,
   teamComputerUserId,
@@ -75,7 +74,22 @@ function rosterUpdatedAt(newestMessage: { createdAt: Date } | undefined, botUpda
   return newestMessage?.createdAt ?? botUpdatedAt;
 }
 
+async function visiblePins(
+  prisma: PrismaClient,
+  actor: Actor,
+  bots: { modelCredentialId?: string | null }[],
+) {
+  const ids = bots.flatMap((bot) => (bot.modelCredentialId ? [bot.modelCredentialId] : []));
+  if (!ids.length) return new Set<string>();
+  const owned = await prisma.userModelCredential.findMany({
+    where: { userId: actor.userId, id: { in: ids } },
+    select: { id: true },
+  });
+  return new Set(owned.map((row) => row.id));
+}
+
 function mapBot(
+  owned: ReadonlySet<string>,
   bot: {
     id: string;
     spaceId: string;
@@ -98,6 +112,7 @@ function mapBot(
     autoSpeak?: boolean;
     modelProvider?: string | null;
     modelId?: string | null;
+    modelCredentialId?: string | null;
     thinkingLevel?: string | null;
     teamChatAmbientEnabled?: boolean;
     teamChatRules?: string;
@@ -146,6 +161,11 @@ function mapBot(
     autoSpeak: bot.autoSpeak ?? false,
     modelProvider: bot.modelProvider ? canonicalPiProviderId(bot.modelProvider) : null,
     modelId: bot.modelId ?? null,
+    modelCredentialId:
+      bot.modelCredentialId && owned.has(bot.modelCredentialId) ? bot.modelCredentialId : null,
+    ...(bot.modelCredentialId && !owned.has(bot.modelCredentialId)
+      ? { modelConnectionUnavailable: true }
+      : {}),
     thinkingLevel: (bot.thinkingLevel as Bot["thinkingLevel"]) ?? null,
     teamChatAmbientEnabled: bot.teamChatAmbientEnabled ?? false,
     teamChatRules: bot.teamChatRules ?? "",
@@ -286,12 +306,14 @@ export function createRepos(
             select: { threadId: true, role: true, blocks: true },
           })
         : [];
+    const owned = await visiblePins(prisma, actor, bots);
     const callsByThread = new Map(callMessages.map((message) => [message.threadId, message]));
     const { previews, newestAt } = await botThreadPreviews(prisma, threadIds);
     return bots.map((bot) => {
       const threadId = bot.thread?.id;
       const activeRun = primaryActiveRun(bot.runs);
       const mapped = mapBot(
+        owned,
         bot,
         (threadId && previews.get(threadId)) || "",
         activeRun?.status ?? "idle",
@@ -476,6 +498,7 @@ export function createRepos(
         spawnKey?: string;
         modelProvider?: string | null;
         modelId?: string | null;
+        modelCredentialId?: string | null;
         thinkingLevel?: string | null;
         disabledBuiltinTools?: string[];
         initialMessage?: {
@@ -492,6 +515,7 @@ export function createRepos(
       const spawnKey = input.spawnKey ?? input.id;
       let modelProvider = input.modelProvider ?? null;
       let modelId = input.modelId ?? null;
+      let modelCredentialId = modelId ? (input.modelCredentialId ?? null) : null;
       let thinkingLevel = input.thinkingLevel ?? null;
       let disabledBuiltinTools = input.disabledBuiltinTools ?? [];
       if (input.parentBotId) {
@@ -505,6 +529,7 @@ export function createRepos(
         if (!modelId) {
           modelProvider = parent.modelProvider ?? null;
           modelId = parent.modelId ?? null;
+          modelCredentialId = parent.modelCredentialId ?? null;
         }
         if (thinkingLevel == null) thinkingLevel = parent.thinkingLevel ?? null;
         if (input.disabledBuiltinTools === undefined) {
@@ -591,6 +616,7 @@ export function createRepos(
               spawnKey,
               modelProvider,
               modelId,
+              modelCredentialId,
               thinkingLevel,
               disabledBuiltinTools,
             },
@@ -676,7 +702,7 @@ export function createRepos(
           }
         }
       }
-      return { ...mapBot(bot), ...botHistory(bot) };
+      return { ...mapBot(await visiblePins(prisma, actor, [bot]), bot), ...botHistory(bot) };
     },
 
     async reorderBots(actor: Actor, botIds: string[]): Promise<void> {
@@ -729,7 +755,10 @@ export function createRepos(
           });
         }),
       );
-      return { ...mapBot(updated), ...botHistory(updated) };
+      return {
+        ...mapBot(await visiblePins(prisma, actor, [updated]), updated),
+        ...botHistory(updated),
+      };
     },
   };
 }

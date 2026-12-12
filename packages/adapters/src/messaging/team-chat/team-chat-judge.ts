@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { AgentRunModel, AgentRuntime, SecretStore } from "@rakazo/adapter-kit";
 import { redactSecrets, savedThinkingLevel } from "@rakazo/core";
 import type { PrismaClient } from "@rakazo/db";
-import { findModelCredential, recordUsage } from "@rakazo/db";
+import { findModelCredential, findModelCredentialById, recordUsage } from "@rakazo/db";
 import { getLogger } from "@rakazo/logging";
 import {
   approvedModelCreditOffering,
@@ -57,6 +57,7 @@ export interface TeamChatEngagementInput {
     name: string;
     modelProvider: string | null;
     modelId: string | null;
+    modelCredentialId?: string | null;
   };
   channelId: string;
   channelName?: string;
@@ -220,8 +221,17 @@ export class ModelTeamChatEngagementJudge implements TeamChatEngagementJudge {
     // A member's own key for a refused provider is never read, even for the operator's judge.
     const overrideCredential =
       requestedProvider && !refused(requestedProvider)
-        ? await findModelCredential(this.deps.prisma, scope, requestedProvider)
+        ? !this.deps.providerOverride && bot.modelCredentialId
+          ? await findModelCredentialById(
+              this.deps.prisma,
+              scope,
+              bot.modelCredentialId,
+              requestedProvider,
+            )
+          : await findModelCredential(this.deps.prisma, scope, requestedProvider)
         : null;
+    const fixed = !this.deps.providerOverride && bot.modelCredentialId;
+    if (fixed && !overrideCredential) return null;
     const explicitJudgeOverride = Boolean(this.deps.providerOverride && this.deps.modelOverride);
     const useOverride = Boolean(
       requestedProvider &&
@@ -276,7 +286,7 @@ export class ModelTeamChatEngagementJudge implements TeamChatEngagementJudge {
         )))
     )
       return null;
-    if (!credential || hosted) {
+    if (!credential || (hosted && !fixed)) {
       if (modelCreditOfferings() && !settings?.modelCreditsEnabled) return null;
       const material = await approvedModelCreditMaterial(
         this.deps.prisma,

@@ -425,6 +425,9 @@ describe("BotSettings thinking options", () => {
     });
     await saveProfile();
     expect(onSave.mock.lastCall?.[0]).not.toHaveProperty("thinkingLevel");
+    expect(onSave.mock.lastCall?.[0]).not.toHaveProperty("modelProvider");
+    expect(onSave.mock.lastCall?.[0]).not.toHaveProperty("modelId");
+    expect(onSave.mock.lastCall?.[0]).not.toHaveProperty("modelCredentialId");
   });
 
   it("shows the thinking levels the bot's own model offers on its connection", async () => {
@@ -455,7 +458,7 @@ describe("BotSettings thinking options", () => {
     await render("Billing", { modelProvider: "openai-compatible", modelId: "beta" });
     await act(() => flush());
     const checked = (await openModelPicker()).find((option) => option.dataset.checked === "true");
-    expect(checked?.dataset.value).toBe("openai-compatible::beta");
+    expect(checked?.dataset.value).toBe("openai-compatible@cred-compatible::beta");
     expect((await openOptions(thinkingField())).map((option) => option.textContent)).toEqual([
       "Default (Medium)",
       "Minimal",
@@ -489,7 +492,9 @@ describe("BotSettings model autosave", () => {
     await renderWithModels();
     await selectThinking("High");
     expect(onSave).toHaveBeenCalledTimes(1);
-    expect(onSave.mock.lastCall?.[0]).toMatchObject({ modelId: "beta", thinkingLevel: "high" });
+    expect(onSave.mock.lastCall?.[0]).toMatchObject({ thinkingLevel: "high" });
+    expect(onSave.mock.lastCall?.[0]).not.toHaveProperty("modelId");
+    expect(onSave.mock.lastCall?.[0]).not.toHaveProperty("modelCredentialId");
     onSave.mockRejectedValueOnce(new Error("offline"));
     await selectThinking("Low");
     expect(onSave.mock.lastCall?.[0]).toMatchObject({ thinkingLevel: "low" });

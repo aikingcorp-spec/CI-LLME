@@ -123,6 +123,7 @@ export async function startTurnModel(
         thinkingLevel: pinnedComputerModels.main.thinkingLevel,
         credential: null,
         connectionId: pinnedComputerModels.main.connectionId,
+        fixedPersonalConnection: pinnedComputerModels.main.fixedPersonalConnection,
       }
     : selectConfiguredModel({
         override: modelChoice,
@@ -177,7 +178,7 @@ export async function startTurnModel(
     deps,
     run,
     { settings, deployment: runDeployment },
-    scripted,
+    scripted || Boolean(selected.fixedPersonalConnection),
     registerRunSecrets,
   );
   const started = await startRunModel(
@@ -188,6 +189,7 @@ export async function startTurnModel(
       id: selectedModelId,
       credential: selected.credential,
       connectionId: selected.connectionId,
+      fixedPersonalConnection: selected.fixedPersonalConnection,
       adminSettings: settings,
       thinkingLevel: selected.thinkingLevel,
     },
@@ -486,6 +488,7 @@ export async function resolveRunCapabilities(
     provider: runModelProvider,
     id: runModelId,
     ...(credential ? { connectionId: credential.id } : {}),
+    fixedPersonalConnection: resolved.fixedPersonalConnection,
     ...resolvedModelRunFields(resolved, thinkingLevel),
   };
   // Saved identities win on resume, including when the setting was cleared meanwhile.

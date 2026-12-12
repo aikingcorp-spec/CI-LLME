@@ -26,7 +26,6 @@ import {
   VaultFullError,
   VaultItemRefusedError,
   VaultRetryError,
-  validateBotModelChange,
   wakeRun,
 } from "@rakazo/adapters";
 import type {
@@ -91,6 +90,7 @@ import {
   updateFromTemplate,
 } from "../bots/bot-templates.js";
 import { botIntroPrompt } from "../bots/hidden-turns.prompt.js";
+import { validatedBotModelPatch } from "../bots/model-pins.js";
 import {
   botEmailAddress,
   botEmailAddresses,
@@ -495,17 +495,12 @@ export function botsRoutes(ctx: RouterContext) {
           });
           if (!section) throw new IsolationError();
         }
-        const modelChange = await validateBotModelChange(botModelValidation(context.actor), {
-          userId: context.actor.userId,
-          spaceId: context.actor.spaceId,
-          provider:
-            input.modelProvider !== undefined ? input.modelProvider : existing.modelProvider,
-          model: input.modelId !== undefined ? input.modelId : existing.modelId,
-          thinkingLevel: input.thinkingLevel,
-          current: { provider: existing.modelProvider, model: existing.modelId },
-        });
-        if (!modelChange.ok) throw new ORPCError("BAD_REQUEST", { message: modelChange.error });
-        const thinkingLevel = input.thinkingLevel;
+        const modelPatch = await validatedBotModelPatch(
+          botModelValidation(context.actor),
+          context.actor,
+          existing,
+          input,
+        );
         if (!existing.thread) throw new IsolationError();
         // Picking a set on one bot pins it unless it is the owner's default, which unpins it.
         const avatarSetPinned =
@@ -543,10 +538,7 @@ export function botsRoutes(ctx: RouterContext) {
             sectionId: input.sectionId,
             voiceId: input.voiceId,
             autoSpeak: input.autoSpeak,
-            ...(input.modelProvider !== undefined
-              ? { modelProvider: input.modelProvider, modelId: input.modelId ?? null }
-              : {}),
-            ...(input.thinkingLevel !== undefined ? { thinkingLevel } : {}),
+            ...modelPatch,
             ...(input.teamChatAmbientEnabled !== undefined
               ? { teamChatAmbientEnabled: input.teamChatAmbientEnabled }
               : {}),

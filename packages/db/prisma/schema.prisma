@@ -1391,6 +1391,8 @@ model Bot {
   autoSpeak         Boolean           @default(false)
   modelProvider     String?
   modelId           String?
+  /// A missing connection must stop the run. Keep its ID when the credential is deleted.
+  modelCredentialId String?
   thinkingLevel     String?
   disabledBuiltinTools String[] @default([])
   webhookSecretId   String?

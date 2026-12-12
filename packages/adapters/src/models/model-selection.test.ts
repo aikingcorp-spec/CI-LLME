@@ -1731,3 +1731,37 @@ describe("connectionServesModel", () => {
     expect(deps.secretStore.load).toHaveBeenCalledTimes(2);
   });
 });
+
+describe("a bot's preferred connection", () => {
+  const actor = { userId: "user-1", spaceId: "space-1" };
+  const row = (id: string) => ({
+    id,
+    userId: actor.userId,
+    provider: "anthropic",
+    label: id,
+    secretId: `secret-${id}`,
+    createdAt: new Date(0),
+    updatedAt: new Date(0),
+  });
+  const prisma = {
+    userModelPreference: { findMany: vi.fn(async () => []) },
+    userModelCredential: {
+      findMany: vi.fn(async () => [row("key")]),
+      findFirst: vi.fn(async ({ where }: { where: { id: string; userId: string } }) =>
+        where.id === "sub" && where.userId === actor.userId
+          ? { ...row("sub"), userPreferences: [] }
+          : null,
+      ),
+    },
+  } as unknown as PrismaClient;
+  const store = { load: async (value: string) => value };
+
+  it("runs on the member's own connection, and refuses another member's connection", async () => {
+    const find = (credentialId: string) =>
+      findConnectedModelCredential(prisma, store, actor, "anthropic", "claude-x", {
+        credentialId,
+      });
+    expect((await find("sub"))?.id).toBe("sub");
+    expect(await find("someone-elses")).toBeNull();
+  });
+});

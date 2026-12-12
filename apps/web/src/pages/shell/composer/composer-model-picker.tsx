@@ -1,6 +1,6 @@
 import { useLingui } from "@lingui/react/macro";
 import type { Bot, ThinkingLevel } from "@rakazo/contracts";
-import { botModelPick, botModelState, modelOptionKey } from "@rakazo/core";
+import { botModelKey, botModelPick, botModelState } from "@rakazo/core";
 import { localizeModelEntry } from "@rakazo/i18n/model-provider";
 import { thinkingLevelLabel } from "@rakazo/i18n/thinking-level";
 import { Command, CommandGroup, CommandItem, CommandList, Kbd, toast } from "@rakazo/ui-web";
@@ -81,12 +81,12 @@ export function ComposerModelPicker({
     thinkingStep.current = null;
     return null;
   }
-  const savedKey =
-    bot.modelProvider && bot.modelId ? modelOptionKey(bot.modelProvider, bot.modelId) : "";
+  const savedKey = botModelKey(bot);
   const pendingModel = saveModel.pending ? saveModel.input : undefined;
   const modelPending = pendingModel !== undefined;
   const {
-    selectedModelKey,
+    shownKey,
+    pickedModelKey,
     selectedName,
     selectedMark,
     choices,
@@ -98,6 +98,7 @@ export function ComposerModelPicker({
     catalog: catalog.map(localizeModelEntry),
     me,
     modelKey: pendingModel ?? savedKey,
+    connectionUnavailable: bot.modelConnectionUnavailable && !modelPending,
     spaceDefaultLabel: t`Space default`,
   });
   // A new model starts on its default level, so the saved one shows only while the model stays.
@@ -137,7 +138,7 @@ export function ComposerModelPicker({
     <ChatModelPicker
       compact
       choices={choices}
-      value={selectedModelKey}
+      value={shownKey}
       // The button names the model alone (the one behind the Space default when the bot follows
       // it); the list keeps each row's full name.
       selectedLabel={selectedName}
@@ -160,7 +161,8 @@ export function ComposerModelPicker({
         </>
       }
       onChange={(key) => {
-        if (key !== selectedModelKey) saveModel.run(key);
+        const picked = pickedModelKey(key);
+        if (picked !== undefined) saveModel.run(picked);
       }}
       // A model with thinking levels keeps the panel open, so its level can be set next.
       // With no provider connected there is nothing to switch to, so the list offers a connection.

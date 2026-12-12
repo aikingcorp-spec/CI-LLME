@@ -103,6 +103,27 @@ describePostgres("model connections (PostgreSQL)", () => {
     await close();
   });
 
+  it("keeps an unavailable pin after disconnect while legacy bots still follow defaults", async () => {
+    await connect(work, "openai-codex");
+    const data = {
+      spaceId,
+      userId,
+      name: "Pin",
+      color: "#000",
+      modelProvider: "openai-codex",
+      modelId: "gpt-5",
+    };
+    const legacy = await prisma.bot.create({ data });
+    expect(legacy.modelCredentialId).toBeNull();
+    const pinned = await prisma.bot.create({
+      data: { ...data, name: "Work", modelCredentialId: work },
+    });
+    await prisma.userModelCredential.delete({ where: { id: work } });
+    const read = (id: string) => prisma.bot.findUniqueOrThrow({ where: { id } });
+    expect((await read(pinned.id)).modelCredentialId).toBe(work);
+    expect((await read(legacy.id)).modelCredentialId).toBeNull();
+  });
+
   it("pins existing rows to the provider's only connection", async () => {
     await connect(`${work}-xai`, "xai");
     await connect(`${work}-xai-2`, "xai");

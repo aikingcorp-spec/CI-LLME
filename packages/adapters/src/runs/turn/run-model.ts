@@ -71,6 +71,7 @@ import { LOCAL_PROVIDER_ID } from "../../runtime/pi/models/pi-local-provider.js"
 import {
   CHATGPT_OAUTH_PROVIDER,
   isRetiredModelCredentialError,
+  RetiredModelCredentialError,
 } from "../../runtime/pi/models/pi-oauth.js";
 import type { FleetPrepareDeps } from "../../tools/fleet-tools.js";
 import type { ExecutorDeps } from "../executor/executor-deps.js";
@@ -177,6 +178,11 @@ export async function modelCreditBillingEnabled(
 
 export async function resolveModelKey(...args: Parameters<typeof resolveModelKeyMaterial>) {
   const [deps, userId, spaceId, , provider] = args;
+  if (
+    args[7]?.fixedPersonalConnection &&
+    (!args[3] || (args[3].userId && args[3].userId !== userId))
+  )
+    throw new RetiredModelCredentialError("Select an available model connection in bot settings.");
   const operatorFunded = args[7]?.operatorFunded === true;
   if (operatorFunded && (args[3] || args[7]?.creditOfferingId || args[7]?.requireStoredSecret))
     throw new UnavailableModelForAuthError("Conflicting model funding sources");
@@ -217,7 +223,9 @@ export async function resolveModelKey(...args: Parameters<typeof resolveModelKey
     (!credential && deployment.provider === provider && deployment.hostCredentials);
   // Match Pi's OpenRouter fallback only when no explicit key overrides it.
   const runtimeKey =
-    material.apiKey === undefined && (provider === "openrouter" || provider === "scripted")
+    !args[7]?.fixedPersonalConnection &&
+    material.apiKey === undefined &&
+    (provider === "openrouter" || provider === "scripted")
       ? process.env.OPENROUTER_API_KEY
       : undefined;
   if (!material.apiKey?.trim() && !runtimeKey?.trim() && !keyless) {
@@ -260,10 +268,12 @@ async function resolveModelKeyMaterial(
   modelId: string,
   registerSecrets?: (values: string[]) => void,
   {
+    fixedPersonalConnection = false,
     requireStoredSecret = false,
     operatorFunded = false,
     adminSettings,
   }: {
+    fixedPersonalConnection?: boolean;
     requireStoredSecret?: boolean;
     creditOfferingId?: string;
     operatorFunded?: boolean;
@@ -319,6 +329,8 @@ async function resolveModelKeyMaterial(
           where: { id: credential.secretId, userId: credentialUserId, spaceId: null },
         });
         if (!row) {
+          if (fixedPersonalConnection)
+            throw new RetiredModelCredentialError("Connect that model provider again.");
           if (modelCreditOfferings() || (await modelCreditBillingEnabled(deps)))
             throw new ModelConnectionGoneError("Connect that model provider again.");
           if (requireStoredSecret || adminSettings?.prepaidPlansEnabled)
@@ -671,7 +683,12 @@ export async function resolveRunModel(
   const override = scope.botId
     ? await deps.prisma.bot.findFirst({
         where: { id: scope.botId, spaceId: scope.spaceId },
-        select: { modelProvider: true, modelId: true, thinkingLevel: true },
+        select: {
+          modelProvider: true,
+          modelId: true,
+          modelCredentialId: true,
+          thinkingLevel: true,
+        },
       })
     : null;
   const hasOverride = Boolean(override?.modelProvider && override.modelId);
@@ -683,6 +700,7 @@ export async function resolveRunModel(
           scope,
           override!.modelProvider!,
           override!.modelId,
+          { credentialId: override!.modelCredentialId },
         )
       : Promise.resolve(null),
     resolveMemberMainModel(deps, scope),
@@ -721,6 +739,7 @@ export async function resolveRunModel(
     undefined,
     {
       adminSettings: settings,
+      fixedPersonalConnection: selected.fixedPersonalConnection,
       creditOfferingId: creditOfferingFromConnectionId(selected.connectionId),
       requireStoredSecret: Boolean(
         selected.connectionId && !creditOfferingFromConnectionId(selected.connectionId),

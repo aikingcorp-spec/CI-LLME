@@ -1,3 +1,4 @@
+import type { Page } from "@playwright/test";
 import { expect, test } from "@playwright/test";
 import { MODEL_REQUIRED_SEND_ERROR } from "@rakazo/core";
 import {
@@ -9,6 +10,16 @@ import {
 } from "../helpers/helpers";
 
 type BotRow = { id: string; name: string; modelProvider: string | null; modelId: string | null };
+
+async function enableComposerModelPicker(page: Page) {
+  const settings = await openUserSettings(page);
+  await settings.getByRole("button", { name: "Advanced", exact: true }).click();
+  const toggle = settings.getByTestId("composer-model-picker-toggle");
+  await expect(toggle).not.toBeChecked();
+  await toggle.click();
+  await expect(toggle).toBeChecked();
+  return toggle;
+}
 
 test("a missing model opens Models in account Settings from chat", async ({ page }, testInfo) => {
   await signup(page, `composer-connect-${Date.now()}@rakazo.test`, "password12", "Connect Model");
@@ -97,12 +108,7 @@ test("the chat's model can be changed from the message box once turned on", asyn
   // Off by default.
   await expect(composer.getByRole("button", { name: /^Model/ })).toHaveCount(0);
 
-  const settings = await openUserSettings(page);
-  await settings.getByRole("button", { name: "Advanced", exact: true }).click();
-  const toggle = settings.getByTestId("composer-model-picker-toggle");
-  await expect(toggle).not.toBeChecked();
-  await toggle.click();
-  await expect(toggle).toBeChecked();
+  const toggle = await enableComposerModelPicker(page);
   await toggle.scrollIntoViewIfNeeded();
   await captureScreenshot(page, testInfo, "composer-model-picker-setting");
 
@@ -166,11 +172,7 @@ test("the message box lists a provider's newest models first", async ({ page }, 
     }),
   );
 
-  const settings = await openUserSettings(page);
-  await settings.getByRole("button", { name: "Advanced", exact: true }).click();
-  const toggle = settings.getByTestId("composer-model-picker-toggle");
-  await toggle.click();
-  await expect(toggle).toBeChecked();
+  await enableComposerModelPicker(page);
   await page.goto(`/app/${botId}`);
   const picker = page.getByTestId("composer-bar").getByRole("button", { name: /^Model/ });
   await expect(picker).toBeVisible();
@@ -181,4 +183,53 @@ test("the message box lists a provider's newest models first", async ({ page }, 
     /demo-4\.1/,
   ]);
   await captureScreenshot(page, testInfo, "composer-model-picker-newest-first");
+});
+
+test("the message box lists each connection of a provider on its own", async ({
+  page,
+}, testInfo) => {
+  const stamp = Date.now();
+  await signup(page, `composer-model-connections-${stamp}@rakazo.test`, "password12", "Two Keys");
+  await completeOnboarding(page);
+  await page.goto("/app");
+  await page.waitForURL(/\/app\/[^/]+$/);
+  const botId = new URL(page.url()).pathname.split("/").at(-1)!;
+  const bot = (await rpc<BotRow[]>(page, "bots/list", {})).find((row) => row.id === botId)!;
+
+  const connection = (id: string, label: string, preferenceRank: number) => ({
+    id,
+    provider: "openai",
+    label,
+    hasKey: true,
+    preferenceRank,
+    enabledModelIds: ["e2e-fast"],
+  });
+  await page.route("**/rpc/models/credentials", (route) =>
+    route.fulfill({
+      json: {
+        json: [connection("cred-work", "Work", 0), connection("cred-personal", "Personal", 1)],
+      },
+    }),
+  );
+  let sent: Record<string, unknown> | null = null;
+  await page.route("**/rpc/bots/update", async (route) => {
+    sent = (route.request().postDataJSON() as { json: Record<string, unknown> }).json;
+    await route.fulfill({ json: { json: { ...bot, ...sent } } });
+  });
+
+  await enableComposerModelPicker(page);
+  await page.goto(`/app/${botId}`);
+  const picker = page.getByTestId("composer-bar").getByRole("button", { name: /^Model/ });
+  await picker.click();
+  await expect(page.getByRole("option", { name: /^e2e-fast/ })).toHaveCount(2);
+  await captureScreenshot(page, testInfo, "composer-model-picker-connections");
+  await page.getByRole("option", { name: /^e2e-fast.*Personal/ }).click();
+  await expect
+    .poll(() => sent)
+    .toMatchObject({
+      botId,
+      modelProvider: "openai",
+      modelId: "e2e-fast",
+      modelCredentialId: "cred-personal",
+    });
 });

@@ -24,12 +24,12 @@ export function runModelBackups(
   deps: ExecutorDeps,
   run: { id: string; userId: string; spaceId: string; modelPinned: boolean },
   defaults: DeploymentModelDefaults,
-  scripted: boolean,
+  disableBackups: boolean,
   registerSecrets: (values: string[]) => void,
 ) {
   let backupChoices: Promise<ModelRoleChoice[]> | undefined;
   const load = () =>
-    (backupChoices ??= scripted
+    (backupChoices ??= disableBackups
       ? Promise.resolve([])
       : effectiveModelRole(deps.prisma, run, "main", defaults).then(
           (role) => role.backups,
@@ -91,6 +91,7 @@ export async function startRunModel(
     credential: Awaited<ReturnType<typeof resolveConnectedModelKey>>["credential"];
     thinkingLevel: AgentRunRequest["model"]["thinkingLevel"];
     connectionId?: string;
+    fixedPersonalConnection?: boolean;
     adminSettings?: SavedDeploymentModel | null;
   },
   pinned: Awaited<ReturnType<typeof restoreComputerModels>>["main"] | undefined,
@@ -135,6 +136,7 @@ export async function startRunModel(
               registerSecrets,
               {
                 adminSettings: selected.adminSettings,
+                fixedPersonalConnection: selected.fixedPersonalConnection,
                 creditOfferingId: creditOfferingFromConnectionId(selected.connectionId),
                 requireStoredSecret: Boolean(
                   selected.connectionId && !creditOfferingFromConnectionId(selected.connectionId),
@@ -157,10 +159,15 @@ export async function startRunModel(
   } else if (await modelAccessDenied()) {
     return { failure: { message: MISSING_MODEL_RUN_ERROR, accountFailure: true } };
   }
-  start ??= await backups.startOnBackup();
+  if (!selected.fixedPersonalConnection) start ??= await backups.startOnBackup();
   if (!start) {
     if (retryPrimary) throw retryPrimary;
     return { failure: primaryFailure };
   }
-  return { start };
+  return {
+    start: {
+      ...start,
+      resolved: { ...start.resolved, fixedPersonalConnection: selected.fixedPersonalConnection },
+    },
+  };
 }

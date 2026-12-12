@@ -861,21 +861,31 @@ export async function validateBotModelChange(
     provider: string | null;
     model: string | null;
     thinkingLevel?: string | null;
-    current?: { provider: string | null; model: string | null };
+    /** The member's own connection to run the model on. */
+    credentialId?: string | null;
+    current?: { provider: string | null; model: string | null; credentialId?: string | null };
   },
 ): Promise<BotModelChangeResult> {
   const scope = { userId: input.userId, spaceId: input.spaceId };
   const { provider, model } = input;
-  const changing = provider !== input.current?.provider || model !== input.current?.model;
+  const credentialId = input.credentialId ?? null;
+  const changing =
+    provider !== input.current?.provider ||
+    model !== input.current?.model ||
+    credentialId !== (input.current?.credentialId ?? null);
   if (changing && provider && model) {
     if (!modelProviderAllowed(modelProviderAllowlist(), provider)) {
       return { ok: false, error: MODEL_PROVIDER_NOT_ALLOWED_ERROR };
     }
     const hosted =
-      Boolean(deps.hostedProvider) && (await hasHostedModelCredits(deps.prisma, scope, provider));
+      !credentialId &&
+      Boolean(deps.hostedProvider) &&
+      (await hasHostedModelCredits(deps.prisma, scope, provider));
     const credential = hosted
       ? null
-      : await findConnectedModelCredential(deps.prisma, deps.secretStore, scope, provider, model);
+      : await findConnectedModelCredential(deps.prisma, deps.secretStore, scope, provider, model, {
+          credentialId,
+        });
     if (!credential) {
       if (
         hosted &&
@@ -923,7 +933,7 @@ export async function validateBotModelChange(
             provider,
             model,
             credential,
-            {},
+            { credentialId },
           );
           if (error) return error;
         } else if (!inCatalog && credential.defaultModel !== model) {
@@ -1156,6 +1166,8 @@ export type ModelChoice = {
   modelProvider: string | null;
   modelId: string | null;
   thinkingLevel: string | null;
+  /** The bot's preferred connection for its model. */
+  modelCredentialId?: string | null;
 };
 
 /**
@@ -1178,6 +1190,7 @@ export function runModelChoice(
     modelProvider: bot.modelProvider,
     modelId: bot.modelId,
     thinkingLevel: bot.thinkingLevel,
+    ...(bot.modelCredentialId ? { modelCredentialId: bot.modelCredentialId } : {}),
   };
 }
 

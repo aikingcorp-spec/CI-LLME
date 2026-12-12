@@ -164,7 +164,9 @@ export function selectConfiguredModel(input: {
             : provider === input.hostedProvider)),
     );
   // The override provider, model and credential must win together.
-  const useOverride = hasOverride && runnable(bot?.modelProvider, overrideCredential, bot?.modelId);
+  const pin = hasOverride ? bot?.modelCredentialId : null;
+  const useOverride =
+    hasOverride && (Boolean(pin) || runnable(bot?.modelProvider, overrideCredential, bot?.modelId));
   const useMain =
     !useOverride &&
     main !== null &&
@@ -175,7 +177,7 @@ export function selectConfiguredModel(input: {
     ? {
         provider: bot!.modelProvider!,
         id: usableModelId(bot!.modelId),
-        credential: overrideCredential,
+        credential: pin && overrideCredential?.id !== pin ? null : overrideCredential,
       }
     : useMain
       ? {
@@ -195,6 +197,7 @@ export function selectConfiguredModel(input: {
       : null;
   return {
     ...selected,
+    ...(pin ? { fixedPersonalConnection: true, connectionId: pin } : {}),
     // Preserve bot thinking for the main model; drop it for an unavailable override.
     thinkingLevel:
       hasOverride && !useOverride
