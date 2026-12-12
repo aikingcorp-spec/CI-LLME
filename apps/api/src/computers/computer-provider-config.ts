@@ -9,6 +9,7 @@ import type {
 import {
   assertSafeWebUrl,
   COMPUTER_PROVIDER_SECRET_KIND,
+  ConfiguredSandbox,
   cleanUpUnsavedSecret,
   computerProviderDescriptor,
   computerProviderDescriptors,
@@ -24,7 +25,7 @@ import {
 import type { Actor, ComputerProviderSettings, ComputerProviderUpdate } from "@rakazo/contracts";
 import { ClientError } from "@rakazo/core";
 import type { PrismaClient } from "@rakazo/db";
-import { Prisma, runAsSystem, withTransactionRetry } from "@rakazo/db";
+import { Prisma, runAsSystem, teamComputerUserId, withTransactionRetry } from "@rakazo/db";
 import { getLogger } from "@rakazo/logging";
 import { requireAdmin } from "../auth/admins.js";
 import type { RouterDeps } from "../router.js";
@@ -110,7 +111,9 @@ async function checkedSettings(
       ...(connections && Object.keys(connections).length ? { connections } : {}),
     };
     if (deps.verifyConnection) await deps.verifyConnection(settings, signal);
-    else await descriptor.verifyConnection?.(values, signal);
+    else if (descriptor.verifyConnection) await descriptor.verifyConnection(values, signal);
+    else if (account) throw new Error("Missing account provider verification");
+    signal.throwIfAborted();
     return settings;
   } catch (error) {
     // Provider failures and schema errors can contain credentials: log only the error's class.
@@ -263,7 +266,7 @@ export async function getAccountComputerSettings(
     true,
     // An account with saved keys still sees the form, so it can go back to the default.
     Boolean(deps.env.computerSettingsEnabled) &&
-      (accountCanChoose(defaultProvider) || Boolean(saved)),
+      (accountCanChoose(deps, defaultProvider) || Boolean(saved)),
   );
 }
 
@@ -272,12 +275,10 @@ export async function updateAccountComputerSettings(
   actor: Actor,
   input: ComputerProviderUpdate,
 ): Promise<ComputerProviderSettings> {
-  // Those deployments run every computer on their own provider, never one chosen in Settings,
-  // and one without computers has none for an account's private computers to fall back on.
   // Going back to the default stays open, so an account can always remove its saved keys.
   if (
     input.provider !== "default" &&
-    (!deps.env.computerSettingsEnabled || !accountCanChoose(await deploymentProvider(deps)))
+    (!deps.env.computerSettingsEnabled || !accountCanChoose(deps, await deploymentProvider(deps)))
   )
     throw new ORPCError("BAD_REQUEST", {
       message: "This deployment cannot use account computer settings",
@@ -286,7 +287,6 @@ export async function updateAccountComputerSettings(
   let saved: StoredComputerSettings | null = null;
   let replaced: SecretCleanup[] = [];
   if (input.provider === "default") {
-    // The account's computers move to the deployment's desktop the next time they start.
     replaced = await runAsSystem("an account goes back to the deployment's computers", () =>
       deps.prisma.$transaction(async (tx) => {
         const rows = await tx.secret.findMany({
@@ -333,12 +333,13 @@ export async function updateAccountComputerSettings(
   // A remote secret store keeps every saved value until it is deleted there too.
   await Promise.all(replaced.map((cleanup) => finishSecretCleanup(deps, cleanup)));
   await refreshComputerProvider(deps.sandbox);
+  const defaultProvider = await deploymentProvider(deps);
   return view(
     saved?.provider ?? "default",
     saved,
-    await deploymentProvider(deps),
+    defaultProvider,
     true,
-    Boolean(deps.env.computerSettingsEnabled),
+    Boolean(deps.env.computerSettingsEnabled) && accountCanChoose(deps, defaultProvider),
   );
 }
 
@@ -374,10 +375,22 @@ function routesBySettings(envProvider: string) {
   return envProvider !== "desktop" && envProvider !== "fake";
 }
 
-function accountCanChoose(deploymentProvider: string) {
-  return (
-    routesBySettings(deploymentProvider) && deploymentProvider !== "none" && !!deploymentProvider
-  );
+function accountCanChoose(deps: ComputerProviderConfigDeps, defaultProvider: string) {
+  if (
+    !defaultProvider ||
+    !routesBySettings(defaultProvider) ||
+    !(deps.sandbox instanceof ConfiguredSandbox) ||
+    !deps.sandbox.routesAccountComputers
+  )
+    return false;
+  if (defaultProvider !== "none") return true;
+  return deps.env.sandboxProvider === "none" && deps.sandbox.supportsAccountWithoutDefault;
+}
+
+export async function teamComputerConfigured(deps: ComputerProviderConfigDeps, actor: Actor) {
+  if (!deps.env.computerSettingsEnabled || !accountCanChoose(deps, "none")) return false;
+  if ((await teamComputerUserId(deps.prisma, actor)) !== actor.userId) return false;
+  return Boolean(await loadSavedAccountComputerSettings(deps.prisma, deps.secrets, actor.userId));
 }
 
 /** Where the deployment's computers run once an admin's choice in Settings applies. */

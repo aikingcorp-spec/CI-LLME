@@ -39,6 +39,7 @@ export function useComputerControls({
   activeGroupId,
   runStatus,
   sandboxProvider,
+  teamComputerConfigured,
   refreshThread,
   refreshGroupThread,
   onUpgrade,
@@ -54,6 +55,7 @@ export function useComputerControls({
   activeGroupId: RefObject<string | undefined>;
   runStatus: Run["status"] | undefined;
   sandboxProvider: Me["sandboxProvider"] | undefined;
+  teamComputerConfigured?: boolean;
   refreshThread: (
     botId: string,
     signal?: AbortSignal,
@@ -101,8 +103,6 @@ export function useComputerControls({
   } = state;
   // A new object holds the hint for another four seconds; null lets it go.
   const [recoveryHold, setRecoveryHold] = useState<object | null>(null);
-  const showComputerRecoveryHint =
-    computersAreUnavailable(sandboxProvider) || recoveryHold !== null;
   const releaseComputerRecovery = useCallback(() => setRecoveryHold(null), []);
   const holdComputerRecovery = useCallback(() => setRecoveryHold({}), []);
   useTimeout(releaseComputerRecovery, recoveryHold ? 4000 : null, recoveryHold);
@@ -112,6 +112,10 @@ export function useComputerControls({
   }, [panel, releaseComputerRecovery]);
   const computerBot =
     (computerBotId ? bots.find((bot) => bot.id === computerBotId) : undefined) ?? active;
+  const showComputerRecoveryHint =
+    (computersAreUnavailable(sandboxProvider) &&
+      !(teamComputerConfigured && computerBot?.computerMode === "team")) ||
+    recoveryHold !== null;
   useEffect(() => {
     setScreenLoadError(null);
   }, [computerBot?.id, screenUrl]);

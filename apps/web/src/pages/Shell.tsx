@@ -459,6 +459,11 @@ function SpaceShell() {
     activeGroupId,
     runStatus: snapshot?.run?.status,
     sandboxProvider: bootstrapMe?.sandboxProvider,
+    teamComputerConfigured:
+      me?.teamComputerConfigured === true &&
+      me.userId === userId &&
+      me.spaceId === bootstrapMe?.spaceId &&
+      me.spaceId === (selectedSpaceId() ?? bootstrapMe?.spaceId),
     refreshThread,
     refreshGroupThread: (id) => refreshGroupThreadRef.current(id),
     onUpgrade: () => openSettings("billing"),

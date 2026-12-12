@@ -64,7 +64,9 @@ test("unavailable computers say so plainly and link setup help", async ({ page }
   await openBotPanel(page);
   const preview = page.getByTestId("computer-preview");
   const hint = preview.getByTestId("computers-unavailable-hint");
-  await expect(hint.getByText("Computers are off on this server.", { exact: true })).toBeVisible();
+  await expect(
+    hint.getByText("This server has no default computer.", { exact: true }),
+  ).toBeVisible();
   await expect(hint).not.toContainText("SANDBOX_");
   await expect(hint).not.toContainText(".env");
   await expect(hint.getByRole("button", { name: "Check again" })).toBeVisible();
@@ -74,7 +76,9 @@ test("unavailable computers say so plainly and link setup help", async ({ page }
   await captureScreenshot(page, testInfo, "computers-unavailable-preview");
 
   await hint.getByRole("button", { name: "Check again" }).click();
-  await expect(hint.getByText("Computers are off on this server.", { exact: true })).toBeVisible();
+  await expect(
+    hint.getByText("This server has no default computer.", { exact: true }),
+  ).toBeVisible();
   await expect(hint.getByRole("button", { name: "Check again" })).toBeEnabled();
 
   await hint.getByRole("button", { name: "Open computer settings" }).click();
@@ -86,7 +90,7 @@ test("unavailable computers say so plainly and link setup help", async ({ page }
   );
   const settingsHint = settings.getByTestId("computers-unavailable-hint");
   await expect(
-    settingsHint.getByText("Computers are off on this server.", { exact: true }),
+    settingsHint.getByText("This server has no default computer.", { exact: true }),
   ).toBeVisible();
   await expect(settingsHint.getByRole("link", { name: "Setup help" })).toHaveCount(0);
   await captureScreenshot(page, testInfo, "computers-unavailable-settings");

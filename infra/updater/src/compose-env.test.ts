@@ -411,3 +411,18 @@ describe("supervisor environment", () => {
     expect(missing).toEqual([]);
   });
 });
+
+it.each(["docker-compose.images.yml", "docker-compose.standalone.yml"])(
+  "%s keeps owner-funded computers opt-in on both processes without forwarding credentials",
+  (file) => {
+    for (const service of ["api", "worker"]) {
+      const env = stackEnvironment([file], service);
+      expect(env.SANDBOX_PROVIDER).toBe(`\${SANDBOX_PROVIDER:-docker}`);
+      expect(env.COMPUTER_SETTINGS_ENABLED).toBeNull();
+      expect(env.VNBOT_ACCOUNT_COMPUTERS_WITHOUT_DEFAULT).toBeNull();
+      expect(env.VNBOT_HOSTED_ACCOUNT_SERVICES).toBe(
+        `\${STRIPE_SECRET_KEY:+1}\${SEPAY_API_KEY:+1}\${BILLING_WEBHOOK_SIGNING_SECRET:+1}\${RAKAZO_IDENTITY_EXCHANGE:+1}\${RAKAZO_REMOTE_ACCESS:+1}`,
+      );
+    }
+  },
+);

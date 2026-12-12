@@ -390,6 +390,7 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
   const sandbox: SandboxProvider =
     sandboxOverride ??
     (await createRunSandbox(env.sandboxProvider, {
+      allowAccountWithoutDefault: env.allowAccountWithoutDefault && !billingOverride,
       unavailableReason: env.sandboxFallbackReason,
       onChoiceRequested: !env.desktopStackToken
         ? undefined

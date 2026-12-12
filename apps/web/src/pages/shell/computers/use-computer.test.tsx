@@ -1220,3 +1220,34 @@ it("auto-boots a stopped local desktop computer once when opening the bot panel,
   await act(async () => root.render(<Controls />));
   expect(boot).toHaveBeenCalledTimes(2);
 });
+
+it("offers the account computer only for a team bot, even while another bot is active", async () => {
+  function Controls({ computerBotId, configured }: { computerBotId: string; configured: boolean }) {
+    const team = { id: "team", computerMode: "team" } as never;
+    const dedicated = { id: "private", computerMode: "dedicated" } as never;
+    const controls = useComputerControls({
+      rpc: {} as never,
+      state: { ...state, computerBotId },
+      panel: "settings",
+      active: team,
+      bots: [team, dedicated],
+      botsRef: { current: [team, dedicated] },
+      activeBotId: { current: "team" },
+      activeGroupId: { current: undefined },
+      runStatus: undefined,
+      sandboxProvider: "none",
+      teamComputerConfigured: configured,
+      refreshThread: vi.fn(),
+      refreshGroupThread: vi.fn(),
+      onUpgrade: vi.fn(),
+      onSendError: vi.fn(),
+    });
+    return controls.showComputerRecoveryHint ? "unavailable" : "open";
+  }
+  await act(async () => root.render(<Controls computerBotId="private" configured />));
+  expect(container.textContent).toBe("unavailable");
+  await act(async () => root.render(<Controls computerBotId="team" configured />));
+  expect(container.textContent).toBe("open");
+  await act(async () => root.render(<Controls computerBotId="team" configured={false} />));
+  expect(container.textContent).toBe("unavailable");
+});

@@ -44,6 +44,7 @@ import { createSandboxProvider } from "./sandbox-factory.js";
 import { sandboxKindCapabilities } from "./sandbox-kind-capabilities.js";
 
 type ModeOptions = {
+  allowAccountWithoutDefault?: boolean;
   onChoiceRequested?: (userId: string) => Promise<void>;
   unavailableReason?: SandboxFallbackReason;
 };
@@ -75,7 +76,12 @@ export async function createRunSandbox(
     () => loadComputerProviderSelection(prisma, secrets, true),
     {
       onSecretChange: secrets.onChange?.bind(secrets),
-      loadOwn: (homeKey) => loadComputerOwnerSettings(prisma, secrets, homeKey, true),
+      allowAccountWithoutDefault:
+        kind === "none" &&
+        !opts.onChoiceRequested &&
+        !opts.unavailableReason &&
+        opts.allowAccountWithoutDefault === true,
+      loadOwn: (homeKey, actor) => loadComputerOwnerSettings(prisma, secrets, homeKey, true, actor),
       createProvider: (settings) =>
         createBaseRunSandbox(settings.provider, {
           ...opts,

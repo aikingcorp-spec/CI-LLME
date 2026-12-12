@@ -67,8 +67,7 @@ export function ComputerProviderSettings({
   const queries = useSpaceQueries();
   const save = useSave({
     save: (next: Draft, client) => settingsApi(client, scope).update(next),
-    // The deployment's provider is part of the account read.
-    stale: scope === "deployment" ? [queries.me.key()] : [],
+    stale: [queries.me.key()],
     onSaved: (next) => {
       setSettings(next);
       setDraft(draftFrom(next));
@@ -109,6 +108,8 @@ export function ComputerProviderSettings({
     setSaved(false);
     setDraft({ ...draft, ...patch });
   };
+  const noDefault = settings.defaultProvider === "none";
+  const account = scope === "account";
   const descriptor = settings.providers.find((provider) => provider.id === draft.provider);
   if (settings.providers.length === 0) return null;
   return (
@@ -123,9 +124,25 @@ export function ComputerProviderSettings({
       >
         {/* Edits made while a save is in flight would be replaced by what it saved. */}
         <fieldset className="contents" disabled={pending}>
+          {account ? (
+            <p className="text-body-sm text-muted-foreground">
+              <Trans>
+                Your provider may charge you for Team Computers in Spaces you own. Dedicated
+                computers cannot use this connection.
+              </Trans>
+            </p>
+          ) : null}
+          {account && noDefault && draft.provider === "default" ? (
+            <p className="text-body-sm text-muted-foreground" role="status">
+              <Trans>
+                Without a connection, your Team Computers are unavailable. VNBot only removes the
+                connection. Your provider may keep the machine running and charge you.
+              </Trans>
+            </p>
+          ) : null}
           <Field>
             <FieldLabel htmlFor={selectId}>
-              <Trans>New computers run on</Trans>
+              {account ? <Trans>Team Computer</Trans> : <Trans>New computers run on</Trans>}
             </FieldLabel>
             <OptionSelect
               id={selectId}
@@ -137,7 +154,7 @@ export function ComputerProviderSettings({
                 })
               }
               options={[
-                { value: "default", label: t`Default` },
+                { value: "default", label: noDefault ? t`No connection` : t`Default` },
                 ...settings.providers.map((provider) => ({
                   value: provider.id,
                   label: provider.displayName,
@@ -194,6 +211,21 @@ export function ComputerProviderSettings({
           <Button type="submit" size="sm" disabled={pending}>
             <Trans>Save</Trans>
           </Button>
+          {account && (draft.provider !== settings.provider || draft.values !== settings.values) ? (
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              disabled={pending}
+              onClick={() => {
+                setDraft(draftFrom(settings));
+                save.reset();
+                setSaved(false);
+              }}
+            >
+              <Trans>Cancel</Trans>
+            </Button>
+          ) : null}
           {saved ? <SuccessPop label={t`Saved`} /> : null}
         </div>
       </form>

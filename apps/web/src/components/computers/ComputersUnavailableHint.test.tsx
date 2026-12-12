@@ -71,7 +71,7 @@ it("keeps the focused retry and its companion controls while checking after a fa
   expect(me).toHaveBeenCalledTimes(2);
 
   await act(async () => retryResult.resolve({ sandboxProvider: "none" }));
-  expect(host.textContent).toContain("Computers are off on this server.");
+  expect(host.textContent).toContain("This server has no default computer.");
   expect(buttonNamed("Check again")).toBe(retry);
   expect(retry?.getAttribute("aria-disabled")).not.toBe("true");
   expect(document.activeElement).toBe(retry);

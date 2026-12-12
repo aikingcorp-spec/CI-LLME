@@ -7,6 +7,7 @@ import type {
 } from "@rakazo/adapters";
 import {
   absoluteHttpOrigin,
+  allowAccountWithoutDefault,
   apnsVoipConfig,
   autoReviewMinConfidence,
   deploymentLabsFromEnv,
@@ -121,6 +122,7 @@ export interface AppEnv extends MessagingEnvironmentValues {
   userDevicesEnabled: boolean;
   /** COMPUTER_SETTINGS_ENABLED=true lets Settings choose where computers run. Default off. */
   computerSettingsEnabled: boolean;
+  allowAccountWithoutDefault?: boolean;
   /** Operator menu links that frame a same-origin page (RAKAZO_NAV_LINKS). */
   navLinks?: NavLink[];
   /** Verified accounts that review plugin submissions, add stdio MCP servers, and grant access
@@ -388,6 +390,7 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): AppEnv {
     deploymentLabs: deploymentLabsFromEnv(source),
     userDevicesEnabled: parseEnvFlag("USER_DEVICES_ENABLED", source.USER_DEVICES_ENABLED, true),
     computerSettingsEnabled: source.COMPUTER_SETTINGS_ENABLED === "true",
+    allowAccountWithoutDefault: allowAccountWithoutDefault(source),
     navLinks: parseNavLinks(source.RAKAZO_NAV_LINKS),
     adminEmails: list(source.RAKAZO_ADMIN_EMAILS).map((email) => email.toLowerCase()),
     ...phoneCallSettings(source),
