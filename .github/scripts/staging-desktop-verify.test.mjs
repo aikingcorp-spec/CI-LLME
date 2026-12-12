@@ -59,7 +59,7 @@ test("Windows smoke denies an explicit child write grant and restores it afterwa
 
     let launches = 0;
     const child = path.join(store, "created-by-smoke");
-    const result = await withReadOnlyWindowsResources(native, async () => {
+    const launch = async () => {
       launches += 1;
       await assert.rejects(mkdir(child), (error) => ["EACCES", "EPERM"].includes(error.code));
       await assert.rejects(writeFile(asset, "changed"), (error) =>
@@ -72,7 +72,10 @@ test("Windows smoke denies an explicit child write grant and restores it afterwa
         stdout:
           "RAKAZO_DESKTOP_SMOKE ready postgres=up api=up worker=up web=http://127.0.0.1:5500\nRAKAZO_DESKTOP_SMOKE ok http://127.0.0.1:5500\n",
       };
-    });
+    };
+    const result = await withReadOnlyWindowsResources(native, () =>
+      smokeLaunches({ kind: "nsis", channel: "staging" }, launch),
+    );
     assert.equal(result.code, 0, result.stderr);
     assert.equal(launches, 2);
     await mkdir(child);
@@ -115,22 +118,35 @@ test("preview packages and launch paths are isolated from stable VNBot", async (
   assert.throws(() => planStagingDesktop(pkg.build, "windows-2025", "typo"), /channel/);
 });
 
-test("only a successful preview launch proceeds to a separately evaluated relaunch", async () => {
+test("Windows installers and all previews relaunch once after a successful start", async () => {
   const ready = {
     stdout:
       "RAKAZO_DESKTOP_SMOKE ready postgres=up api=up worker=up web=http://127.0.0.1:43123\nRAKAZO_DESKTOP_SMOKE ok http://127.0.0.1:43123\n",
     stderr: "",
     code: 0,
   };
-  const failed = { stdout: "", stderr: "startup failed", code: 1 };
-  const sequence = [ready, failed, ready, failed];
-  const launch = async () => sequence.shift();
-  const result = await smokeLaunches("staging", launch);
-  assert.equal(result.code, 1);
-  assert.equal(result.stdout, "");
-  assert.match(result.stderr, /relaunched/);
-  assert.equal(await smokeLaunches("production", launch), ready);
-  assert.equal(await smokeLaunches("staging", launch), failed);
+  const failed = { stdout: "fail", stderr: "startup failed", code: 17 };
+  for (const kind of ["nsis", "msi", "appimage", "dmg"]) {
+    for (const channel of ["staging", "production"]) {
+      const plan = { kind, channel };
+      const count = channel === "production" && ["appimage", "dmg"].includes(kind) ? 1 : 2;
+      const run = async (outcomes) => {
+        let launches = 0;
+        const result = await smokeLaunches(plan, async () => outcomes[launches++]);
+        assert.equal(launches, outcomes.length);
+        return result;
+      };
+      assert.equal((await run(Array(count).fill(ready))).code, 0);
+      assert.equal(await run([failed]), failed);
+      if (count === 2) {
+        const result = await run([ready, failed]);
+        assert.equal(result.code, 17);
+        assert.equal(result.stdout, failed.stdout);
+        assert.match(result.stderr, /relaunched/);
+        assert.match(result.stderr, /startup failed/);
+      }
+    }
+  }
 });
 
 test("plans unsigned installers from the desktop package targets", () => {

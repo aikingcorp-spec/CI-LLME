@@ -626,17 +626,7 @@ export async function withReadOnlyWindowsResources(native, launch, baseEnv = pro
       throw new Error("The Windows smoke install is still writable.");
     }
     diagnostics += `smoke: effective directory creation denied in ${store}\n`;
-    const first = await launch();
-    result = first;
-    if (acceptSmokeOutput(first.stdout, first.code).ok) {
-      const reopened = await launch();
-      const verdict = acceptSmokeOutput(reopened.stdout, reopened.code);
-      result = {
-        stdout: reopened.stdout,
-        stderr: `smoke: first launch passed with read-only resources\n${first.stderr}${reopened.stderr}`,
-        code: verdict.ok ? 0 : 1,
-      };
-    }
+    result = await launch();
   } catch (error) {
     result = {
       stdout: "",
@@ -654,9 +644,10 @@ export async function withReadOnlyWindowsResources(native, launch, baseEnv = pro
   };
 }
 
-export async function smokeLaunches(channel, launch) {
+export async function smokeLaunches({ kind, channel }, launch) {
+  const relaunch = channel === "staging" || kind === "msi" || kind === "nsis";
   const first = await launch();
-  if (channel !== "staging" || !acceptSmokeOutput(first.stdout, first.code).ok) return first;
+  if (!relaunch || !acceptSmokeOutput(first.stdout, first.code).ok) return first;
   const second = await launch();
   return {
     ...second,
@@ -668,7 +659,7 @@ function launchReadOnlyWindowsApp(exe, installDir, plan, baseEnv) {
   const native = path.win32.join(installDir, "resources", "native");
   return withReadOnlyWindowsResources(
     native,
-    () => smokeLaunches(plan.channel, () => captureCommand(exe, [], plan.env)),
+    () => smokeLaunches(plan, () => captureCommand(exe, [], plan.env)),
     baseEnv,
   );
 }
@@ -680,9 +671,7 @@ export async function launchPackagedApp(plan, baseEnv = process.env) {
   if (plan.kind === "appimage") {
     await chmod(plan.installer, 0o755);
     const command = linuxCommand(plan.installer);
-    return smokeLaunches(plan.channel, () =>
-      captureCommand(command.command, command.args, plan.env),
-    );
+    return smokeLaunches(plan, () => captureCommand(command.command, command.args, plan.env));
   }
   if (plan.kind === "msi") {
     const installDir = path.win32.join(plan.profile, "installed");
@@ -769,7 +758,7 @@ export async function launchPackagedApp(plan, baseEnv = process.env) {
     if (plan.channel === "staging") {
       checkPreviewMacBundle(binary);
     }
-    return await smokeLaunches(plan.channel, () => captureCommand(binary, [], plan.env));
+    return await smokeLaunches(plan, () => captureCommand(binary, [], plan.env));
   } catch (error) {
     return {
       stdout: mounted.stdout ?? "",
