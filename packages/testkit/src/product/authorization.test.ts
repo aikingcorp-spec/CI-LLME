@@ -243,6 +243,9 @@ describeWithDatabase("API authorization and resource isolation", () => {
   it("rejects unauthenticated calls to every protected RPC family", async () => {
     const calls = exhaustiveProtectedCalls([
       ["me"],
+      ["apiKeys/list"],
+      ["apiKeys/create", { name: "test", scope: "space" }],
+      ["apiKeys/revoke", { id: "missing" }],
       ["dismissComputerModeNotice"],
       ["deployment/get"],
       ["deployment/update", { signupsEnabled: true }],

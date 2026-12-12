@@ -54,6 +54,7 @@ import {
   sessionForAuthHook,
   signedBearer,
 } from "./account-security.js";
+import { apiKeyMethods, apiKeys, syncApiKeyRateLimit } from "./api-keys.js";
 import { createAppleClientSecretCache } from "./apple-client-secret.js";
 import { breachedPasswordCheck } from "./breached-password.js";
 import { DEACTIVATED_AT_FIELD } from "./directory.js";
@@ -94,6 +95,7 @@ import { encryptStoredOAuthTokens, openIdToken, sealIdToken } from "./token-stor
 
 export { hashPassword, verifyPassword } from "better-auth/crypto";
 export { agentImportEmail } from "./agent-import-email.js";
+export { API_KEY_PREFIX, API_KEY_RATE_LIMIT } from "./api-keys.js";
 export { checkBreachedPassword } from "./breached-password.js";
 export type { DirectoryAccountChange } from "./directory.js";
 export { createDirectory } from "./directory.js";
@@ -154,6 +156,7 @@ export { publicSignInProviders, socialAuthFromFields } from "./social.js";
 export { welcomeEmail } from "./welcome-email.js";
 
 export interface AuthEnv {
+  apiKeyRequestsPerMinute?: number;
   analytics?: ProductAnalytics;
   partnerProgram?: PartnerProgram;
   passwordAuth?: boolean;
@@ -656,6 +659,7 @@ export function createAuth(prisma: PrismaClient, env: AuthEnv) {
             }) as BetterAuthPlugin,
           ]
         : []),
+      ...(env.apiKeyRequestsPerMinute === undefined ? [] : [apiKeys(env.apiKeyRequestsPerMinute)]),
       // Marks the method on the sign-in page; written only alongside a new session cookie.
       lastLoginMethod({ cookieName: LAST_SIGN_IN_COOKIE }),
       organization({
@@ -1167,6 +1171,13 @@ export function createAuth(prisma: PrismaClient, env: AuthEnv) {
       issueAccountExportToken((await auth.$context).internalAdapter, userId),
     consumeAccountExportToken: async (token: string) =>
       consumeAccountExportToken((await auth.$context).internalAdapter, token),
+    apiKeys:
+      env.apiKeyRequestsPerMinute === undefined
+        ? undefined
+        : {
+            ...apiKeyMethods(auth.api),
+            syncApiKeyRateLimit: () => syncApiKeyRateLimit(prisma, env.apiKeyRequestsPerMinute),
+          },
     disposeOidcDiscovery: () => {
       discovery?.dispose();
     },
@@ -1332,7 +1343,7 @@ function loopbackTwinOrigins(origin: string): string[] {
  * route under it stays closed, including ones a future plugin version adds.
  */
 export function isBlockedAuthPath(path: string): boolean {
-  return path.startsWith("/organization");
+  return path.startsWith("/organization") || path.startsWith("/api-key");
 }
 
 /** Set while the directory has turned the account off. */

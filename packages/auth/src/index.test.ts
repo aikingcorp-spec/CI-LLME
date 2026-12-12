@@ -12,8 +12,12 @@ import {
 } from "./index.js";
 
 describe("auth policy", () => {
-  it("closes every organization plugin route", () => {
+  it("closes organization and API key plugin routes", () => {
     for (const path of [
+      "/api-key/create",
+      "/api-key/verify",
+      "/api-key/update",
+      "/api-key/list",
       "/organization/delete",
       "/organization/update",
       "/organization/leave",

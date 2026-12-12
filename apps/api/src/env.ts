@@ -26,6 +26,7 @@ import {
 } from "@rakazo/adapters";
 import type { IdentityExchangeConfig, OidcConfig, SocialAuthConfig } from "@rakazo/auth";
 import {
+  API_KEY_RATE_LIMIT,
   authEmailAllowlistMode,
   oidcAuthorizationParams,
   parseIdentityExchangeConfig,
@@ -38,6 +39,7 @@ import type {
   SandboxFallbackReason,
 } from "@rakazo/contracts";
 import {
+  isLocalhostOrLoopbackIp,
   isPrivateNetworkHost,
   parseMinimumClientBuilds,
   parseNavLinks,
@@ -48,6 +50,7 @@ import {
   attachmentCountFromEnv,
   parseEnvFlag,
   phoneCallSettings,
+  positiveIntFromEnv,
   SIGNUPS_ENABLED_VALUES,
   uploadSizeFromEnv,
 } from "@rakazo/core";
@@ -84,6 +87,7 @@ export interface AppEnv extends MessagingEnvironmentValues {
   /** Bearer token the identity provider presents to provision accounts over SCIM. */
   scimBearerToken?: string;
   nodeEnv: string;
+  botApi?: { maxApiKeysPerAccount: number; apiKeyRequestsPerMinute: number };
   desktopStackToken?: string;
   /** The desktop upgraded this stack from 0.3.9, whose accounts have no identity binding yet. */
   legacyAccountsClaimable?: boolean;
@@ -332,6 +336,7 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): AppEnv {
     identityExchange?.kind === "local"
       ? undefined
       : parseRemoteAccessEnv(source.RAKAZO_REMOTE_ACCESS);
+  const apiHost = source.API_HOST ?? "127.0.0.1";
   const hostedDeployment = Boolean(
     identityExchange?.kind === "issuer" ||
       remoteAccess ||
@@ -345,6 +350,26 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): AppEnv {
     social,
     scimBearerToken,
     nodeEnv: source.NODE_ENV ?? "",
+    botApi:
+      !hostedDeployment &&
+      isLocalhostOrLoopbackIp(apiHost) &&
+      (source.NODE_ENV === "development" || source.NODE_ENV === "test") &&
+      source.VNBOT_BOT_API_ENABLED === "true"
+        ? {
+            maxApiKeysPerAccount: positiveIntFromEnv(
+              "MAX_API_KEYS_PER_ACCOUNT",
+              source.MAX_API_KEYS_PER_ACCOUNT,
+              50,
+              2_147_483_647,
+            ),
+            apiKeyRequestsPerMinute: positiveIntFromEnv(
+              "API_KEY_REQUESTS_PER_MINUTE",
+              source.API_KEY_REQUESTS_PER_MINUTE,
+              API_KEY_RATE_LIMIT.maxRequests,
+              2_147_483_647,
+            ),
+          }
+        : undefined,
     databaseUrl: required(source, "DATABASE_URL"),
     realtimeDatabaseUrl: source.REALTIME_DATABASE_URL ?? required(source, "DATABASE_URL"),
     desktopStackToken: optional(source.RAKAZO_DESKTOP_STACK_TOKEN),
@@ -372,7 +397,7 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): AppEnv {
     ...messagingEnvFromProcess(source),
     apiUrl: source.API_URL ?? "http://127.0.0.1:3100",
     publishedInboundOrigin: inboundOrigin(source),
-    apiHost: source.API_HOST ?? "127.0.0.1",
+    apiHost,
     trustedProxies: (source.TRUSTED_PROXIES ?? "")
       .split(/[\s,]+/)
       .map((value) => value.trim())
