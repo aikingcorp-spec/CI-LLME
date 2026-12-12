@@ -23,31 +23,38 @@ export async function connectApp(
   if (typeof app !== "string" || !app.trim() || app.length > 100) {
     return { error: "Provide an app name or slug of at most 100 characters." };
   }
-  const catalog = (
-    await Promise.all(
-      providers.map(async (provider) => {
-        try {
-          const query = await provider.catalog(context, app.trim());
-          // A provider's text search may not recognize a featured alias such as gcal.
-          const entries = matchAppCatalog(query, app) ? query : await provider.catalog(context);
-          return entries.filter((entry) => entry.connectorId === provider.describe().id);
-        } catch {
-          return [];
-        }
-      }),
-    )
-  ).flat();
+  context.signal.throwIfAborted();
+  const lookups = await Promise.allSettled(
+    providers.map(async (provider) => {
+      const query = await provider.catalog(context, app.trim());
+      context.signal.throwIfAborted();
+      // A provider's text search may not recognize a featured alias such as gcal.
+      const entries = matchAppCatalog(query, app) ? query : await provider.catalog(context);
+      return entries.filter((entry) => entry.connectorId === provider.describe().id);
+    }),
+  );
+  context.signal.throwIfAborted();
+  const catalog = lookups.flatMap((lookup) => (lookup.status === "fulfilled" ? lookup.value : []));
   // An app connected through any provider counts, even if another provider lists it first.
   const entry =
     matchAppCatalog(
       catalog.filter((item) => item.connected),
       app,
     ) ?? matchAppCatalog(catalog, app);
-  if (!entry)
+  if (!entry) {
+    if (lookups.some((lookup) => lookup.status === "rejected")) {
+      return {
+        status: "lookup_failed",
+        error:
+          "The app catalog lookup was incomplete. No card was shown. App support is unknown. Retry later or use another available, authorized route.",
+      };
+    }
     return { status: "unavailable", error: "No such app is available in the connector catalog." };
+  }
   const provider = providers.find((provider) => provider.describe().id === entry.connectorId);
   const reconnect =
     entry.connected && ((await provider?.needsReconnect?.(context, entry.slug)) ?? false);
+  context.signal.throwIfAborted();
   if (entry.connected && !reconnect)
     return {
       status: "connected",
@@ -79,6 +86,7 @@ export async function connectApp(
       )
     )
       return null;
+    context.signal.throwIfAborted();
     const message = await createThreadMessageInTransaction(tx, {
       threadId: target.threadId,
       botId: target.botId,
