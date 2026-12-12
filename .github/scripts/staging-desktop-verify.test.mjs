@@ -20,6 +20,8 @@ import {
   runInstallerSmoke,
   SMOKE_TIMEOUT_MS,
   smokeProcessEnv,
+  stagingBuilderConfig,
+  windowsUninstallCommand,
   verifyInstallers,
   windowsInstallCommand,
   windowsInstalledExe,
@@ -79,6 +81,30 @@ test("Windows smoke denies an explicit child write grant and restores it afterwa
   }
 });
 
+test("preview packages and launch paths are isolated from stable VNBot", async () => {
+  const original = structuredClone(pkg.build);
+  const preview = stagingBuilderConfig(pkg.build);
+  assert.equal(preview.appId, "run.vnbot.desktop.preview");
+  assert.equal(preview.productName, "VNBot Preview");
+  assert.equal(preview.extraMetadata.productName, preview.productName);
+  assert.equal(preview.extraMetadata.name, "vnbot-preview");
+  assert.equal(preview.linux.executableName, "vnbot-preview");
+  assert.equal(preview.linux.desktop.entry.Name, preview.productName);
+  assert.equal(preview.linux.desktop.entry.StartupWMClass, preview.productName);
+  assert.equal(preview.publish, null);
+  assert.deepEqual(preview.extraResources, original.extraResources);
+  assert.deepEqual(pkg.build, original);
+  assert.deepEqual(
+    JSON.parse(await readFile(path.join(repoRoot, "apps/desktop/electron-builder.staging.json"), "utf8")),
+    preview,
+  );
+  const exe = windowsInstalledExe("C:\\Local");
+  assert.equal(exe, "C:\\Local\\Programs\\vnbot-preview\\VNBot Preview.exe");
+  assert.match(windowsUninstallCommand(path.win32.dirname(exe)).args.at(-1), /Uninstall VNBot Preview.exe/);
+  assert.equal(macAppBinary("/Volumes/Image"), "/Volumes/Image/VNBot Preview.app/Contents/MacOS/VNBot Preview");
+  assert.throws(() => planStagingDesktop(pkg.build, "windows-2025", "typo"), /channel/);
+});
+
 test("plans unsigned installers from the desktop package targets", () => {
   const linux = planStagingDesktop(pkg.build, "ubuntu-24.04");
   assert.deepEqual(linux.extensions, [".AppImage", ".deb"]);
@@ -92,7 +118,7 @@ test("plans unsigned installers from the desktop package targets", () => {
   ]);
 
   const windows = planStagingDesktop(pkg.build, "windows-2025");
-  assert.deepEqual(windows.extensions, [".exe"]);
+  assert.deepEqual(windows.extensions, [".exe", ".msi"]);
   assert.equal(windows.args[windows.args.indexOf("--win") + 1], "nsis");
   assert.ok(windows.args.includes("--win"));
   assert.ok(windows.args.includes("--x64"));
@@ -299,11 +325,11 @@ test("launches the packaged installer and strips runtime identity, web, and mail
     assert.equal(env.SMTP_URL, undefined);
     assert.equal(env.SIGNUP_ALLOWLIST, undefined);
     assert.equal(
-      windowsInstalledExe("C:\\Users\\runner\\AppData\\Local"),
+      windowsInstalledExe("C:\\Users\\runner\\AppData\\Local", "production"),
       path.win32.join("C:\\Users\\runner\\AppData\\Local", "Programs", "VNBot", "VNBot.exe"),
     );
     assert.match(windowsInstallCommand(plan.installer).args.at(-1) ?? "", /ArgumentList '\/S'/);
-    assert.equal(macAppBinary("/Volumes/VNBot"), "/Volumes/VNBot/VNBot.app/Contents/MacOS/VNBot");
+    assert.equal(macAppBinary("/Volumes/VNBot", "production"), "/Volumes/VNBot/VNBot.app/Contents/MacOS/VNBot");
     assert.equal(
       macMountPoint("<key>mount-point</key><string>/Volumes/VNBot</string>"),
       "/Volumes/VNBot",
