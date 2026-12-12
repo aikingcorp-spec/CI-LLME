@@ -1,6 +1,13 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  appendFileSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
@@ -119,6 +126,20 @@ test("bounded triage pins HEAD, isolates reports and rejects unrelated ranges", 
   assert.notEqual(report(from, fix), file);
   const earlier = readFileSync(report(base, from), "utf8");
   assert.ok(earlier.includes("v1.1\t" + from));
+  // Publishing a tag or editing the ledger changes the result without moving any revision.
+  const original = readFileSync(file, "utf8");
+  git("update-ref", "refs/upstream/tags/v1.2", to);
+  const released = report(from, to);
+  assert.notEqual(released, file);
+  assert.equal(readFileSync(file, "utf8"), original);
+  const tagged = readFileSync(released, "utf8");
+  assert.ok(tagged.includes("v1.2\t" + to));
+  appendFileSync(path.join(cwd, LEDGER), to + "\t-\tskipped\tno product change\n");
+  const revised = report(from, to);
+  assert.notEqual(revised, released);
+  assert.equal(readFileSync(released, "utf8"), tagged);
+  assert.ok(readFileSync(revised, "utf8").includes(to + "\t-\tskipped\t"));
+  assert.equal(report(from, to), revised);
   assert.notEqual(run(head, to).status, 0);
   assert.notEqual(run(to, from).status, 0);
   assert.equal(git("write-tree"), index);

@@ -15,7 +15,7 @@ description: Chọn và kiểm chứng thay đổi từ Rakazo cho VNBot theo ph
 node scripts/upstream/triage.mjs --from refs/upstream/tags/v0.25.0 --to refs/upstream/tags/v0.26.0
 ```
 
-Lệnh fetch vào `refs/upstream/*`. Dùng `--no-fetch` để lặp trên cùng bộ ref. Bỏ `--from` để rà từ dòng base mới nhất. Bỏ `--to` để rà đến upstream main. Khoảng tính sau mốc đầu đến hết mốc cuối theo first parent. Kết quả trong `.tmp/upstream/` mang ba mã commit VNBot, đầu và cuối. Ghi ba mốc này vào PR.
+Lệnh fetch vào `refs/upstream/*`. Dùng `--no-fetch` để lặp trên cùng bộ ref. Bỏ `--from` để rà từ dòng base mới nhất. Bỏ `--to` để rà đến upstream main. Khoảng tính sau mốc đầu đến hết mốc cuối theo first parent. Kết quả trong `.tmp/upstream/` ghi ba mã commit (VNBot, đầu và cuối) cùng mã băm nội dung. Nếu tag hoặc quyết định thay đổi kết quả, báo cáo cũ vẫn còn. Ghi ba mốc vào PR.
 
 ## Chọn theo hành vi
 

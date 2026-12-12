@@ -5,7 +5,8 @@
 //
 //   node scripts/upstream/triage.mjs [--no-fetch] [--from <ref>] [--to <ref>] [--out <dir>]
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createHash, randomUUID } from "node:crypto";
+import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -224,8 +225,17 @@ function main() {
       .map(tsv)
       .join("\t"),
   );
-  const file = path.join(outDir, `triage-${stamp}.tsv`);
-  writeFileSync(file, `${header}\n${lines.join("\n")}\n`);
+  const report = `${header}\n${lines.join("\n")}\n`;
+  const digest = createHash("sha256").update(report).digest("hex").slice(0, 16);
+  const file = path.join(outDir, `triage-${stamp}-${digest}.tsv`);
+  // Concurrent scans of the same range must only expose complete reports.
+  const temporary = path.join(outDir, `.triage-${randomUUID()}.tmp`);
+  try {
+    writeFileSync(temporary, report);
+    renameSync(temporary, file);
+  } finally {
+    rmSync(temporary, { force: true });
+  }
 
   const counts = new Map();
   for (const r of rows) counts.set(r.status, (counts.get(r.status) ?? 0) + 1);
