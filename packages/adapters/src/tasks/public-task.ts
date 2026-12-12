@@ -1,4 +1,5 @@
-import type { MessageBlock, PublicTask, TaskStatus } from "@rakazo/contracts";
+import type { PublicTask, TaskStatus } from "@rakazo/contracts";
+import { MessageBlock } from "@rakazo/contracts";
 import { storedMessageBlocks } from "@rakazo/db";
 
 const RUN_TASK_STATUS: Record<string, TaskStatus> = {
@@ -17,30 +18,20 @@ export function publicTaskStatus(runStatus: string | undefined): TaskStatus {
   return (runStatus && RUN_TASK_STATUS[runStatus]) || "working";
 }
 
-/** A pending integration question still inside its deadline; past it, the answer is refused. */
-function openToolQuestion(
-  block: MessageBlock,
-): block is Extract<MessageBlock, { kind: "tool_question" }> {
-  return (
-    block.kind === "tool_question" &&
-    block.status === "pending" &&
-    Boolean(block.question) &&
-    Date.parse(block.expiresAt) > Date.now()
-  );
-}
-
-function questionOf(block: MessageBlock): string | null {
-  if (
-    block.kind === "ask" &&
-    typeof block.text === "string" &&
-    block.status !== "answered" &&
-    !block.dismissed &&
-    !block.expired
-  )
+function questionOf(stored: MessageBlock, runStatus: string): string | null {
+  if (stored.kind !== "ask" && stored.kind !== "choice" && stored.kind !== "tool_question")
+    return null;
+  const parsed = MessageBlock.safeParse(stored);
+  if (!parsed.success) return null;
+  const block = parsed.data;
+  if (runStatus === "running" && block.kind === "tool_question")
+    return block.status === "pending" && Date.parse(block.expiresAt) > Date.now()
+      ? block.question.message
+      : null;
+  if (runStatus !== "waiting_input") return null;
+  if (block.kind === "ask" && block.status !== "answered" && !block.dismissed && !block.expired)
     return block.text;
-  // An integration's question waits on the person while the run itself still reads as running.
-  if (openToolQuestion(block)) return block.question.message ?? "";
-  if (block.kind === "choice" && !block.answerId && Array.isArray(block.options)) {
+  if (block.kind === "choice" && !block.answerId) {
     const options = block.options.map((option) => `${option.letter}. ${option.label}`);
     return [block.question, ...options].join("\n");
   }
@@ -59,20 +50,17 @@ export function publicTaskView(task: TaskRow, runs: RunRow[], replies: ReplyRow[
   for (const run of runs) if (run.updatedAt > updatedAt) updatedAt = run.updatedAt;
   const texts: string[] = [];
   let question: string | null = null;
-  let toolQuestion = false;
   for (const reply of replies) {
     if (reply.createdAt && reply.createdAt > updatedAt) updatedAt = reply.createdAt;
     for (const block of storedMessageBlocks(reply)) {
       // Older rows may hold a text block without its text.
       if (block.kind === "text" && typeof block.text === "string" && block.text.trim())
         texts.push(block.text.trim());
-      if (latest?.id === undefined || reply.runId === latest.id) {
-        question = questionOf(block) ?? question;
-        toolQuestion ||= openToolQuestion(block);
-      }
+      if (latest && reply.runId === latest.id)
+        question = questionOf(block, latest.status) ?? question;
     }
   }
-  const status = runStatus === "working" && toolQuestion ? "needs_input" : runStatus;
+  const status = latest?.status === "running" && question !== null ? "needs_input" : runStatus;
   return {
     id: task.id,
     object: "task",

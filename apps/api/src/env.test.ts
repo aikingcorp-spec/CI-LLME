@@ -12,6 +12,15 @@ const base = {
 };
 
 describe("loadEnv", () => {
+  it("defaults the attachment count to four and accepts configured bounds", () => {
+    expect(loadEnv(base).maxAttachmentsPerMessage).toBe(4);
+    expect(loadEnv({ ...base, MAX_ATTACHMENTS_PER_MESSAGE: " " }).maxAttachmentsPerMessage).toBe(4);
+    for (const count of [1, 8, 100]) {
+      expect(
+        loadEnv({ ...base, MAX_ATTACHMENTS_PER_MESSAGE: ` ${count} ` }).maxAttachmentsPerMessage,
+      ).toBe(count);
+    }
+  });
   it("only enables the bot API on an opted-in local test or development deployment", () => {
     const enabled = { ...base, VNBOT_BOT_API_ENABLED: "true" };
     expect(loadEnv(base).botApi).toBeUndefined();
@@ -27,15 +36,6 @@ describe("loadEnv", () => {
     ).toEqual({ maxApiKeysPerAccount: 2, apiKeyRequestsPerMinute: 8 });
     for (const key of ["MAX_API_KEYS_PER_ACCOUNT", "API_KEY_REQUESTS_PER_MINUTE"]) {
       expect(() => loadEnv({ ...enabled, [key]: "0" })).toThrow(key);
-    }
-  });
-  it("defaults the attachment count to four and accepts configured bounds", () => {
-    expect(loadEnv(base).maxAttachmentsPerMessage).toBe(4);
-    expect(loadEnv({ ...base, MAX_ATTACHMENTS_PER_MESSAGE: " " }).maxAttachmentsPerMessage).toBe(4);
-    for (const count of [1, 8, 100]) {
-      expect(
-        loadEnv({ ...base, MAX_ATTACHMENTS_PER_MESSAGE: ` ${count} ` }).maxAttachmentsPerMessage,
-      ).toBe(count);
     }
   });
   it.each(["0", "1e2", "101"])("rejects invalid attachment count %s", (value) => {
