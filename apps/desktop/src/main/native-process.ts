@@ -13,13 +13,19 @@ import path from "node:path";
 import type { NativeRuntimeService } from "./native-runtime.js";
 
 const PROCESS_LOG_MAX_BYTES = 2 * 1024 * 1024;
+const PROCESS_LOG_MAX_LINE_CHARS = 64 * 1024;
 const SENSITIVE_LOG_PATTERNS: ReadonlyArray<[RegExp, string]> = [
-  [/\b(Bearer\s+)[A-Za-z0-9._~+/=-]{8,}/gi, "$1[REDACTED]"],
-  // Error codes (`code: 'ECONNREFUSED'`, `P3009`) stay readable: they are what the log is for.
   [
-    /((?:authorization|cookie|set-cookie|token|secret|password|otp)["']?\s*[:=]\s*["']?)[^\s"',;}{]+/gi,
+    /((?:authorization|cookie)["']?\s*[:=]\s*)(?:"(?:\\.|[^"\\])*"(?!\s*;)|'(?:\\.|[^'\\])*'(?!\s*;)|(?:Basic|Bearer)\s+[^\s,;]+|[^\n]+)/gi,
     "$1[REDACTED]",
   ],
+  [/\b(Bearer\s+)[A-Za-z0-9._~+/=-]+/gi, "$1[REDACTED]"],
+  [
+    /((?:token|secret|password|otp)["']?\s*[:=]\s*)(?:"(?:\\.|[^"\\])*(?:"|$)|'(?:\\.|[^'\\])*(?:'|$))/gi,
+    '$1"[REDACTED]"',
+  ],
+  // Error codes (`code: 'ECONNREFUSED'`, `P3009`) stay readable: they are what the log is for.
+  [/((?:token|secret|password|otp)["']?\s*[:=]\s*)[^\s"',;}{]+/gi, "$1[REDACTED]"],
   [/(\b[a-z][a-z0-9+.-]*:\/\/[^:/@\s]+:)[^@\s]+@/gi, "$1[REDACTED]@"],
   [/\bsk-[A-Za-z0-9_-]{12,}\b/g, "[REDACTED_KEY]"],
 ];
@@ -37,8 +43,8 @@ function attachRedactedLogWriter(child: ChildProcess, requestedFile: string): vo
   try {
     mkdirSync(path.dirname(requestedFile), { recursive: true });
     const activeFile = serverLog(requestedFile);
-    let size = statSync(activeFile).size;
-    const writeChunk = (raw: Buffer | string) => {
+    let size = statSync(activeFile, { throwIfNoEntry: false })?.size ?? 0;
+    const writeChunk = (text: string) => {
       try {
         if (size >= PROCESS_LOG_MAX_BYTES) {
           const rotated = `${activeFile}.1`;
@@ -46,17 +52,44 @@ function attachRedactedLogWriter(child: ChildProcess, requestedFile: string): vo
           renameSync(activeFile, rotated);
           size = 0;
         }
-        const text = redactProcessLogChunk(String(raw));
         appendFileSync(activeFile, text, "utf8");
         size += Buffer.byteLength(text);
       } catch {
         // Logging failures must never crash or block desktop startup.
       }
     };
-    child.stdout?.on("data", writeChunk);
-    child.stderr?.on("data", writeChunk);
+    for (const stream of [child.stdout, child.stderr]) {
+      if (!stream) continue;
+      // null discards the entire oversized line, including any secret split across writes.
+      let pending: string | null = "";
+      stream.setEncoding("utf8");
+      stream.on("data", (chunk: string) => {
+        let text = "";
+        let start = 0;
+        while (start < chunk.length) {
+          const newline = chunk.indexOf("\n", start);
+          const end = newline === -1 ? chunk.length : newline;
+          if (pending !== null) {
+            pending =
+              pending.length + end - start > PROCESS_LOG_MAX_LINE_CHARS
+                ? null
+                : pending + chunk.slice(start, end);
+          }
+          if (newline === -1) break;
+          text += pending === null ? "[REDACTED]\n" : `${redactProcessLogChunk(pending)}\n`;
+          pending = "";
+          start = newline + 1;
+        }
+        if (text) writeChunk(text);
+      });
+      stream.once("end", () => {
+        if (pending) writeChunk(`${redactProcessLogChunk(pending)}\n`);
+      });
+    }
   } catch {
-    // Logging setup failures must never block starting the native process.
+    // A full pipe can block the child before it signals readiness.
+    child.stdout?.resume();
+    child.stderr?.resume();
   }
 }
 
