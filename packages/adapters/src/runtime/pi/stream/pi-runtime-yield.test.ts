@@ -42,12 +42,13 @@ import { releaseToolCallBudget } from "../tools/pi-runtime-tools.js";
 
 /**
  * Each model call answers with the next step: a call to list_files at `path`, a question for
- * "ask", or the reply.
+ * "ask", an explicit tool batch, or the reply.
  */
-function script(steps: Array<string | undefined>) {
+function script(steps: Array<string | ToolCall[] | undefined>) {
   fake.stream.mockImplementation((target: Model<"openai-completions">) => {
     if (steps.length === 0) throw new Error("Unexpected model call");
-    const path = steps.shift();
+    const step = steps.shift();
+    const path = typeof step === "string" ? step : undefined;
     const call: Pick<ToolCall, "name" | "arguments"> =
       path === "ask"
         ? { name: "ask_user", arguments: { question: "Which?", options: ["a", "b"] } }
@@ -57,10 +58,12 @@ function script(steps: Array<string | undefined>) {
       api: target.api,
       provider: target.provider,
       model: target.id,
-      content: path
-        ? [{ type: "toolCall", id: `call-${path}`, ...call }]
-        : [{ type: "text", text: "Done." }],
-      stopReason: path ? "toolUse" : "stop",
+      content: Array.isArray(step)
+        ? step
+        : path
+          ? [{ type: "toolCall", id: `call-${path}`, ...call }]
+          : [{ type: "text", text: "Done." }],
+      stopReason: step ? "toolUse" : "stop",
       timestamp: 1,
       usage: {
         input: 4,
@@ -579,3 +582,78 @@ it("keeps a resumed answer's steered image and file without repeating its text",
   );
   expect(pendingFiles).toEqual([blocks]);
 });
+
+it.each([
+  ["ask_user", "ask", "object"],
+  ["ask_user", "ask", "inner-json"],
+  ["ask_user", "ask", "wrapper-json"],
+  ["request_takeover", "takeover", "object"],
+  ["request_takeover", "takeover", "double-json"],
+] as const)(
+  "resumes a wrapped %s once (%s, %s) and executes its pending sibling",
+  async (name, pause, format) => {
+    const first = request(new AbortController());
+    first.tools = [
+      ...first.tools,
+      // A deferred built-in makes the runtime offer its real use_tool bridge.
+      ...builtinAgentTools.filter((tool) =>
+        ["request_takeover", "scratchpad_add"].includes(tool.name),
+      ),
+    ];
+    let checkpoint = "";
+    first.onCheckpoint = async (capture) => {
+      checkpoint = capture();
+    };
+    const args: ToolCall["arguments"] =
+      name === "ask_user" ? { question: "Which?", options: ["a", "b"] } : { reason: "Sign in" };
+    script([
+      [
+        { type: "toolCall", id: "card", name: "use_tool", arguments: { name, arguments: args } },
+        {
+          type: "toolCall",
+          id: "files",
+          name: "use_tool",
+          arguments: { name: "list_files", arguments: { path: "notes" } },
+        },
+      ],
+      undefined,
+    ]);
+    expect((await run(first)).filter((event) => event.type === pause)).toHaveLength(1);
+    expect(calledPaths(first)).toEqual([]);
+    releaseToolCallBudget(first.runId, false);
+    const saved = JSON.parse(checkpoint) as {
+      toolCallCount?: number;
+      messages: Array<{ role: string; content: Array<{ arguments: unknown }> }>;
+    };
+    const card = saved.messages.findLast((message) => message.role === "assistant")!.content[0]!;
+    expect(card).toMatchObject({ id: "card", name: "use_tool", arguments: { name } });
+    if (format === "inner-json") card.arguments = { name, arguments: JSON.stringify(args) };
+    if (format === "wrapper-json" || format === "double-json")
+      card.arguments = JSON.stringify(card.arguments);
+    if (format === "double-json") card.arguments = JSON.stringify(card.arguments);
+
+    const answer = name === "ask_user" ? "Chọn phương án A" : "Đã đăng nhập";
+    const resumed = { ...request(new AbortController()), runId: first.runId, tools: first.tools };
+    const events = await run({
+      ...resumed,
+      turnCheckpoint: JSON.stringify(saved),
+      resumeToolResult: { content: [{ type: "text", text: answer }] },
+    });
+    expect(events.filter((event) => event.type === pause)).toHaveLength(0);
+    expect(calledPaths(resumed)).toEqual(["notes"]);
+    expect(events.at(-1)).toEqual({ type: "done", text: "Done." });
+    const context = fake.stream.mock.calls[1]![1] as Context;
+    expect(
+      context.messages.filter(
+        (message) => message.role === "toolResult" && message.toolCallId === "card",
+      ),
+    ).toEqual([
+      expect.objectContaining({
+        toolName: "use_tool",
+        content: [{ type: "text", text: answer }],
+        isError: false,
+      }),
+    ]);
+    expect(saved.toolCallCount).toBe(1);
+  },
+);
