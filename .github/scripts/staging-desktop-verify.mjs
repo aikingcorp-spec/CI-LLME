@@ -25,6 +25,17 @@ import {
   resolvePublicDistribution,
 } from "../../apps/desktop/src/main/public-distribution.ts";
 
+import {
+  checkPreviewDebianPackage,
+  checkPreviewMacBundle,
+  checkWindowsInstaller,
+  desktopIdentity,
+  quotePowerShell,
+  stagingBuilderConfig,
+} from "./staging-desktop-identity.mjs";
+
+export { stagingBuilderConfig };
+
 const scriptDir = path.dirname(fileURLToPath(import.meta.url));
 export const repoRoot = path.resolve(scriptDir, "../..");
 
@@ -64,40 +75,6 @@ const EXTENSIONS = {
 };
 
 export const STAGING_BUILDER_CONFIG = "electron-builder.staging.json";
-
-const preview = {
-  appId: "run.vnbot.desktop.preview",
-  productName: "VNBot Preview",
-  name: "vnbot-preview",
-  upgradeCode: "1965D4B2-0EF1-54BB-A476-CEE8E8657A12",
-};
-
-function desktopIdentity(channel = "staging") {
-  if (channel === "staging") return preview;
-  if (channel === "production") return { productName: "VNBot", name: "VNBot" };
-  throw new Error("Unknown channel.");
-}
-
-export function stagingBuilderConfig(build) {
-  const { appId, productName, name } = preview;
-  const { desktop } = build.linux;
-  return {
-    ...build,
-    appId,
-    productName,
-    extraMetadata: { ...build.extraMetadata, name, productName },
-    msi: { ...build.msi, upgradeCode: preview.upgradeCode },
-    linux: {
-      ...build.linux,
-      executableName: name,
-      desktop: {
-        ...desktop,
-        entry: { ...desktop.entry, Name: productName, StartupWMClass: productName },
-      },
-    },
-    publish: null,
-  };
-}
 
 function targetName(target) {
   return typeof target === "string" ? target : target.target;
@@ -394,10 +371,6 @@ export function assertSmokeProfile(profile) {
     throw new Error("Smoke profile must be a vnbot-desktop-smoke directory.");
   }
   return resolved;
-}
-
-function quotePowerShell(value) {
-  return `'${value.replaceAll("'", "''")}'`;
 }
 
 export function linuxCommand(installer) {
@@ -700,31 +673,9 @@ function launchReadOnlyWindowsApp(exe, installDir, plan, baseEnv) {
   );
 }
 
-function checkPreviewWindowsInstaller(plan) {
-  const file = quotePowerShell(path.resolve(plan.installer));
-  const upgradeQuery = "SELECT `Value` FROM `Property` WHERE `Property` = 'UpgradeCode'";
-  const check =
-    plan.kind === "nsis"
-      ? `(Get-Item -LiteralPath ${file}).VersionInfo.ProductName`
-      : `$installer = New-Object -ComObject WindowsInstaller.Installer
-       $database = $installer.OpenDatabase(${file}, 0)
-       $view = $database.OpenView(${quotePowerShell(upgradeQuery)})
-       $view.Execute()
-       $view.Fetch().StringData(1)`;
-  const result = spawnSync(
-    "powershell.exe",
-    ["-NoProfile", "-NonInteractive", "-Command", `$ErrorActionPreference='Stop'; ${check}`],
-    { encoding: "utf8" },
-  );
-  const expected = plan.kind === "nsis" ? preview.productName : `{${preview.upgradeCode}}`;
-  if (result.status !== 0 || result.stdout.trim() !== expected) {
-    throw new Error(`Unexpected ${plan.kind} preview installer identity.`);
-  }
-}
-
 export async function launchPackagedApp(plan, baseEnv = process.env) {
-  if (desktopIdentity(plan.channel) === preview && (plan.kind === "msi" || plan.kind === "nsis")) {
-    checkPreviewWindowsInstaller(plan);
+  if (plan.kind === "msi" || plan.kind === "nsis") {
+    checkWindowsInstaller(plan);
   }
   if (plan.kind === "appimage") {
     await chmod(plan.installer, 0o755);
@@ -816,16 +767,7 @@ export async function launchPackagedApp(plan, baseEnv = process.env) {
     mount = macMountPoint(mounted.stdout ?? "");
     const binary = macAppBinary(mount, plan.channel);
     if (plan.channel === "staging") {
-      const plist = path.resolve(path.dirname(binary), "../Info.plist");
-      const bundle = spawnSync("plutil", ["-extract", "CFBundleIdentifier", "raw", plist], {
-        encoding: "utf8",
-      });
-      if (bundle.status !== 0 || bundle.stdout.trim() !== preview.appId) {
-        throw new Error("Unexpected preview bundle identifier.");
-      }
-      if (spawnSync("lipo", [binary, "-verify_arch", "arm64", "x86_64"]).status !== 0) {
-        throw new Error("Preview must include Intel and Apple silicon.");
-      }
+      checkPreviewMacBundle(binary);
     }
     return await smokeLaunches(plan.channel, () => captureCommand(binary, [], plan.env));
   } catch (error) {
@@ -971,11 +913,7 @@ async function main(argv) {
     });
     if (plan.platform === "linux" && channel === "staging") {
       const deb = await oneInstaller(flags.out, ".deb");
-      const metadata = spawnSync("dpkg-deb", ["--field", deb, "Package"], { encoding: "utf8" });
-      if (metadata.status !== 0 || metadata.stdout.trim() !== preview.name) {
-        throw new Error("Unexpected Debian preview package name.");
-      }
-      await access(path.join(flags.out, "linux-unpacked", preview.name));
+      await checkPreviewDebianPackage(deb, flags.out);
     }
     return;
   }
