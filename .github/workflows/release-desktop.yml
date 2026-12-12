@@ -451,7 +451,7 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: >-
-          node .github/scripts/staging-desktop-verify.mjs smoke
+          node .github/scripts/staging-desktop-verify.mjs smoke --channel production
           --runner windows-2025 --out apps/desktop/out
           --profile "$env:RUNNER_TEMP/vnbot-desktop-smoke"
           --log "$env:RUNNER_TEMP/vnbot-desktop-smoke.log" --require-msi true
