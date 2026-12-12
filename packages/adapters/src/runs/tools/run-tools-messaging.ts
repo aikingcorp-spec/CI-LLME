@@ -1,4 +1,4 @@
-import { posix } from "node:path";
+import { posix, win32 } from "node:path";
 import { ATTACHMENT_MAX_COUNT } from "@rakazo/contracts";
 import {
   BOT_MESSAGE_MAX_LENGTH,
@@ -112,7 +112,9 @@ async function savedCopies(
     if ("error" in file) {
       // A saved copy travels alone, so a folder or raw source file has to be zipped.
       const hint = ZIP_HELPS.has(file.error) ? "; zip it and send the zip" : "";
-      return { error: `${path}: ${file.error}${hint}. Nothing was sent.` };
+      const shown = redactSecrets(win32.basename(path), ctx.secrets);
+      const reason = file.error.replace(/\.$/, "");
+      return { error: `${shown}: ${reason}${hint}. Nothing was sent.` };
     }
     read.push({ path, bytes: file.bytes });
   }

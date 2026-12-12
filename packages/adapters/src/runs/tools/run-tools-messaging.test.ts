@@ -199,6 +199,16 @@ describe("sending files to another bot", () => {
     expect(mocks.messageBot).not.toHaveBeenCalled();
   });
 
+  it("keeps a failed handoff private and does not suggest zipping during an outage", async () => {
+    const { ctx } = context("computer-servo");
+    mocks.readWorkspaceFile.mockResolvedValueOnce({ error: "Computer unavailable." });
+    await expect(
+      messagingTools.message_bot!(ctx, callWith("message_bot", { files: ["/tmp/video.mp4"] })),
+    ).resolves.toEqual({ error: "video.mp4: Computer unavailable. Nothing was sent." });
+    expect(mocks.saveWorkspaceFile).not.toHaveBeenCalled();
+    expect(mocks.messageBot).not.toHaveBeenCalled();
+  });
+
   it("saves nothing when any file cannot be read", async () => {
     const { ctx } = context("computer-servo");
     mocks.readWorkspaceFile

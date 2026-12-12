@@ -1,14 +1,25 @@
-import { SecretStoreUnavailableError } from "@rakazo/adapter-kit";
+import { win32 } from "node:path";
+import {
+  isSandboxProviderOutage,
+  SandboxFileTooLargeError,
+  SandboxProviderAccountError,
+  SecretStoreUnavailableError,
+} from "@rakazo/adapter-kit";
 import type { MessageBlock } from "@rakazo/contracts";
 import { ATTACHMENT_MAX_BYTES } from "@rakazo/contracts";
 import {
   inferAttachmentMimeType,
   isBackgroundRunTrigger,
   messageBlockForArtifact,
+  redactSecrets,
 } from "@rakazo/core";
 import type { Artifact, Prisma } from "@rakazo/db";
 import { getLogger } from "@rakazo/logging";
-import { resolveBotWorkspacePath } from "../../computers/screens/computer-support.js";
+import {
+  outsideWorkspaceHome,
+  resolveBotWorkspacePath,
+  teamBotWorkspaceDirectory,
+} from "../../computers/screens/computer-support.js";
 import {
   generateMediaFromTool,
   MEDIA_JOB_KIND,
@@ -37,6 +48,8 @@ import { textContentArg } from "../turn/tool-text.js";
 import { readStoppedRunFile } from "./run-stopped-file.js";
 import type { ToolCall, ToolHandlers } from "./run-tool-gate.js";
 import { recordComputerAction } from "./run-tools-computer.js";
+
+const FILE_NOT_READABLE = "file not found or unreadable";
 
 export type AttachmentBlock = Extract<MessageBlock, { kind: "image" | "file" }>;
 
@@ -223,11 +236,16 @@ export const fileTools: ToolHandlers = {
     const { deps, run, bot } = ctx;
     const filePath = String(call.args.path ?? "");
     const fail = async (error: string) => {
-      await recordComputerAction(ctx, call, "attach_file", filePath, { error });
-      return call.finish({ error, path: filePath });
+      const shown = redactSecrets(win32.basename(filePath), ctx.secrets);
+      await recordComputerAction(ctx, call, "attach_file", shown, { error });
+      return call.finish({ error, path: shown });
     };
     const read = await readWorkspaceFile(ctx, call, filePath);
-    if ("error" in read) return fail(read.error);
+    if ("error" in read) {
+      return fail(
+        read.error === FILE_NOT_READABLE ? attachmentPathError(ctx, filePath) : read.error,
+      );
+    }
     try {
       // Background runs post no message (publishMessage drops attachment blocks).
       const background = isBackgroundRunTrigger(run.trigger);
@@ -273,6 +291,18 @@ export const fileTools: ToolHandlers = {
   },
 };
 
+function attachmentPathError(ctx: RunContext, filePath: string): string {
+  if (ctx.computer.hostEnvironment) {
+    return "File not found or unreadable. Check access and retry with the existing file.";
+  }
+  if (outsideWorkspaceHome(filePath)) {
+    return "File not found or unreadable. Absolute paths are looked up inside the workspace. If the existing file is elsewhere, copy it into the workspace and attach the copy.";
+  }
+  const home =
+    ctx.computer.mode === "team" ? teamBotWorkspaceDirectory(ctx.bot.id) : "the workspace root";
+  return `File not found or unreadable. Check the existing file with list_files and retry. Relative paths normally start at ${home}, even if the shell changed folders.`;
+}
+
 /** Read a file from this bot's computer that can become an attachment, without saving it. */
 export async function readWorkspaceFile(
   ctx: RunContext,
@@ -289,8 +319,16 @@ export async function readWorkspaceFile(
       context,
       { maxBytes: deps.maxUploadSizeBytes ?? ATTACHMENT_MAX_BYTES },
     );
-  } catch {
-    return { error: "file not found or unreadable" };
+  } catch (error) {
+    if (error instanceof SandboxFileTooLargeError) {
+      return {
+        error: `File too large to attach (limit ${error.maxBytes} bytes). Keep the original and attach a smaller copy made from it. Do not regenerate the file.`,
+      };
+    }
+    if (isSandboxProviderOutage(error) || error instanceof SandboxProviderAccountError) {
+      return { error: "Computer unavailable. Retry later with the existing file." };
+    }
+    return { error: FILE_NOT_READABLE };
   }
   if (!inferAttachmentMimeType(filePath)) return { error: "unsupported attachment type" };
   return { bytes };
