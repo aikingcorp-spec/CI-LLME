@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { deferred } from "@rakazo/core/test-async";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { BOOT_STAGES } from "./diagnostic-report.js";
 import {
   CATALOGS,
   createLocaleHandler,
@@ -15,7 +16,6 @@ import {
   t,
   withDetail,
 } from "./i18n.js";
-import { BOOT_STAGES } from "./diagnostic-report.js";
 import { ES_MESSAGES } from "./locales/es.js";
 import { PL_MESSAGES } from "./locales/pl.js";
 import { TH_MESSAGES } from "./locales/th.js";
