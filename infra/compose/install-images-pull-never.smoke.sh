@@ -77,6 +77,10 @@ case "$verb" in
     fi
     ;;
   config)
+    if [[ " $* " == *" --images "* ]]; then
+      sed -n 's/^RAKAZO_IMAGE=//p' .env
+      exit 0
+    fi
     cat <<'EOF'
 POSTGRES_PASSWORD=test-postgres
 POSTGRES_APP_PASSWORD=test-app-postgres
@@ -165,6 +169,19 @@ has_up_pull_never() {
   grep -F -e 'VERB=up' "$1/docker.log" >/dev/null \
     && grep -F -e ' --pull never' "$1/docker.log" >/dev/null
 }
+
+# A previous installer persisted the old publisher in .env. Keep the file intact.
+setup_work "$tmp/legacy"
+printf 'RAKAZO_IMAGE=ghcr.io/elie222/rakazo/app
+' >> "$tmp/legacy/cwd/.env"
+cp "$tmp/legacy/cwd/.env" "$tmp/legacy/before"
+if run_install "$tmp/legacy" --local > "$tmp/legacy/result" 2>&1; then
+  fail "legacy image was accepted"
+fi
+grep -q 'ghcr.io/aikingcorp-spec/vnbot' "$tmp/legacy/result" || fail "missing recovery instructions"
+cmp "$tmp/legacy/cwd/.env" "$tmp/legacy/before" || fail "upgrade altered the existing configuration"
+has_compose_pull "$tmp/legacy" && fail "legacy images were pulled"
+grep -q 'VERB=up' "$tmp/legacy/docker.log" && fail "legacy images were started"
 
 # Flags accepted: --offline takes the local/pull-never path (no curl, no compose pull).
 setup_work "$tmp/offline"
@@ -281,39 +298,39 @@ download_ref() {
     [[ -z "$image_tag" ]] || export RAKAZO_IMAGE_TAG="$image_tag"
     run_install "$tmp/$name" "$@" >/dev/null 2>&1
   ) || fail "$name install failed"
-  grep -F 'docker-compose.images.yml' "$tmp/$name/curl.log" | grep -oE 'rakazo/[^/]+/infra/compose' | sort -u
+  grep -F 'docker-compose.images.yml' "$tmp/$name/curl.log" | grep -oE 'aikingcorp-spec/vnbot/[^/]+/infra/compose' | sort -u
 }
 ref="$(download_ref untagged "")"
-[[ "$ref" == "rakazo/main/infra/compose" ]] || fail "no pin should use main, got: $ref"
+[[ "$ref" == "aikingcorp-spec/vnbot/main/infra/compose" ]] || fail "no pin should use main, got: $ref"
 ref="$(download_ref shell-pin v0.8.0)"
-[[ "$ref" == "rakazo/v0.8.0/infra/compose" ]] || fail "shell pin should use its tag, got: $ref"
+[[ "$ref" == "aikingcorp-spec/vnbot/v0.8.0/infra/compose" ]] || fail "shell pin should use its tag, got: $ref"
 ref="$(download_ref shell-edge edge)"
-[[ "$ref" == "rakazo/main/infra/compose" ]] || fail "edge should use main, got: $ref"
+[[ "$ref" == "aikingcorp-spec/vnbot/main/infra/compose" ]] || fail "edge should use main, got: $ref"
 ref="$(download_ref shell-custom v0.8.0-custom)"
-[[ "$ref" == "rakazo/main/infra/compose" ]] || fail "a tag that is not a release should use main, got: $ref"
+[[ "$ref" == "aikingcorp-spec/vnbot/main/infra/compose" ]] || fail "a tag that is not a release should use main, got: $ref"
 
 setup_work "$tmp/env-pin"
 printf 'RAKAZO_IMAGE_TAG=edge\nexport RAKAZO_IMAGE_TAG="v0.7.0" # pinned\r\n' >> "$tmp/env-pin/cwd/.env"
 run_install "$tmp/env-pin" >/dev/null 2>&1 || fail "env-pin install failed"
-grep -qF 'rakazo/v0.7.0/infra/compose/docker-compose.images.yml' "$tmp/env-pin/curl.log" ||
+grep -qF 'aikingcorp-spec/vnbot/v0.7.0/infra/compose/docker-compose.images.yml' "$tmp/env-pin/curl.log" ||
   fail ".env pin should use its tag: $(cat "$tmp/env-pin/curl.log")"
 
 setup_work "$tmp/shell-wins"
 printf 'RAKAZO_IMAGE_TAG=v0.7.0\n' >> "$tmp/shell-wins/cwd/.env"
 (export RAKAZO_IMAGE_TAG=v0.8.0; run_install "$tmp/shell-wins" >/dev/null 2>&1) || fail "shell-wins install failed"
-grep -qF 'rakazo/v0.8.0/infra/compose/docker-compose.images.yml' "$tmp/shell-wins/curl.log" ||
+grep -qF 'aikingcorp-spec/vnbot/v0.8.0/infra/compose/docker-compose.images.yml' "$tmp/shell-wins/curl.log" ||
   fail "the shell should win over .env, as in Compose: $(cat "$tmp/shell-wins/curl.log")"
 
 setup_work "$tmp/env-spaces"
 printf "RAKAZO_IMAGE_TAG=v0.6.0\\nexport RAKAZO_IMAGE_TAG = 'v0.7.0'\\n" >> "$tmp/env-spaces/cwd/.env"
 run_install "$tmp/env-spaces" >/dev/null 2>&1 || fail "env-spaces install failed"
-grep -qF 'rakazo/v0.7.0/infra/compose/docker-compose.images.yml' "$tmp/env-spaces/curl.log" ||
+grep -qF 'aikingcorp-spec/vnbot/v0.7.0/infra/compose/docker-compose.images.yml' "$tmp/env-spaces/curl.log" ||
   fail ".env pin with spaces should use its tag: $(cat "$tmp/env-spaces/curl.log")"
 
 setup_work "$tmp/shell-empty"
 printf 'RAKAZO_IMAGE_TAG=v0.7.0\n' >> "$tmp/shell-empty/cwd/.env"
 (export RAKAZO_IMAGE_TAG=; run_install "$tmp/shell-empty" >/dev/null 2>&1) || fail "shell-empty install failed"
-grep -qF 'rakazo/main/infra/compose/docker-compose.images.yml' "$tmp/shell-empty/curl.log" ||
+grep -qF 'aikingcorp-spec/vnbot/main/infra/compose/docker-compose.images.yml' "$tmp/shell-empty/curl.log" ||
   fail "an empty shell value should win over .env, as in Compose: $(cat "$tmp/shell-empty/curl.log")"
 
 setup_work "$tmp/mirror"

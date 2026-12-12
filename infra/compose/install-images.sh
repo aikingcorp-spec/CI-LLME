@@ -11,7 +11,7 @@ download_ref=main
 if [[ "$image_tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
   download_ref="$image_tag"
 fi
-DOWNLOAD_BASE="${RAKAZO_DOWNLOAD_BASE:-https://raw.githubusercontent.com/elie222/rakazo/${download_ref}/infra/compose}"
+DOWNLOAD_BASE="${RAKAZO_DOWNLOAD_BASE:-https://raw.githubusercontent.com/aikingcorp-spec/vnbot/${download_ref}/infra/compose}"
 while [[ "$DOWNLOAD_BASE" == */ ]]; do
   DOWNLOAD_BASE="${DOWNLOAD_BASE%/}"
 done
@@ -92,6 +92,19 @@ trap cleanup EXIT
 fail() {
   echo "VNBot setup failed: $*" >&2
   exit 1
+}
+
+# Resolve shell, dotenv and overrides exactly as Compose will before pulling or starting.
+check_release_sources() {
+  local images image
+  images=$("$@" config --images </dev/null) || fail "could not resolve Compose image sources."
+  while IFS= read -r image; do
+    case "$image" in
+      ghcr.io/elie222/rakazo/*|ghcr.io/rakazobot/rakazo/*)
+        fail "this configuration still selects Rakazo images. Update the repository prefix to ghcr.io/aikingcorp-spec/vnbot in .env, shell variables or Compose overrides; preserve your keys, volumes and tags."
+        ;;
+    esac
+  done <<< "$images"
 }
 
 required_files=("$COMPOSE_FILE" "$ENV_EXAMPLE")
@@ -274,7 +287,7 @@ if [[ "$customer_release" == true ]]; then
   fi
 
   release_compose=(docker compose -f "$RELEASE_COMPOSE")
-  "${release_compose[@]}" config --quiet
+  check_release_sources "${release_compose[@]}"
   bash "./$RELEASE_NETWORK"
   if [[ "$pull_never" == true ]]; then
     "${release_compose[@]}" up -d --pull never --wait --wait-timeout 480
@@ -463,6 +476,7 @@ else
 fi
 
 validate_required_secrets
+check_release_sources docker compose --env-file "$ENV_FILE" "${compose_files[@]}"
 warn_unpassed_settings
 
 if [[ "$prepare_only" == true ]]; then

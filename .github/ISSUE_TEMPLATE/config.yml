@@ -4,5 +4,5 @@ contact_links:
     url: https://github.com/aikingcorp-spec/VNBot/security/advisories/new
     about: Report security issues privately — do not open a public issue.
   - name: Hỗ trợ người dùng / User support
-    url: https://vnbot.run/support/
+    url: https://vnbot.run/help/
     about: Questions about using VNBot.

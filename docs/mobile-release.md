@@ -18,10 +18,10 @@ your own branded build, use your own Expo and store accounts.
    review-account credentials out of Git. To override upstream's iOS and Expo
    identifiers at build time without editing `apps/mobile/app.json`, set:
    - `RAKAZO_IOS_BUNDLE_ID`: your iOS bundle identifier. App extensions and the
-     share extension's App Group (`group.<bundle identifier>`) follow it. When
-     this differs from `app.json`'s bundle identifier and
-     `RAKAZO_EXPO_PROJECT_ID` is unset, upstream's Expo project ID, owner, and
-     OTA updates are detached so the build cannot pull upstream bundles.
+     share extension's App Group (`group.<bundle identifier>`) follow it.
+   - `VNBOT_ANDROID_PACKAGE`: your Android application ID. Configure the matching
+     GitHub variables `VNBOT_IOS_BUNDLE_ID` and `VNBOT_ANDROID_PACKAGE` for release workflows,
+     and the corresponding build variables in EAS.
    - `RAKAZO_APPLE_TEAM_ID`: your 10-character Apple Developer Team ID
      (`ios.appleTeamId`).
    - `RAKAZO_EXPO_PROJECT_ID`: your Expo project ID for push tokens and OTA
@@ -107,16 +107,7 @@ scores once processed. Managed publishing can delay release after approval.
 
 ## Android APK
 
-Android users should install [Rakazo from Google Play](https://play.google.com/store/apps/details?id=com.rakazo.app).
-For manual installation, an APK remains available.
-`release-mobile` publishes it, or run the `release-android-apk` workflow from
-`main` on its own. It builds the `android-apk` EAS profile, signed with the
-project's managed keystore, and replaces the rolling `android` GitHub release,
-so the download link stays the same:
-
-```text
-https://github.com/elie222/rakazo/releases/download/android/rakazo.apk
-```
+VNBot mobile releases require an AIKING-controlled Expo project. Configure the repository variable `VNBOT_EXPO_PROJECT_ID` and set the matching `RAKAZO_EXPO_PROJECT_ID` in the EAS build environment. Until a signed VNBot APK or store listing is released and verified, direct customers to [VNBot on the web](https://app.vnbot.run).
 
 The APK uses the production update channel, so JavaScript changes reach it
 through the over-the-air updates below without a new APK. A Google Play install

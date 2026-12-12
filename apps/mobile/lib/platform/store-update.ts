@@ -1,10 +1,10 @@
-import { IOS_APP_STORE_URL } from "@rakazo/contracts";
+import { IOS_APP_STORE_URL, MOBILE_STORE_BUNDLE_ID } from "@rakazo/contracts";
 import { useQuery } from "@tanstack/react-query";
 import * as Application from "expo-application";
 import { Linking, Platform } from "react-native";
 import { queryClient } from "../query/query";
 
-export const OFFICIAL_BUNDLE_ID = "com.rakazo.app";
+const LEGACY_UPSTREAM_BUNDLE_ID = "com.rakazo.app";
 const STORE_LOOKUP_URL = "https://itunes.apple.com/lookup";
 
 /** True when dotted version `latest` is ahead of `current`; false when either is unreadable. */
@@ -45,11 +45,13 @@ function validStoreUrl(value: unknown): string | null {
 }
 
 function listingUrl(bundleId: string | null, listing?: StoreListing | null): string | null {
-  return listing?.url ?? (bundleId === OFFICIAL_BUNDLE_ID ? IOS_APP_STORE_URL : null);
+  if (!bundleId || bundleId === LEGACY_UPSTREAM_BUNDLE_ID) return null;
+  return listing?.url ?? (bundleId === MOBILE_STORE_BUNDLE_ID ? IOS_APP_STORE_URL : null);
 }
 
 /** The listing Apple currently offers for this bundle, or null when it cannot say. */
 export async function fetchStoreListing(bundleId: string): Promise<StoreListing | null> {
+  if (!bundleId || bundleId === LEGACY_UPSTREAM_BUNDLE_ID) return null;
   const response = await fetch(
     `${STORE_LOOKUP_URL}?bundleId=${encodeURIComponent(bundleId)}&_=${Date.now()}`,
   );

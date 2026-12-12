@@ -22,6 +22,9 @@ concurrency:
   group: staging-desktop-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  VNBOT_CHANNEL: ${{ (startsWith(github.ref_name, 'staging/vnbot-040-production') || startsWith(github.ref_name, 'staging/vnbot-050-production') || startsWith(github.ref_name, 'staging/vnbot-060-production')) && 'production' || 'staging' }}
+
 jobs:
   package:
     name: Package ${{ matrix.artifact }}
@@ -30,7 +33,6 @@ jobs:
     env:
       CSC_IDENTITY_AUTO_DISCOVERY: "false"
       STAGING_RUNNER: ${{ matrix.os }}
-      VNBOT_CHANNEL: ${{ (startsWith(github.ref_name, 'staging/vnbot-040-production') || startsWith(github.ref_name, 'staging/vnbot-050-production') || startsWith(github.ref_name, 'staging/vnbot-060-production')) && 'production' || 'staging' }}
     strategy:
       fail-fast: false
       matrix:
@@ -56,7 +58,7 @@ jobs:
           electron: "true"
 
       - name: Check the staging desktop plan
-        run: node --test .github/scripts/staging-desktop-verify.test.mjs
+        run: node --test .github/scripts/staging-desktop-verify.test.mjs .github/scripts/staging-msi.test.mjs
 
       - name: Require the public staging pin
         shell: bash
@@ -170,12 +172,13 @@ jobs:
         run: |
           set -euo pipefail
           unset GH_TOKEN GITHUB_TOKEN
+          node .github/scripts/staging-desktop-verify.mjs plan --runner "$STAGING_RUNNER" --channel "$VNBOT_CHANNEL" > "$RUNNER_TEMP/builder-args"
           args=()
           while IFS= read -r line; do
             if [[ -n "$line" ]]; then
               args+=("$line")
             fi
-          done < <(node .github/scripts/staging-desktop-verify.mjs plan --runner "$STAGING_RUNNER" --channel "$VNBOT_CHANNEL")
+          done < "$RUNNER_TEMP/builder-args"
           pnpm --filter @rakazo/desktop exec electron-builder "${args[@]}"
 
       - name: Check installers and write checksums
@@ -212,6 +215,7 @@ jobs:
       - name: Smoke the packaged app
         run: >-
           node .github/scripts/staging-desktop-verify.mjs smoke
+          --channel "${{ env.VNBOT_CHANNEL }}" --require-msi true
           --runner "${{ matrix.os }}" --out apps/desktop/out
           --profile "${{ runner.temp }}/vnbot-desktop-smoke"
           --log staging-smoke/smoke.log
@@ -248,7 +252,8 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p staging-smoke
-          node .github/scripts/staging-desktop-verify.mjs smoke \
+          (cd apps/desktop/out && shasum -a 256 -c SHA256SUMS)
+          node .github/scripts/staging-desktop-verify.mjs smoke --channel "$VNBOT_CHANNEL" \
             --runner "$STAGING_RUNNER" \
             --out apps/desktop/out \
             --profile "$RUNNER_TEMP/vnbot-desktop-smoke" \

@@ -59,10 +59,9 @@ export async function resolveCustomerRelease(rawUrl, request = fetch) {
   const images = [services?.api?.image, services?.computer?.image];
   for (const [i, image] of images.entries()) {
     const role = ["app", "computer"][i];
-    const match =
-      /^ghcr\.io\/(aikingcorp-spec\/[a-z0-9._-]+\/(app|computer))@(sha256:[a-f0-9]{64})$/.exec(
-        image,
-      );
+    const match = /^ghcr\.io\/(aikingcorp-spec\/vnbot\/(app|computer))@(sha256:[a-f0-9]{64})$/.exec(
+      image,
+    );
     if (!match || match[2] !== role) throw new Error(`Expected AIKING ${role} release image.`);
     await publicImage(match[1], match[3], request);
   }

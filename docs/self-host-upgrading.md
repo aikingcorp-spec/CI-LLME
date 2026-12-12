@@ -7,6 +7,8 @@ English | [简体中文](./zh-CN/self-host-upgrading.md)
 
 ## Upgrade
 
+Before upgrading an older installation, inspect the effective image names with `docker compose --env-file .env -f infra/compose/docker-compose.prod.yml config --images` (use the same Compose files as your deployment). If a VNBot service still uses `ghcr.io/elie222/rakazo/` or `ghcr.io/rakazobot/rakazo/`, change just that prefix to `ghcr.io/aikingcorp-spec/vnbot/` in the setting or override that supplies it. Verify the intended release is available before restarting. Keep your keys, image tags and volumes.
+
 A Compose deployment on a published release tag upgrades by moving that tag:
 
 ```bash
@@ -153,11 +155,11 @@ because a Space can have more than one account for the same app.
 `${{ github.repository }}` rather than hardcoded, so a fork's CI fills the fork's own namespace. For
 this repository that is:
 
-| Image                             | Contents                                                                |
-| --------------------------------- | ----------------------------------------------------------------------- |
-| `ghcr.io/elie222/rakazo/app`      | api, worker, web, and sandbox supervisor — one image, multiple commands |
-| `ghcr.io/elie222/rakazo/computer` | Linux desktop used as each bot computer                                 |
-| `ghcr.io/elie222/rakazo/updater`  | the updater sidecar, plus the Docker CLI                                |
+| Image                                    | Contents                                                                |
+| ---------------------------------------- | ----------------------------------------------------------------------- |
+| `ghcr.io/aikingcorp-spec/vnbot/app`      | api, worker, web, and sandbox supervisor — one image, multiple commands |
+| `ghcr.io/aikingcorp-spec/vnbot/computer` | Linux desktop used as each bot computer                                 |
+| `ghcr.io/aikingcorp-spec/vnbot/updater`  | the updater sidecar, plus the Docker CLI                                |
 
 `infra/compose/docker-compose.images.yml` is the no-checkout path for those app and computer tags
 plus Postgres. The supervisor runs from the app image on the internal network only (not a separate
@@ -373,7 +375,7 @@ fetch("http://127.0.0.1:7092/rollback", {
 
 For a manual stable update using the second command, change the path to `/apply` and add
 `"content-type": "application/json"` to its headers and
-`body: JSON.stringify({repoUrl: "https://github.com/elie222/rakazo", branch: "main"})` to its
+`body: JSON.stringify({repoUrl: "https://github.com/aikingcorp-spec/vnbot", branch: "main"})` to its
 fetch options. The official repository still selects stable releases; `main` here does not select
 a main-build image. Keep the updater profile running with an interval of `0` to use only these
 manual controls. Operator-initiated `/apply` does not use the scheduler's stable-source gate,

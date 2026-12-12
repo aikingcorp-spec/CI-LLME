@@ -59,6 +59,19 @@ test("runs each Windows installer with an independent profile and log", async ()
       ["nsis", "msi"],
     );
     assert.notEqual(launches[0].profile, launches[1].profile);
+    assert.deepEqual(
+      launches.map((plan) => plan.channel),
+      ["staging", "staging"],
+    );
+    launches.length = 0;
+    await runInstallerSmoke(
+      { ...options, channel: "production", profile: `${profile}-stable` },
+      launch,
+    );
+    assert.deepEqual(
+      launches.map((plan) => plan.channel),
+      ["production", "production"],
+    );
     assert.match(await readFile(path.join(root, "msi", "smoke.log"), "utf8"), /SMOKE ok/);
   } finally {
     await rm(root, { recursive: true, force: true });

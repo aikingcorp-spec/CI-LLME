@@ -36,7 +36,7 @@ async function verifyInstaller(file, expected) {
 async function install(installer, version) {
   const { command, args } = windowsInstallCommand(installer);
   await run(command, args, { timeout: 180_000, windowsHide: true });
-  const app = windowsInstalledExe(localAppData);
+  const app = windowsInstalledExe(localAppData, "production");
   const versionProbe = await run(
     "powershell.exe",
     [
@@ -105,7 +105,11 @@ async function withProfileDatabase(profile, query, { migrate = false } = {}) {
     "The app created a database owner credential",
   );
   const port = await freePort();
-  const bundle = path.join(path.dirname(windowsInstalledExe(localAppData)), "resources", "native");
+  const bundle = path.join(
+    path.dirname(windowsInstalledExe(localAppData, "production")),
+    "resources",
+    "native",
+  );
   const pg = path.join(bundle, "pg");
   const bin = path.join(pg, "bin");
   const lib = path.join(pg, "lib");

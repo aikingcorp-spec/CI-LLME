@@ -26,7 +26,8 @@ def app_json(version, icon_key=None):
     The pretty layout keeps a clean merge possible: two sides that adopt the same
     version and touch disjoint keys merge without a conflict.
     """
-    extra = {"eas": {"projectId": "test"}}
+    # An older manifest may identify another project. The workflow must use the release environment.
+    extra = {"eas": {"projectId": "legacy-manifest-project"}}
     if icon_key is not None:
         extra["iconKey"] = icon_key
     return json.dumps({"expo": {"version": version, "extra": extra}}, indent=2) + "\n"
@@ -293,11 +294,12 @@ class OtaBaseStepTests(OtaBaseTestCase):
             raise AssertionError("the OTA step run block did not extract cleanly")
         return script
 
-    def run_step(self, response, transport_failure=False):
+    def run_step(self, response, transport_failure=False, project_id="vnbot-test-project"):
         """Run the extracted step and return its publish line and step summary."""
         stub = pathlib.Path(tempfile.mkdtemp(prefix="ota-base-curl-"))
         self.addCleanup(shutil.rmtree, stub, ignore_errors=True)
         response_file = stub / "response"
+        self.request_file = stub / "request"
         response_file.write_text(response)
         (stub / "curl").write_text(
             "#!/usr/bin/env bash\n"
@@ -313,8 +315,9 @@ class OtaBaseStepTests(OtaBaseTestCase):
             os.environ,
             PATH=f"{stub}:{os.environ['PATH']}",
             OTA_CURL_RESPONSE_FILE=str(response_file),
-            OTA_CURL_REQUEST_FILE=str(stub / "request"),
+            OTA_CURL_REQUEST_FILE=str(self.request_file),
             EXPO_TOKEN="test-token",
+            RAKAZO_EXPO_PROJECT_ID=project_id,
             GITHUB_SHA=self.repo.head,
             GITHUB_STEP_SUMMARY=str(stub / "summary"),
             GITHUB_OUTPUT=str(stub / "output"),
@@ -327,14 +330,22 @@ class OtaBaseStepTests(OtaBaseTestCase):
             env=env,
             check=True,
             stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
+            stderr=subprocess.PIPE,
+            text=True,
         )
         publish = (stub / "output").read_text().strip()
-        request = json.loads((stub / "request").read_text())
+        request = json.loads(self.request_file.read_text())
+        self.assertEqual(request["variables"]["id"], project_id)
         self.assertEqual(request["variables"]["runtime"], RUNTIME)
         self.assertIn("filter: { runtimeVersions: [$runtime] }", request["query"])
         self.assertIn(publish, ("publish=true", "publish=false"))
         return publish, (stub / "summary").read_text()
+
+    def test_unconfigured_project_stops_before_contacting_expo(self):
+        with self.assertRaises(subprocess.CalledProcessError) as failure:
+            self.run_step(NO_UPDATES, project_id="")
+        self.assertIn("RAKAZO_EXPO_PROJECT_ID", failure.exception.stderr)
+        self.assertFalse(self.request_file.exists())
 
     def test_blocks_when_no_update_was_published_for_the_runtime(self):
         publish, summary = self.run_step(NO_UPDATES)

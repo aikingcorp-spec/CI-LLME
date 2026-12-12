@@ -12,10 +12,6 @@ on:
   push:
     tags: ["v*"]
   workflow_call:
-    secrets:
-      LEGACY_GHCR_TOKEN:
-        description: Writes the personal account's packages that installs made before the move pull.
-        required: false
   # Only what the image definitions consume directly. A source change that breaks the app's build
   # fails ci.yml's production builds first, and main still builds every image before it deploys.
   pull_request:
@@ -338,10 +334,6 @@ jobs:
         with:
           image: ghcr.io/${{ steps.repo.outputs.name }}/${{ matrix.name }}
           digests-directory: /tmp/digests
-          # Installs made before the repository moved still pull the personal account's packages.
-          # Only main and release tags publish there, so only they receive the token.
-          mirror-image: ${{ github.repository == 'rakazobot/rakazo' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')) && format('ghcr.io/elie222/rakazo/{0}', matrix.name) || '' }}
-          mirror-token: ${{ github.repository == 'rakazobot/rakazo' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')) && secrets.LEGACY_GHCR_TOKEN || '' }}
 
   publish:
     name: Publish ${{ matrix.name }} image
@@ -387,16 +379,12 @@ jobs:
         with:
           image: ghcr.io/${{ steps.repo.outputs.name }}/${{ matrix.name }}
           digests-directory: /tmp/digests
-          # Installs made before the repository moved still pull the personal account's packages.
-          # Only main and release tags publish there, so only they receive the token.
-          mirror-image: ${{ github.repository == 'rakazobot/rakazo' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')) && format('ghcr.io/elie222/rakazo/{0}', matrix.name) || '' }}
-          mirror-token: ${{ github.repository == 'rakazobot/rakazo' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')) && secrets.LEGACY_GHCR_TOKEN || '' }}
 
   customer-compose:
     name: Verify VNBot self-host release
     needs: [build-depot, publish]
     if: >-
-      !cancelled() && github.repository_owner == 'aikingcorp-spec' &&
+      !cancelled() && github.repository == 'aikingcorp-spec/VNBot' &&
       startsWith(github.ref, 'refs/tags/v') && !contains(github.ref_name, '-') &&
       !contains(needs.*.result, 'failure') &&
       (needs.publish.result == 'success' || needs.build-depot.result == 'success')

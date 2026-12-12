@@ -4,6 +4,11 @@ on:
   workflow_dispatch:
   workflow_call:
 
+env:
+  RAKAZO_EXPO_PROJECT_ID: ${{ vars.VNBOT_EXPO_PROJECT_ID }}
+  VNBOT_ANDROID_PACKAGE: ${{ vars.VNBOT_ANDROID_PACKAGE }}
+  RAKAZO_EXPO_OWNER: ${{ vars.VNBOT_EXPO_OWNER }}
+
 permissions:
   contents: read
 
@@ -27,6 +32,9 @@ jobs:
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
         run: |
+          : "${RAKAZO_EXPO_PROJECT_ID:?Configure the VNBot Expo project before publishing}"
+          : "${VNBOT_ANDROID_PACKAGE:?Configure the VNBot Android application ID}"
+          [[ "$VNBOT_ANDROID_PACKAGE" != "com.rakazo.app" ]] || exit 1
           if [[ -z "$EXPO_TOKEN" ]]; then
             echo "Add an EXPO_TOKEN repository secret with access to the mobile project." >&2
             exit 1

@@ -16,6 +16,14 @@ const base = {
 } as const;
 
 describe("resolveUpdaterConfig", () => {
+  it.each(["RAKAZO_IMAGE", "RAKAZO_COMPUTER_IMAGE"])(
+    "refuses a persisted upstream publisher for %s",
+    (key) => {
+      expect(() => resolveUpdaterConfig({ ...base, [key]: "ghcr.io/elie222/rakazo/app" })).toThrow(
+        /before updating/,
+      );
+    },
+  );
   it("derives the compose file, env file, and defaults from the deployment directory", () => {
     const config = resolveUpdaterConfig({ ...base });
     expect(config).toMatchObject({

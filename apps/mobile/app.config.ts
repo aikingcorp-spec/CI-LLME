@@ -33,6 +33,13 @@ export default ({ config }: ConfigContext): ExpoConfig => {
   if (ownBundleId && !BUNDLE_ID.test(ownBundleId)) {
     throw new Error("RAKAZO_IOS_BUNDLE_ID must be a reverse-DNS bundle identifier.");
   }
+  const androidPackage = env("VNBOT_ANDROID_PACKAGE");
+  if (androidPackage) {
+    if (!/^[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z][a-zA-Z0-9_]*)+$/.test(androidPackage)) {
+      throw new Error("VNBOT_ANDROID_PACKAGE must be an Android application ID.");
+    }
+    result = { ...result, android: { ...result.android, package: androidPackage } };
+  }
   const ownTeamId = env("RAKAZO_APPLE_TEAM_ID");
   if (ownTeamId && !APPLE_TEAM_ID.test(ownTeamId)) {
     throw new Error("RAKAZO_APPLE_TEAM_ID must be a 10-character Apple Developer Team ID.");
@@ -42,9 +49,17 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     throw new Error("RAKAZO_EXPO_PROJECT_ID must be an Expo project ID.");
   }
   const ownOwner = env("RAKAZO_EXPO_OWNER");
+  const storeRelease = ["production", "android-apk"].includes(process.env.EAS_BUILD_PROFILE ?? "");
+  if (process.env.EAS_BUILD === "true" && storeRelease) {
+    const identifier = process.env.EAS_BUILD_PLATFORM === "android" ? androidPackage : ownBundleId;
+    if (!ownProjectId || !identifier || identifier === "com.rakazo.app") {
+      throw new Error(
+        "Set the VNBot Expo project and platform application ID in the release build environment.",
+      );
+    }
+  }
 
   const prevBundleId = result.ios?.bundleIdentifier;
-  const movedOffUpstreamBundle = Boolean(ownBundleId && ownBundleId !== prevBundleId);
   if (ownBundleId || ownTeamId) {
     const appGroup = ownBundleId ? `group.${ownBundleId}` : undefined;
     const rewrittenEas =
@@ -81,7 +96,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
 
   // Push tokens and OTA updates belong to an Expo project. Upstream's project has no APNs key for
   // a self-signed bundle id and serves upstream's JS, so either move them onto the build's own
-  // project or detach them when building under a different bundle id without an Expo project.
+  // project or detach them when the build has no project of its own.
   if (ownProjectId) {
     const { owner: _upstreamOwner, ...withoutOwner } = result;
     result = {
@@ -91,7 +106,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       updates: { ...result.updates, url: `https://u.expo.dev/${ownProjectId}` },
     };
   } else {
-    if (movedOffUpstreamBundle) {
+    if (result.owner || result.extra?.eas?.projectId || result.updates?.url) {
       result = detachUpstreamExpoProject(result);
     }
     if (ownOwner) {

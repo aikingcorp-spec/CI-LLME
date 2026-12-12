@@ -7,11 +7,11 @@
         {
           "type": "host",
           "value": {
-            "eq": "www.rakazo.com"
+            "eq": "www.vnbot.run"
           }
         }
       ],
-      "destination": "https://rakazo.com/",
+      "destination": "https://vnbot.run/",
       "statusCode": 301
     },
     {
@@ -20,11 +20,11 @@
         {
           "type": "host",
           "value": {
-            "eq": "www.rakazo.com"
+            "eq": "www.vnbot.run"
           }
         }
       ],
-      "destination": "https://rakazo.com/:path*",
+      "destination": "https://vnbot.run/:path*",
       "statusCode": 301
     },
     {
@@ -49,7 +49,7 @@
     },
     {
       "source": "/discord",
-      "destination": "https://discord.gg/RWwKa2Sn7h",
+      "destination": "https://vnbot.run/help/",
       "permanent": false
     }
   ],

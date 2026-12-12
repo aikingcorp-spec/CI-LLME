@@ -15,6 +15,11 @@ on:
         default: ""
         type: string
 
+env:
+  RAKAZO_EXPO_PROJECT_ID: ${{ vars.VNBOT_EXPO_PROJECT_ID }}
+  RAKAZO_IOS_BUNDLE_ID: ${{ vars.VNBOT_IOS_BUNDLE_ID }}
+  RAKAZO_EXPO_OWNER: ${{ vars.VNBOT_EXPO_OWNER }}
+
 permissions:
   contents: read
 
@@ -42,6 +47,9 @@ jobs:
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           ASC_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
         run: |
+          : "${RAKAZO_EXPO_PROJECT_ID:?Configure the VNBot Expo project before publishing}"
+          : "${RAKAZO_IOS_BUNDLE_ID:?Configure the VNBot iOS bundle identifier}"
+          [[ "$RAKAZO_IOS_BUNDLE_ID" != "com.rakazo.app" ]] || exit 1
           missing=()
           for name in EXPO_TOKEN ASC_APP_ID ASC_KEY_ID ASC_ISSUER_ID ASC_PRIVATE_KEY; do
             [[ -n "${!name}" ]] || missing+=("$name")
@@ -72,8 +80,8 @@ jobs:
           if [[ -n "$EXISTING_BUILD_ID" ]]; then
             pnpm exec eas build:view "$EXISTING_BUILD_ID" --json | jq '[.]' > "$RUNNER_TEMP/build.json"
             jq -e \
-              --arg project "$(node -p 'require("./app.json").expo.extra.eas.projectId')" \
-              --arg identifier "$(node -p 'require("./app.json").expo.ios.bundleIdentifier')" \
+              --arg project "$RAKAZO_EXPO_PROJECT_ID" \
+              --arg identifier "$(pnpm exec expo config --type public --json | jq -er .ios.bundleIdentifier)" \
               '.[0] | .status == "FINISHED" and .platform == "IOS" and .buildProfile == "production" and .app.id == $project and .appIdentifier == $identifier' \
               "$RUNNER_TEMP/build.json" > /dev/null
           else

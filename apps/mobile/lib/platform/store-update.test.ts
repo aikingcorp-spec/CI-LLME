@@ -13,7 +13,8 @@ vi.mock("expo-application", () => ({
 }));
 vi.mock("react-native", () => ({ Linking: { openURL: state.openURL }, Platform: { OS: "ios" } }));
 vi.mock("@rakazo/contracts", () => ({
-  IOS_APP_STORE_URL: "https://apps.apple.com/app/rakazo/id6801531099",
+  IOS_APP_STORE_URL: null,
+  MOBILE_STORE_BUNDLE_ID: null,
 }));
 vi.mock("@tanstack/react-query", () => ({ useQuery: vi.fn() }));
 vi.mock("../query/query", () => ({ queryClient: { getQueryData: state.getQueryData } }));
@@ -75,13 +76,19 @@ it("does not fall back to Rakazo for an unlisted custom bundle", () => {
   expect(state.openURL).not.toHaveBeenCalled();
 });
 
-it("keeps the official listing as a fallback for the original bundle", () => {
+it("ignores even cached listings for the upstream bundle", async () => {
+  const fetch = vi.fn();
+  vi.stubGlobal("fetch", fetch);
+  await expect(fetchStoreListing("com.rakazo.app")).resolves.toBeNull();
+  expect(fetch).not.toHaveBeenCalled();
+  state.getQueryData.mockReturnValueOnce({
+    version: "2",
+    url: "https://apps.apple.com/app/example/id12345",
+  });
   state.bundleId = "com.rakazo.app";
   state.openURL.mockClear();
   openStoreListing();
-  expect(state.openURL).toHaveBeenCalledExactlyOnceWith(
-    "https://apps.apple.com/app/rakazo/id6801531099",
-  );
+  expect(state.openURL).not.toHaveBeenCalled();
 });
 
 it.each([

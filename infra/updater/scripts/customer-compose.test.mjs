@@ -79,3 +79,14 @@ test("Hostinger receives the same public file and referral code only after anony
     /Anonymous image access denied/,
   );
 });
+
+test("rejects other projects in the publisher organization before contacting GHCR", async () => {
+  const url = "https://dl.vnbot.run/server/v0.7.0/docker-compose.yml";
+  await assert.rejects(
+    resolveCustomerRelease(url, async (input) => {
+      assert.equal(String(input), url);
+      return new Response(release.replaceAll("aikingcorp-spec/vnbot/", "aikingcorp-spec/other/"));
+    }),
+    /Expected AIKING app release image/,
+  );
+});

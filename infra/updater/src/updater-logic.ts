@@ -57,6 +57,7 @@ export function resolveUpdaterConfig(env: NodeJS.ProcessEnv): UpdaterConfig {
     throw new Error("Set RAKAZO_DEPLOY_DIR to the absolute path of the deployment directory.");
   }
   const image = env[APPLICATION_IMAGE_ENV]?.trim() || OFFICIAL_SERVER_IMAGE;
+  checkImagePublishers(image, env[COMPUTER_IMAGE_ENV]);
   if (!isValidImageName(image))
     throw new Error(`RAKAZO_IMAGE is not a usable image name: ${image}`);
   // Compose itself takes a list here (COMPOSE_FILE with COMPOSE_PATH_SEPARATOR), and a deployment
@@ -196,6 +197,17 @@ export function truncateOutput(value: string): string {
  * request instead of an opaque 500.
  */
 export class UpdateRefused extends Error {}
+
+/** Old releases wrote these upstream names into .env. Preserve custom operator mirrors. */
+export function checkImagePublishers(...images: (string | null | undefined)[]): void {
+  if (
+    images.some((image) => image && /^ghcr\.io\/(elie222|rakazobot)\/rakazo\//i.test(image.trim()))
+  ) {
+    throw new UpdateRefused(
+      "Replace the old Rakazo image repository with ghcr.io/aikingcorp-spec/vnbot in the deployment configuration before updating.",
+    );
+  }
+}
 
 export function scheduledImageEnvironment(
   config: UpdaterConfig,

@@ -145,9 +145,20 @@ let monitoringTargetUrl: string | undefined;
 let stopMonitoringSession: (() => void) | undefined;
 const appOpener = createAppOpener(openAppOnce);
 const reportsErrors = desktopReportsErrors(app.isPackaged);
+// Keep explicit property access for the esbuild distribution defines.
+const stagingUserData = stagingUserDataDir(
+  {
+    RAKAZO_IDENTITY_PIN: process.env.RAKAZO_IDENTITY_PIN,
+    RAKAZO_CLOUD_URL: process.env.RAKAZO_CLOUD_URL,
+  },
+  app.getPath("appData"),
+  path.join,
+);
 const updateMode = linuxUpdateMode(process.platform, process.env.APPIMAGE);
 const updatesDisabled =
-  process.env.RAKAZO_DISABLE_AUTO_UPDATE === "1" || process.env.RAKAZO_DESKTOP_SMOKE === "1";
+  stagingUserData !== null ||
+  process.env.RAKAZO_DISABLE_AUTO_UPDATE === "1" ||
+  process.env.RAKAZO_DESKTOP_SMOKE === "1";
 const manualLinuxUpdates = app.isPackaged && !updatesDisabled && updateMode === "manual";
 let manualDebianUpdate = false;
 if (manualLinuxUpdates) {
@@ -171,20 +182,9 @@ chooseLinuxKeyring();
 if (PERFORMANCE_USER_DATA) {
   app.setPath("userData", PERFORMANCE_USER_DATA);
   app.setPath("sessionData", path.join(PERFORMANCE_USER_DATA, "session"));
-} else {
-  // Inline build-time constants via explicit property access so esbuild `define` substitutes them.
-  const stagingUserData = stagingUserDataDir(
-    {
-      RAKAZO_IDENTITY_PIN: process.env.RAKAZO_IDENTITY_PIN,
-      RAKAZO_CLOUD_URL: process.env.RAKAZO_CLOUD_URL,
-    },
-    app.getPath("appData"),
-    path.join,
-  );
-  if (stagingUserData !== null) {
-    app.setPath("userData", stagingUserData);
-    app.setPath("sessionData", path.join(stagingUserData, "session"));
-  }
+} else if (stagingUserData !== null) {
+  app.setPath("userData", stagingUserData);
+  app.setPath("sessionData", path.join(stagingUserData, "session"));
 }
 app.once("will-finish-launching", () => markOnce("rk:main:will-finish-launching"));
 app.once("ready", () => markOnce("rk:main:ready"));
