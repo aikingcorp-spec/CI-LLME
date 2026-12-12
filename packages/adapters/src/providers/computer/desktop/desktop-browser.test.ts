@@ -128,6 +128,8 @@ const server = http.createServer((req, res) => {
   const port = typeof addr === "object" && addr ? addr.port : 0;
   const u = new URL(req.url || "/", "http://127.0.0.1:" + port);
   if (u.pathname === "/json/list") {
+    if (userDataDir && existsSync(path.join(userDataDir, "crash-on-connect"))) process.exit(1);
+    if (userDataDir && persisted.launches === 1 && existsSync(path.join(userDataDir, "crash-once"))) process.exit(1);
     res.writeHead(200, { "content-type": "application/json" });
     res.end(
       JSON.stringify(
@@ -858,39 +860,58 @@ describe("DesktopBrowserManager and DesktopSandboxProvider browser screen", () =
     }
   });
 
-  it("stops crash-looping after repeated immediate browser exits and surfaces browserAvailable: false", async () => {
-    const dir = await mkdtemp(path.join(tmpdir(), "vnbot-desktop-crashloop-"));
-    tempDirs.push(dir);
-    const fakeBin = await createFakeChromiumBinary(dir);
-    const manager = new DesktopBrowserManager({
-      root: dir,
-      browserExecutablePath: fakeBin,
-    });
-    const workspaceHome = path.join(dir, "workspace");
-    const profileDir = path.join(dir, "desktop-browsers", "bot-crash");
-    await mkdir(workspaceHome, { recursive: true });
-    await mkdir(profileDir, { recursive: true });
-    await writeFile(path.join(profileDir, "crash-after-start"), "1", "utf8");
-
-    try {
-      const session = await manager.connectScreen("comp-crash", "bot-crash", workspaceHome, {
-        view: "stream",
-        interactive: false,
+  it.each(["crash-after-start", "crash-on-connect", "crash-once"])(
+    "recovers the browser or stops after three immediate exits (%s)",
+    async (marker) => {
+      const dir = await mkdtemp(path.join(tmpdir(), "vnbot-desktop-crashloop-"));
+      tempDirs.push(dir);
+      const fakeBin = await createFakeChromiumBinary(dir);
+      const manager = new DesktopBrowserManager({
+        root: dir,
+        browserExecutablePath: fakeBin,
       });
-      const url = new URL(session.url!);
-      const ws = await connectLocalWebSocket(`ws://${url.host}${url.searchParams.get("path")}`);
-      const failedState = await waitForWsMessage(
-        ws,
-        (m) => m.type === "state" && m.browserAvailable === false,
-        8_000,
-      );
-      expect(failedState.browserAvailable).toBe(false);
-      expect(String(failedState.error ?? "")).toContain("exited unexpectedly");
-      ws.close();
-    } finally {
-      await manager.destroy("comp-crash", true);
-    }
-  });
+      const workspaceHome = path.join(dir, "workspace");
+      const profileDir = path.join(dir, "desktop-browsers", "bot-crash");
+      await mkdir(workspaceHome, { recursive: true });
+      await mkdir(profileDir, { recursive: true });
+      await writeFile(path.join(profileDir, marker), "1", "utf8");
+
+      try {
+        const session = await manager.connectScreen("comp-crash", "bot-crash", workspaceHome, {
+          view: "stream",
+          interactive: false,
+        });
+        const url = new URL(session.url!);
+        const ws = await connectLocalWebSocket(`ws://${url.host}${url.searchParams.get("path")}`);
+        if (marker === "crash-once") {
+          const frame = await waitForWsMessage(
+            ws,
+            (m) => m.type === "frame" || (m.type === "state" && m.browserAvailable === false),
+          );
+          expect(frame.type).toBe("frame");
+          expect(
+            JSON.parse(await readFile(path.join(profileDir, "profile-state.json"), "utf8"))
+              .launches,
+          ).toBe(2);
+          ws.close();
+          return;
+        }
+        const failedState = await waitForWsMessage(
+          ws,
+          (m) => m.type === "state" && m.browserAvailable === false,
+          8_000,
+        );
+        expect(failedState.browserAvailable).toBe(false);
+        expect(String(failedState.error ?? "")).toContain("exited unexpectedly");
+        expect(
+          JSON.parse(await readFile(path.join(profileDir, "profile-state.json"), "utf8")).launches,
+        ).toBe(3);
+        ws.close();
+      } finally {
+        await manager.destroy("comp-crash", true);
+      }
+    },
+  );
 
   it("opens clean non-CDP external Chrome window for Google sign-in and normalizes rejected URLs", async () => {
     expect(
