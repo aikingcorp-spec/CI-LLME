@@ -12,7 +12,7 @@ import {
   NATIVE_POSTGRES_MAJOR,
   nativePostgresLayout,
 } from "./native-postgres-layout.js";
-import { createNativeProcess } from "./native-process.js";
+import { createNativeProcess, redactProcessLogChunk } from "./native-process.js";
 import { NativeRuntime } from "./native-runtime.js";
 
 function fixture(overrides: { workerFails?: boolean; stopFails?: boolean } = {}) {
@@ -265,6 +265,63 @@ describe("native cluster compatibility", () => {
       await expect(inspectNativeProfile(root)).resolves.toEqual({ kind: "current" });
     } finally {
       await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it("redacts sensitive tokens and cookies before writing native process logs (MB-05)", () => {
+    const raw =
+      'Authorization: Bearer secret-jwt-token-12345 cookie="session=abc123" otp=987654 key=sk-abcdef1234567890 ok';
+    const cleaned = redactProcessLogChunk(raw);
+    expect(cleaned).not.toContain("secret-jwt-token-12345");
+    expect(cleaned).not.toContain("session=abc123");
+    expect(cleaned).not.toContain("987654");
+    expect(cleaned).not.toContain("sk-abcdef1234567890");
+    expect(cleaned).toContain("[REDACTED]");
+    expect(cleaned).toContain("ok");
+  });
+
+  it("keeps error codes but hides passwords in connection URLs in native process logs (MB-05)", () => {
+    const cleaned = redactProcessLogChunk(
+      "connect ECONNREFUSED code: 'ECONNREFUSED' Error: P3009 postgres://rakazo:hunter2-secret@127.0.0.1:5432/rakazo",
+    );
+    expect(cleaned).toContain("code: 'ECONNREFUSED'");
+    expect(cleaned).toContain("P3009");
+    expect(cleaned).not.toContain("hunter2-secret");
+    expect(cleaned).toContain("postgres://rakazo:[REDACTED]@127.0.0.1:5432/rakazo");
+  });
+
+  it("restarts an unexpectedly exited supervisor with bounded backoff without restarting API/DB (MB-08)", async () => {
+    vi.useFakeTimers();
+    const supervisor = {
+      start: vi.fn<() => Promise<void>>().mockResolvedValueOnce(undefined),
+      stop: vi.fn(async () => {}),
+    };
+    const service = { start: vi.fn(async () => {}), stop: vi.fn(async () => {}) };
+    const onSupervisorState = vi.fn();
+    const runtime = new NativeRuntime({
+      supervisor,
+      postgres: service,
+      migrate: async () => {},
+      api: service,
+      worker: service,
+      origin: "http://127.0.0.1:45678",
+      onSupervisorState,
+    });
+    try {
+      await runtime.start();
+      expect(runtime.supervisorStatus()).toBe("ready");
+      runtime.supervisorExited();
+      expect(runtime.supervisorStatus()).toBe("restarting");
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(supervisor.stop).toHaveBeenCalledTimes(1);
+      expect(supervisor.start).toHaveBeenCalledTimes(2);
+      expect(runtime.supervisorStatus()).toBe("ready");
+      expect(onSupervisorState.mock.calls).toEqual([["restarting"], ["ready"]]);
+      expect(service.start).toHaveBeenCalledTimes(3);
+      expect(service.stop).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+      await runtime.stop();
     }
   });
 });

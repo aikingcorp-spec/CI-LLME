@@ -1,5 +1,5 @@
 import { randomUUID, timingSafeEqual } from "node:crypto";
-import { sandboxKindCapabilities } from "@rakazo/adapters";
+import { isAbandonedLifecycleClaim, sandboxKindCapabilities } from "@rakazo/adapters";
 import { LOCAL_COMPUTER_HOST_PATH, LOCAL_SETTINGS_TOKEN_HEADER } from "@rakazo/contracts";
 import { LOCAL_SIGNUP_COOKIE, localSignupKey } from "@rakazo/core/node/local-signup";
 import type { PrismaClient } from "@rakazo/db";
@@ -8,6 +8,12 @@ import { bestEffort } from "@rakazo/logging";
 import type { Hono } from "hono";
 import { parse } from "hono/utils/cookie";
 import { readBoundedBody } from "../http/http-body.js";
+
+/** A boot or suspend left behind by a crashed app must not block switching modes forever. */
+function isLiveLifecycleClaim(row: { state: string; updatedAt?: Date | null }, now: number) {
+  if (row.state !== "booting" && row.state !== "suspending") return false;
+  return !isAbandonedLifecycleClaim(row.updatedAt, now);
+}
 
 export function validLocalSettingsToken(
   expected: string | undefined,
@@ -116,6 +122,7 @@ export function mountLocalComputerHost(
                 spaceId: true,
                 kind: true,
                 state: true,
+                updatedAt: true,
                 maintenanceId: true,
                 controlLeaseExpiresAt: true,
                 executionLeases: {
@@ -125,6 +132,7 @@ export function mountLocalComputerHost(
                 },
               },
             });
+            const now = Date.now();
             const kind =
               selected === "this-mac"
                 ? "desktop"
@@ -137,9 +145,8 @@ export function mountLocalComputerHost(
                   row.kind !== kind &&
                   (row.executionLeases.length > 0 ||
                     row.maintenanceId ||
-                    (row.controlLeaseExpiresAt && row.controlLeaseExpiresAt > new Date()) ||
-                    row.state === "booting" ||
-                    row.state === "suspending"),
+                    (row.controlLeaseExpiresAt && row.controlLeaseExpiresAt.getTime() > now) ||
+                    isLiveLifecycleClaim(row, now)),
               )
             )
               return false;
@@ -151,6 +158,9 @@ export function mountLocalComputerHost(
                 where: { id: current.id },
                 data: {
                   scopeKey: `inactive:${previous.computerHost}:${scopeKey}`,
+                  ...(current.state === "booting" || current.state === "suspending"
+                    ? { state: "stopped" }
+                    : {}),
                   screenUrl: null,
                   screenGeneration: { increment: 1 },
                 },

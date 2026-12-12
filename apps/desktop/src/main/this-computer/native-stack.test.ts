@@ -10,11 +10,12 @@ import {
   DEV_SUPERVISOR_TOKEN_PLACEHOLDER,
   EXAMPLE_SUPERVISOR_TOKEN_PLACEHOLDER,
 } from "@rakazo/core/node/secrets-guard";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { desktopMcpEnv, desktopMcpStdioAllowedCommands } from "../mcp-stdio-defaults.js";
 import { CURRENT_NATIVE_DIRECTORY } from "../native-postgres-layout.js";
 import { nativeWeb } from "../native-web.js";
 import { writePrivateFile } from "../setup/setup-store.js";
+import { runNativeCommand } from "./native-command.js";
 import {
   archiveLegacy039Profile,
   assertNativeBundleManifest,
@@ -746,4 +747,60 @@ it("enables curated stdio MCP commands per platform while honouring operator ove
     MCP_STDIO_ENABLED: "false",
     MCP_STDIO_ALLOWED_COMMANDS: "node",
   });
+});
+
+it("keeps a native command's output and exit in its log file, without credentials", async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), "native-command-"));
+  const logFile = path.join(dir, "migrate.log");
+  vi.stubEnv("RAKAZO_DESKTOP_SMOKE", "1");
+  vi.stubEnv("RAKAZO_PERFORMANCE_USER_DATA", dir);
+  const stderr = vi.spyOn(process.stderr, "write").mockReturnValue(true);
+  try {
+    await expect(
+      runNativeCommand(
+        process.execPath,
+        [
+          "-e",
+          "console.log('Applying migration 20261201_x'); console.error('Error: P3009 postgres://owner:s3cret-pass@127.0.0.1:5432/db'); process.exit(1)",
+        ],
+        dir,
+        process.env,
+        AbortSignal.timeout(30_000),
+        { logFile },
+      ),
+    ).rejects.toThrow("Native command failed.");
+    const log = await readFile(logFile, "utf8");
+    expect(log).toContain("Applying migration 20261201_x");
+    expect(log).toContain("Error: P3009");
+    expect(log).toContain("[exit code=1");
+    expect(log).not.toContain("s3cret-pass");
+    const smoke = await readFile(path.join(dir, "desktop-smoke.log"), "utf8");
+    expect(smoke).toContain("P3009");
+    expect(smoke).not.toContain("s3cret-pass");
+    expect(stderr.mock.calls.flat().join("")).not.toContain("s3cret-pass");
+  } finally {
+    stderr.mockRestore();
+    vi.unstubAllEnvs();
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+it("records in the log when a native command is cut off by its time limit", async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), "native-command-"));
+  const logFile = path.join(dir, "migrate.log");
+  try {
+    await expect(
+      runNativeCommand(
+        process.execPath,
+        ["-e", "console.log('started'); setTimeout(() => {}, 10_000)"],
+        dir,
+        process.env,
+        AbortSignal.timeout(30_000),
+        { timeoutMs: 500, logFile },
+      ),
+    ).rejects.toThrow("Native command failed.");
+    expect(await readFile(logFile, "utf8")).toContain("killed=true");
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
 });

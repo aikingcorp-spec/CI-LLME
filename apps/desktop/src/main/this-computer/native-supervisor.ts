@@ -193,6 +193,12 @@ export function supervisorEnvironment(input: {
   env.DATA_DIR = input.dataDir;
   env.RAKAZO_COMPUTER_CONTEXT = input.computerContext;
   env.SANDBOX_SCREEN_HOST = "127.0.0.1";
+  if (!env.NODE_COMPILE_CACHE) {
+    env.NODE_COMPILE_CACHE = (input.platform === "win32" ? path.win32 : path.posix).join(
+      input.dataDir,
+      "compile-cache",
+    );
+  }
   return env;
 }
 
@@ -253,6 +259,8 @@ export async function startManagedSupervisor(input: {
   openDockerDesktop?: boolean;
   onOpeningDocker?: () => void;
   onMemoryWarning?: () => void;
+  onUnexpectedExit?: () => void;
+  logFile?: string;
   allocatePort?: () => Promise<number>;
   createProcess?: typeof createNativeProcess;
   fetch?: typeof fetch;
@@ -336,6 +344,8 @@ export async function startManagedSupervisor(input: {
     onMessage: (value) => {
       if (value === "computer.memory_near_limit") input.onMemoryWarning?.();
     },
+    ...(input.onUnexpectedExit ? { onUnexpectedExit: input.onUnexpectedExit } : {}),
+    ...(input.logFile ? { logFile: input.logFile } : {}),
     env: supervisorEnvironment({
       platform,
       sourceEnv: input.sourceEnv,
