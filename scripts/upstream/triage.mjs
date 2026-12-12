@@ -3,7 +3,7 @@
 // and dry-runs each one against HEAD so triage starts from facts: does it apply, which
 // VNBot files it touches, does it carry a migration. Writes nothing to the working tree.
 //
-//   node scripts/upstream/triage.mjs [--no-fetch] [--to <ref>] [--out <dir>]
+//   node scripts/upstream/triage.mjs [--no-fetch] [--from <ref>] [--to <ref>] [--out <dir>]
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
@@ -74,11 +74,10 @@ function tryGit(args, options) {
 }
 
 /** clean | already | conflict, judged against HEAD in a throwaway index. */
-function dryRun(commit, index) {
-  const env = { ...process.env, GIT_INDEX_FILE: index };
+function dryRun(commit, head, env) {
   const patch = git(["diff", "--binary", `${commit}^`, commit]);
   if (!patch.trim()) return { status: "empty", conflicts: [] };
-  git(["read-tree", "HEAD"], { env });
+  git(["read-tree", head], { env });
   if (tryGit(["apply", "--cached", "--check"], { env, input: patch }).ok) {
     return { status: "clean", conflicts: [] };
   }
@@ -90,29 +89,33 @@ function dryRun(commit, index) {
   return { status: "conflict", conflicts: parseApply(merged.out) };
 }
 
-function releaseOf(base, to) {
-  const tags = git([
+// Walk only the selected first-parent line. A tag on another branch cannot label a fix.
+function releaseOf(commits) {
+  const tags = new Map();
+  for (const line of git([
     "for-each-ref",
     "--sort=v:refname",
-    "--format=%(refname)",
+    "--format=%(objectname) %(*objectname) %(refname)",
     "refs/upstream/tags/",
   ])
-    .split("\n")
-    .filter(Boolean);
-  const release = new Map();
-  let previous = base;
-  for (const tag of tags) {
-    if (tryGit(["merge-base", "--is-ancestor", tag, base]).ok) continue;
-    for (const commit of git(["rev-list", "--first-parent", `${previous}..${tag}`]).split("\n")) {
-      if (commit && !release.has(commit))
-        release.set(commit, tag.replace("refs/upstream/tags/", ""));
-    }
-    previous = tag;
+    .trim()
+    .split("\n")) {
+    if (!line) continue;
+    const [object, peeled, ref] = line.split(" ");
+    if (!tags.has(peeled || object))
+      tags.set(peeled || object, ref.slice("refs/upstream/tags/".length));
   }
-  for (const commit of git(["rev-list", "--first-parent", `${previous}..${to}`]).split("\n")) {
-    if (commit && !release.has(commit)) release.set(commit, "unreleased");
+  const release = new Map();
+  let label = "unreleased";
+  for (const commit of commits) {
+    label = tags.get(commit) ?? label;
+    release.set(commit, label);
   }
   return release;
+}
+
+function resolveCommit(ref) {
+  return git(["rev-parse", "--verify", "--end-of-options", ref + "^{commit}"]).trim();
 }
 
 const tsv = (value) => String(value).replaceAll(/[\t\n]/g, " ");
@@ -123,7 +126,7 @@ function main() {
     const at = args.indexOf(name);
     return at === -1 ? fallback : args[at + 1];
   };
-  const to = flag("--to", "refs/upstream/main");
+
   const outDir = flag("--out", ".tmp/upstream");
   const ledger = parseLedger(readFileSync(LEDGER, "utf8"));
 
@@ -138,20 +141,40 @@ function main() {
     ]);
   }
 
-  const decided = new Map(ledger.rows.map((row) => [row.commit, row.decision]));
-  for (const commit of takenFromTrailers(git(["log", "--format=%B", "HEAD"]))) {
-    if (!decided.has(commit)) decided.set(commit, "taken");
-  }
-  const vnbotChanged = new Set(git(["diff", "--name-only", ledger.base, "HEAD"]).split("\n"));
-  const release = releaseOf(ledger.base, to);
-  const commits = git(["rev-list", "--reverse", "--first-parent", `${ledger.base}..${to}`])
-    .split("\n")
-    .filter(Boolean);
+  const head = resolveCommit("HEAD");
+  const from = resolveCommit(flag("--from", ledger.base));
+  const to = resolveCommit(flag("--to", "refs/upstream/main"));
+  const history = git(["rev-list", "--first-parent", to]).trim().split("\n");
+  const offset = history.indexOf(from);
+  if (offset < 0 || history.indexOf(ledger.base) < offset)
+    throw new Error("Expected ledger base, --from and --to in first-parent order");
+  const commits = history.slice(0, offset);
+  const release = releaseOf(commits);
+  commits.reverse();
 
+  const decided = new Map(ledger.rows.map((row) => [row.commit, row.decision]));
+  const log = git(["log", "--format=%B", head]);
+  for (const commit of takenFromTrailers(log)) {
+    if (decided.get(commit) !== "adapted") decided.set(commit, "taken");
+  }
+  for (const [, commit] of log.matchAll(/^Upstream-adapted: ([0-9a-f]{40})$/gm))
+    decided.set(commit, "adapted");
+  const vnbotChanged = new Set(git(["diff", "--name-only", ledger.base, head]).split("\n"));
+  const objects = git(["rev-parse", "--path-format=absolute", "--git-path", "objects"]).trim();
   const scratch = mkdtempSync(path.join(os.tmpdir(), "upstream-triage-"));
-  const index = path.join(scratch, "index");
+
   const rows = [];
   try {
+    // A three-way apply can write blobs even with a temporary index.
+    const env = {
+      ...process.env,
+      GIT_INDEX_FILE: path.join(scratch, "index"),
+      GIT_OBJECT_DIRECTORY: path.join(scratch, "objects"),
+      GIT_ALTERNATE_OBJECT_DIRECTORIES: [objects, process.env.GIT_ALTERNATE_OBJECT_DIRECTORIES]
+        .filter(Boolean)
+        .join(path.delimiter),
+    };
+    mkdirSync(env.GIT_OBJECT_DIRECTORY);
     for (const [n, commit] of commits.entries()) {
       if (n % 100 === 0) process.stderr.write(`${n}/${commits.length}\n`);
       const subject = git(["log", "-1", "--format=%s", commit]).trim();
@@ -161,7 +184,7 @@ function main() {
       const known = decided.get(commit);
       const { status, conflicts } = known
         ? { status: known, conflicts: [] }
-        : dryRun(commit, index);
+        : dryRun(commit, head, env);
       rows.push({
         release: release.get(commit) ?? "unreleased",
         commit,
@@ -179,7 +202,7 @@ function main() {
   }
 
   mkdirSync(outDir, { recursive: true });
-  const stamp = new Date().toISOString().slice(0, 10);
+  const stamp = [head, from, to].map((sha) => sha.slice(0, 12)).join("-");
   const header =
     "release\tupstream_commit\tpr\tstatus\tmigration\tareas\tvnbot_files\tconflicts\tsubject";
   const lines = rows.map((r) =>
@@ -202,9 +225,7 @@ function main() {
 
   const counts = new Map();
   for (const r of rows) counts.set(r.status, (counts.get(r.status) ?? 0) + 1);
-  console.log(
-    `base ${ledger.base.slice(0, 9)} → ${git(["rev-parse", "--short", to]).trim()}: ${rows.length} commits`,
-  );
+  console.log(`base ${from.slice(0, 9)} → ${to.slice(0, 9)}: ${rows.length} commits`);
   for (const [status, count] of [...counts].sort()) console.log(`  ${status}: ${count}`);
   console.log(`  with migrations: ${rows.filter((r) => r.migration).length}`);
   console.log(file);
