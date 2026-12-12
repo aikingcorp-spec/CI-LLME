@@ -819,6 +819,20 @@ export async function launchCleanBrowserWindow(opts: {
   return { proc };
 }
 
+/** The CDP socket may close just before Node delivers the child process exit event. */
+export async function waitForBrowserExit(proc: ChildProcess): Promise<void> {
+  if (proc.exitCode !== null || proc.signalCode !== null) return;
+  await new Promise<void>((resolve) => {
+    function finish() {
+      clearTimeout(timer);
+      proc.off("exit", finish);
+      resolve();
+    }
+    const timer = setTimeout(finish, 250);
+    proc.once("exit", finish);
+  });
+}
+
 /**
  * Gracefully asks a browser process to close so SQLite cookies flush to disk before falling back to
  * hard termination. On Windows, `taskkill /PID` (without `/F`) sends WM_CLOSE to windowed Chrome.
@@ -915,4 +929,27 @@ export async function waitForCdpPageSettle(
   if (settled) {
     await abortableDelay(120);
   }
+}
+
+export async function startCdpScreencast(conn: CdpPageConnection, windowed: boolean) {
+  await bestEffort("enable CDP Page domain", conn.send("Page.enable"));
+  await bestEffort("enable CDP Runtime domain", conn.send("Runtime.enable"));
+  await bestEffort("enable CDP DOM domain", conn.send("DOM.enable"));
+  if (!windowed) {
+    const metrics = {
+      width: DEFAULT_WIDTH,
+      height: DEFAULT_HEIGHT,
+      deviceScaleFactor: 1,
+      mobile: false,
+    };
+    await bestEffort("set CDP metrics", conn.send("Emulation.setDeviceMetricsOverride", metrics));
+  }
+  const screencastOpts = {
+    format: "jpeg",
+    quality: 80,
+    maxWidth: DEFAULT_WIDTH,
+    maxHeight: DEFAULT_HEIGHT,
+    everyNthFrame: 1,
+  };
+  await bestEffort("start CDP screencast", conn.send("Page.startScreencast", screencastOpts));
 }
