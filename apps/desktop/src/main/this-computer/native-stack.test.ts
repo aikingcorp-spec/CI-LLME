@@ -10,11 +10,12 @@ import {
   DEV_SUPERVISOR_TOKEN_PLACEHOLDER,
   EXAMPLE_SUPERVISOR_TOKEN_PLACEHOLDER,
 } from "@rakazo/core/node/secrets-guard";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { desktopMcpEnv, desktopMcpStdioAllowedCommands } from "../mcp-stdio-defaults.js";
 import { CURRENT_NATIVE_DIRECTORY } from "../native-postgres-layout.js";
 import { nativeWeb } from "../native-web.js";
 import { writePrivateFile } from "../setup/setup-store.js";
+import { runNativeCommand } from "./native-command.js";
 import {
   archiveLegacy039Profile,
   assertNativeBundleManifest,
@@ -29,7 +30,6 @@ import {
   nativeHostComputerEnv,
   prepareCurrentNativeLayout,
   readNativeDeviceConfig,
-  runNativeCommand,
   selectDesktopStack,
 } from "./native-stack.js";
 
@@ -752,6 +752,9 @@ it("enables curated stdio MCP commands per platform while honouring operator ove
 it("keeps a native command's output and exit in its log file, without credentials", async () => {
   const dir = await mkdtemp(path.join(tmpdir(), "native-command-"));
   const logFile = path.join(dir, "migrate.log");
+  vi.stubEnv("RAKAZO_DESKTOP_SMOKE", "1");
+  vi.stubEnv("RAKAZO_PERFORMANCE_USER_DATA", dir);
+  const stderr = vi.spyOn(process.stderr, "write").mockReturnValue(true);
   try {
     await expect(
       runNativeCommand(
@@ -771,7 +774,13 @@ it("keeps a native command's output and exit in its log file, without credential
     expect(log).toContain("Error: P3009");
     expect(log).toContain("[exit code=1");
     expect(log).not.toContain("s3cret-pass");
+    const smoke = await readFile(path.join(dir, "desktop-smoke.log"), "utf8");
+    expect(smoke).toContain("P3009");
+    expect(smoke).not.toContain("s3cret-pass");
+    expect(stderr.mock.calls.flat().join("")).not.toContain("s3cret-pass");
   } finally {
+    stderr.mockRestore();
+    vi.unstubAllEnvs();
     await rm(dir, { recursive: true, force: true });
   }
 });

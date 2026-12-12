@@ -1,4 +1,3 @@
-import { execFile } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import {
   access,
@@ -10,7 +9,6 @@ import {
   rename,
   rm,
   stat,
-  writeFile,
 } from "node:fs/promises";
 import path from "node:path";
 import { setTimeout } from "node:timers/promises";
@@ -42,11 +40,7 @@ import {
   LEGACY_PROFILE_MARKERS,
   NATIVE_POSTGRES_MAJOR,
 } from "../native-postgres-layout.js";
-import {
-  createNativeProcess,
-  createPostgresProcess,
-  redactProcessLogChunk,
-} from "../native-process.js";
+import { createNativeProcess, createPostgresProcess } from "../native-process.js";
 import type { NativeRuntimeService } from "../native-runtime.js";
 import { NativeRuntime } from "../native-runtime.js";
 import { smokeLog } from "../native-smoke.js";
@@ -55,6 +49,7 @@ import { postgresReady } from "../postgres-ready.js";
 import { readPrivateFile, writePrivateFile } from "../setup/setup-store.js";
 import { prepareWindowsNativeBundle } from "../windows-links.js";
 import { allocateLoopbackPort, portFreeOnLoopback } from "./local-stack.js";
+import { runNativeCommand } from "./native-command.js";
 import { childEnvironment, nativeEnvironment } from "./native-environment.js";
 import { readNativeActiveRuns, workerHeartbeatIsFresh } from "./native-health.js";
 import { startManagedSupervisor } from "./native-supervisor.js";
@@ -386,53 +381,6 @@ export async function prepareCurrentNativeLayout(
       : await allocateLoopbackPort();
   if (webPort !== preferred) await writePrivateFile(portFile, String(webPort));
   return { root, dataDir, webPort, secrets, needsInit };
-}
-
-export function runNativeCommand(
-  executable: string,
-  args: string[],
-  cwd: string,
-  env: NodeJS.ProcessEnv,
-  signal: AbortSignal,
-  options: { timeoutMs?: number; logFile?: string } = {},
-): Promise<string> {
-  return new Promise((resolve, reject) => {
-    execFile(
-      executable,
-      args,
-      {
-        cwd,
-        env,
-        signal,
-        timeout: options.timeoutMs ?? 120_000,
-        maxBuffer: 1024 * 1024,
-        windowsHide: true,
-      },
-      (error, stdout, stderr) => {
-        if (error) {
-          smokeLog(
-            `RAKAZO_DESKTOP_SMOKE command=${path.basename(args[0] ?? executable)} ${String(stderr || stdout || error.message).slice(-8000)}`,
-          );
-        }
-        const settle = () =>
-          error
-            ? reject(new Error("Native command failed.", { cause: error }))
-            : resolve(stdout.trim());
-        if (!options.logFile) return settle();
-        // Without this file a customer's failed first start leaves nothing to diagnose (#3 P0).
-        const outcome = error
-          ? `\n[exit code=${error.code ?? "-"} signal=${error.signal ?? "-"} killed=${error.killed === true}]\n`
-          : "\n[exit code=0]\n";
-        writeFile(options.logFile, redactProcessLogChunk(`${stdout}${stderr}${outcome}`))
-          .catch((logError: unknown) => {
-            smokeLog(
-              `RAKAZO_DESKTOP_SMOKE command-log=${logError instanceof Error ? logError.name : "unknown"}`,
-            );
-          })
-          .finally(settle);
-      },
-    );
-  });
 }
 
 /**
