@@ -13,10 +13,14 @@ export const VI_MESSAGES: Record<string, string> = {
   "Could not start the bot computer service.": "Không mở được dịch vụ Máy bot.",
   "Could not start the local VNBot service.": "Không mở được dịch vụ VNBot trên máy này.",
   "Could not start background tasks.": "Không khởi động được tác vụ nền.",
-  "Keep your existing VNBot data folder and contact support to migrate it.": "Hãy giữ nguyên thư mục dữ liệu VNBot và liên hệ hỗ trợ để chuyển dữ liệu từ bản cũ.",
-  "Could not read the key for your VNBot data.": "VNBot không đọc được khóa bảo vệ dữ liệu trên máy này.",
-  "This VNBot version cannot open the database on this computer.": "Phiên bản VNBot này chưa mở được cơ sở dữ liệu trên máy.",
-  "Reinstall VNBot using the installer for this computer.": "Hãy cài lại VNBot bằng bộ cài phù hợp với máy này.",
+  "Keep your existing VNBot data folder and contact support to migrate it.":
+    "Hãy giữ nguyên thư mục dữ liệu VNBot và liên hệ hỗ trợ để chuyển dữ liệu từ bản cũ.",
+  "Could not read the key for your VNBot data.":
+    "VNBot không đọc được khóa bảo vệ dữ liệu trên máy này.",
+  "This VNBot version cannot open the database on this computer.":
+    "Phiên bản VNBot này chưa mở được cơ sở dữ liệu trên máy.",
+  "Reinstall VNBot using the installer for this computer.":
+    "Hãy cài lại VNBot bằng bộ cài phù hợp với máy này.",
   "About {name}": "Giới thiệu {name}",
   "Check for Updates…": "Kiểm tra cập nhật…",
   "Computer Access…": "Quyền dùng máy này…",
