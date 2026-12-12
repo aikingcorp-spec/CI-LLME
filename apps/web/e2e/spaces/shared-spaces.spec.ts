@@ -482,14 +482,17 @@ test("an invite stays with its own account through sign-in, then opens that spac
   });
   expect(lost.ok()).toBe(false);
   expect([401, 403, 404]).toContain(lost.status());
-  // Removal can already trigger client-side navigation back to /app while goto runs.
-  try {
-    await inviteePage.goto("/app");
-  } catch (error) {
-    if (!String(error).includes("ERR_ABORTED")) throw error;
-    await inviteePage.waitForURL(/\/app(?:\/|$)/);
-  }
-  await expect(inviteePage.getByRole("button", { name: "Settings for Home" })).toHaveCount(0);
+  // The group tab can already be reloading after a 401. Reopen the app in the same
+  // session without racing that navigation or clearing the invitee's stored selection.
+  const reopened = await invitee.newPage();
+  await reopened.goto("/app");
+  const reopenedSidebar = reopened.locator("aside").first();
+  await expect(reopenedSidebar.getByText("Personal", { exact: true })).toBeVisible();
+  await expect(reopened.getByRole("button", { name: "Settings for Home" })).toHaveCount(0);
+  await expect(familyRow(reopened)).toHaveCount(0);
+  await expect
+    .poll(() => reopened.evaluate(() => localStorage.getItem("rakazo:space-id")))
+    .not.toBe(home.id);
 
   await owner.close();
   await invitee.close();
