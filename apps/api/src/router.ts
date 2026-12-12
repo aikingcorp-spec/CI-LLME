@@ -44,6 +44,7 @@ import type { LabFeature, ModelCredential, NavLink } from "@rakazo/contracts";
 import type { RemoteAccessProvider } from "@rakazo/core";
 import type { BoardEvents, PrismaClient, ThreadEvents } from "@rakazo/db";
 import type { BillingService } from "./billing/billing.js";
+import { apiKeysRoutes } from "./bot-access/api-key-routes.js";
 import type { VoiceDeps } from "./calls/voice.js";
 import type { AppEnv } from "./env.js";
 import { meetingCalendarRoutes } from "./meetings/calendar/calendar-routes.js";
@@ -186,6 +187,7 @@ export interface RouterDeps {
   onEmailError?: (error: unknown) => void;
   speechSummary?: VoiceDeps["speechSummary"];
   env: {
+    botApi?: AppEnv["botApi"];
     deploymentVoice?: NonNullable<VoiceDeps["env"]>["deploymentVoice"];
     /** Domain of bots' email addresses; unset when this server receives no email. */
     inboundEmailDomain?: string;
@@ -238,6 +240,7 @@ export function createRouter(deps: RouterDeps) {
 
   return os.router({
     ...accountRoutes(ctx),
+    ...apiKeysRoutes(ctx),
     ...remoteHostRoutes(ctx),
     ...meetingRoutes(ctx),
     ...meetingCalendarRoutes(ctx),
@@ -270,6 +273,7 @@ export function routerEnv(env: AppEnv): RouterDeps["env"] {
     inboundEmailDomain: env.inboundEmail?.domain,
     publishedInboundOrigin: env.publishedInboundOrigin,
     deploymentLabs: env.deploymentLabs,
+    botApi: env.botApi,
     deploymentVoice: env.deploymentVoice,
     phoneCallsEnabled: env.phoneCallsEnabled,
     phoneCallRingSeconds: env.phoneCallRingSeconds,

@@ -332,6 +332,7 @@ export { deliverStorageWarning } from "./storage/storage-warning.js";
 export { attachWorkspaceFileToThread } from "./storage/thread-artifacts.js";
 export { workspaceSaveLimits } from "./storage/workspace-save-policy.js";
 export { returnHelperOutcome, startBackgroundHelper } from "./tasks/background-helpers.js";
+export { publicTaskView } from "./tasks/public-task.js";
 export * from "./tasks/scratchpad-tools.js";
 export * from "./tasks/task-catalog.js";
 export { TASK_CATALOG_GUIDANCE } from "./tasks/task-catalog.prompt.js";

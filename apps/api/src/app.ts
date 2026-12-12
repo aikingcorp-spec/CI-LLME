@@ -157,6 +157,7 @@ import { isTrustedOrigin, mobileAuthOrigins } from "./auth/trusted-origins.js";
 import { mountUserDeviceRoutes } from "./auth/user-devices.js";
 import { createBillingService } from "./billing/billing.js";
 import { mountBillingRoutes } from "./billing/billing-webhook.js";
+import { mountPublicApiRoutes } from "./bot-access/public-api-routes.js";
 import { createSpeechSummarizer } from "./calls/speech-summary.js";
 import { mountVoiceHttpRoutes } from "./calls/voice-http.js";
 import { homeRetentionSweep } from "./computers/home-retention.js";
@@ -595,6 +596,7 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
   let recordRemoteHostMember: ((subject: string) => Promise<void>) | undefined;
   let revokeRemoteHostMemberOnCentral: ((subject: string) => Promise<unknown>) | undefined;
   const auth = createAuth(prisma, {
+    apiKeyRequestsPerMinute: env.botApi?.apiKeyRequestsPerMinute,
     directoryProvisioning: Boolean(directory),
     analytics,
     partnerProgram,
@@ -661,6 +663,7 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
           : undefined,
     }),
   });
+  await auth.apiKeys?.syncApiKeyRateLimit();
   const oauthTokenUpgrade = auth
     .encryptStoredOAuthTokens()
     .catch((error) => getLogger().error("oauth token encryption upgrade failed", error));
@@ -1323,6 +1326,7 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
       return undefined;
     },
   });
+  if (auth.apiKeys) mountPublicApiRoutes(app, { prisma, auth: auth.apiKeys });
   mountAccountExportRoute(app, { prisma, auth, artifacts, home });
   mountAuditExportRoute(app, { prisma, sessionActor });
   mountVoiceHttpRoutes(app, { prisma, secrets, env }, (c) => sessionActor(c.req.raw));

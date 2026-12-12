@@ -84,6 +84,7 @@ model User {
   /// Operator-approved recipients for requested reports or other expected workflow mail.
   botEmailAllowedRecipients   String[]                     @default([])
   sessions                    Session[]
+  apiKeys                     ApiKey[]
   accounts                    Account[]
   scimSubject                 ScimSubject?
   scimUsers                   ScimUser[]
@@ -153,6 +154,45 @@ model SignupSurvey {
   createdAt DateTime @default(now())
 
   @@map("signup_surveys")
+}
+
+model ApiKey {
+  id                  String    @id
+  configId            String    @default("default")
+  name                String?
+  start               String?
+  referenceId         String
+  user                User      @relation(fields: [referenceId], references: [id], onDelete: Cascade)
+  prefix              String?
+  key                 String
+  refillInterval      Int?
+  refillAmount        Int?
+  lastRefillAt        DateTime?
+  enabled             Boolean?  @default(true)
+  rateLimitEnabled    Boolean?  @default(true)
+  rateLimitTimeWindow Int?
+  rateLimitMax        Int?
+  requestCount        Int?      @default(0)
+  remaining           Int?
+  lastRequest         DateTime?
+  expiresAt           DateTime?
+  createdAt           DateTime
+  updatedAt           DateTime
+  permissions         String?
+  metadata            String?
+
+  // Plugin keys without a Space cannot authorize requests.
+  spaceId             String?
+  membership          SpaceMember? @relation(fields: [spaceId, referenceId], references: [spaceId, userId], onDelete: Cascade, onUpdate: Restrict)
+  botId               String?
+  bot                 Bot? @relation(fields: [botId], references: [id], onDelete: Cascade, onUpdate: Restrict)
+
+  @@index([spaceId, referenceId])
+  @@index([botId])
+  @@index([configId])
+  @@index([referenceId])
+  @@index([key])
+  @@map("api_keys")
 }
 
 model Session {
@@ -1061,6 +1101,7 @@ model SpaceMember {
   modelRoleChoices SpaceModelRoleChoice[]
   settingOverrides SpaceSettingOverride[]
   threadReads      ThreadRead[]
+  apiKeys          ApiKey[]
 
   @@unique([spaceId, userId])
   @@index([organizationId, userId])
@@ -1310,6 +1351,7 @@ model SpaceVoicePreference {
 }
 
 model Bot {
+  apiKeys ApiKey[]
   officialPackage CapabilityInstall?
   skillLinks BotSkill[]
   templateSnapshot Json?
