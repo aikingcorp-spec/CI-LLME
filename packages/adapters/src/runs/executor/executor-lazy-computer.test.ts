@@ -45,6 +45,7 @@ async function runRoutine(
     nativeUnavailable?: boolean;
     noSandbox?: boolean;
     nativeChoice?: boolean;
+    nativeBlocked?: boolean;
     toolFailure?: "abort" | "recover";
     attachments?: "file" | "image";
     steering?: boolean;
@@ -259,9 +260,13 @@ async function runRoutine(
   const sandbox = {
     describe: () => ({
       id: "e2b",
-      capabilities: { graphical: false, localModeBrowser: options.nativeChoice },
+      capabilities: {
+        graphical: false,
+        localModeBrowser: options.nativeChoice || options.nativeBlocked,
+      },
     }),
-    provisionKind: options.nativeChoice ? async () => "none" : undefined,
+    provisionKind: options.nativeChoice || options.nativeBlocked ? async () => "none" : undefined,
+    canOfferComputer: async () => (options.nativeBlocked ? false : options.nativeChoice),
     environment: options.native
       ? vi.fn(async () => {
           if (options.nativeUnavailable) throw new Error("native app is closed");
@@ -874,6 +879,13 @@ describe("run computer provisioning", () => {
     expect(provisionComputer).not.toHaveBeenCalled();
   });
 
+  it("does not offer the native bridge when this actor cannot use or choose it", async () => {
+    const { runtimeRun } = await runRoutine([], { nativeBlocked: true });
+    const request = runtimeRun.mock.calls[0]![0];
+    expect(request.tools.map((tool) => tool.name)).not.toContain("shell");
+    expect(provisionComputer).not.toHaveBeenCalled();
+  });
+
   it("hides computer tools and prompts when the deployment uses NoneSandboxProvider", async () => {
     const { finalizeRun, runtimeRun, toolResults } = await runRoutine(
       [
@@ -886,8 +898,10 @@ describe("run computer provisioning", () => {
     expect(provisionComputer).not.toHaveBeenCalled();
     expect(finalizeRun).toHaveBeenCalledWith(expect.objectContaining({ outcome: "completed" }));
     expect(toolResults).toEqual([
-      { error: "shell is not available because no computer is configured for this bot." },
-      { error: "render_plot is not available because no computer is configured for this bot." },
+      { error: "shell requires a computer, and this bot cannot use one in this run." },
+      {
+        error: "render_plot requires a computer, and this bot cannot use one in this run.",
+      },
     ]);
     const request = runtimeRun.mock.calls[0]?.[0] as AgentRunRequest;
     const offeredNames = request.tools.map((tool) => tool.name);

@@ -284,8 +284,8 @@ export async function prepareRunComputer(
     (await deps.sandbox.provisionKind?.(storedComputer.homeKey, context)) ?? storedComputer.kind;
   // The native bridge can still ask the owner to choose a computer on first use.
   const computerAvailable =
-    !sandboxKindCapabilities(computerKind).unavailable ||
-    Boolean(deps.sandbox.describe().capabilities.localModeBrowser);
+    (await deps.sandbox.canOfferComputer?.(storedComputer.homeKey, context)) ??
+    !sandboxKindCapabilities(computerKind).unavailable;
   const workspaceCheckpoint = createRunWorkspaceCheckpoint(
     async () => {
       if (!runComputer.ready) return;

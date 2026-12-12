@@ -18,5 +18,5 @@ export function disabledBuiltinToolUnavailableReason(name: string): string {
 }
 
 export function computerUnavailableToolReason(name: string): string {
-  return `${name} is not available because no computer is configured for this bot.`;
+  return `${name} requires a computer, and this bot cannot use one in this run.`;
 }

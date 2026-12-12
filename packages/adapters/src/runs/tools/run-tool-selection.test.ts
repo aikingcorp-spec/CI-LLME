@@ -77,10 +77,10 @@ describe("unavailableBuiltinToolReasons", () => {
     );
 
     expect(reasons.shell).toBe(
-      "shell is not available because no computer is configured for this bot.",
+      "shell requires a computer, and this bot cannot use one in this run.",
     );
     expect(reasons.attach_file).toBe(
-      "attach_file is not available because no computer is configured for this bot.",
+      "attach_file requires a computer, and this bot cannot use one in this run.",
     );
     expect(reasons.read_file).toBe("read_file is turned off for this bot.");
     expect(reasons).not.toHaveProperty("web_search");

@@ -93,7 +93,7 @@ describe("dispatchTool audit outcomes", () => {
     vi.mocked(gateToolCall).mockClear();
     const result = await applyTool(ctx as never, "shell", { command: "pwd" }, "call-1");
     expect(result).toEqual({
-      error: "shell is not available because no computer is configured for this bot.",
+      error: "shell requires a computer, and this bot cannot use one in this run.",
     });
     expect(gateToolCall).not.toHaveBeenCalled();
     expect(audited).toEqual([]);

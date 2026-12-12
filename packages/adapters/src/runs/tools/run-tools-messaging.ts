@@ -104,7 +104,7 @@ async function savedCopies(
   owner: { botId: string; groupId?: string },
 ): Promise<{ error: string } | AttachmentBlock[]> {
   if (ctx.computer.available === false) {
-    return { error: "no computer is configured for this bot. Nothing was sent." };
+    return { error: "This bot cannot use a computer in this run. Nothing was sent." };
   }
   const read: Array<{ path: string; bytes: Uint8Array }> = [];
   for (const path of paths) {
@@ -158,7 +158,7 @@ async function sharedFiles(
   paths: string[],
 ): Promise<{ error: string } | SentFiles> {
   if (ctx.computer.available === false) {
-    return { error: "no computer is configured for this bot. Nothing was sent." };
+    return { error: "This bot cannot use a computer in this run. Nothing was sent." };
   }
   let computer: Awaited<ReturnType<typeof ctx.computer.get>>;
   try {

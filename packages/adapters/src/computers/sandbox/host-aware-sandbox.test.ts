@@ -318,6 +318,36 @@ describe("host-aware sandbox", () => {
     expect(execute).not.toHaveBeenCalled();
   });
 
+  it.each([
+    [null, "u", true],
+    ["requested", "u", true],
+    [null, "guest", false],
+    ["this-mac", "guest", false],
+    ["this-mac", "u", true],
+    ["docker", "u", false],
+  ] as const)(
+    "previews %s for %s without requesting or granting access",
+    async (computerHost, userId, expected) => {
+      const onChoiceRequested = vi.fn(async () => {});
+      const sandbox = await createRunSandbox("none", {
+        hostComputerUrl: "http://127.0.0.1:9",
+        hostComputerToken: "ab".repeat(32),
+        onChoiceRequested,
+        prisma: {
+          deploymentSettings: { findUnique: async () => ({ computerHost }) },
+          space: { findUnique: async () => ({ organizationId: "org-1" }) },
+          member: { findUnique: async () => ({ role: "owner" }) },
+          user: { findFirst: async () => ({ id: "u" }) },
+        } as unknown as PrismaClient,
+      });
+      const actor = { ...ctx, userId };
+      expect(await sandbox.canOfferComputer?.("bridge", actor)).toBe(expected);
+      expect(onChoiceRequested).not.toHaveBeenCalled();
+      if (!expected)
+        await expect(sandbox.assertProvisionAllowed?.("bridge", actor)).rejects.toThrow();
+    },
+  );
+
   it("sends a granted native none computer through the loopback bridge", async () => {
     const hostProvision = vi.spyOn(HostComputerSandbox.prototype, "provision");
     const direct = vi.spyOn(DesktopSandboxProvider.prototype, "provision");
@@ -615,10 +645,12 @@ it("keeps an upgraded 0.5.1 Linux owner's host bots and files working when SANDB
 
     // A07 denies all runtime access until the machine owner enables isolation.
     const guestCtx = { ...ctx, userId: guestId, spaceId: "space-guest" };
+    expect(await sandbox.canOfferComputer?.("bot-guest", guestCtx)).toBe(false);
     await expect(
       sandbox.provision({ botId: "bot-guest", homePath: root }, guestCtx),
     ).rejects.toMatchObject({ kind: "FORBIDDEN", code: "COMPUTER_OWNER_CHOICE_REQUIRED" });
     computerHost = "docker";
+    expect(await sandbox.canOfferComputer?.("bot-guest", guestCtx)).toBe(true);
     const guestRef = await sandbox.provision(
       { botId: "bot-guest", homePath: path.join(root, "homes", "bot-guest") },
       guestCtx,

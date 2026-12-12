@@ -174,6 +174,9 @@ export interface SandboxProvider {
    * choice can depend on whose it is.
    */
   provisionKind?(homeKey?: string, context?: AdapterContext): Promise<ComputerRef["kind"]>;
+  /** Read-only actor check for offering tools. Undefined uses the provider kind.
+   * Never grants access or starts a computer. Provisioning rechecks permissions. */
+  canOfferComputer?(homeKey: string, context: AdapterContext): Promise<boolean | undefined>;
   /** Live progress while a computer is booting (for example building its local image on first start). */
   bootProgress?(context: AdapterContext): Promise<ComputerBootProgress | null>;
   /**

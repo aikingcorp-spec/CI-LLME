@@ -304,7 +304,9 @@ describe("sending files to another bot", () => {
     shared.ctx.computer.available = false;
     await expect(
       messagingTools.message_bot!(shared.ctx, callWith("message_bot", { files: ["site"] })),
-    ).resolves.toEqual({ error: "no computer is configured for this bot. Nothing was sent." });
+    ).resolves.toEqual({
+      error: "This bot cannot use a computer in this run. Nothing was sent.",
+    });
     expect(shared.ctx.computer.get).not.toHaveBeenCalled();
 
     const separate = context("computer-servo");
@@ -312,14 +314,18 @@ describe("sending files to another bot", () => {
     for (const tool of ["message_bot", "handoff_to_bot"] as const) {
       await expect(
         messagingTools[tool]!(separate.ctx, callWith(tool, { files: ["site.zip"] })),
-      ).resolves.toEqual({ error: "no computer is configured for this bot. Nothing was sent." });
+      ).resolves.toEqual({
+        error: "This bot cannot use a computer in this run. Nothing was sent.",
+      });
     }
     await expect(
       messagingTools.post_to_group!(
         separate.ctx,
         callWith("post_to_group", { group_name: "Launch", files: ["site.zip"] }),
       ),
-    ).resolves.toEqual({ error: "no computer is configured for this bot. Nothing was sent." });
+    ).resolves.toEqual({
+      error: "This bot cannot use a computer in this run. Nothing was sent.",
+    });
     expect(separate.ctx.computer.get).not.toHaveBeenCalled();
     expect(mocks.readWorkspaceFile).not.toHaveBeenCalled();
     expect(mocks.messageBot).not.toHaveBeenCalled();

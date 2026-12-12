@@ -333,6 +333,11 @@ export class ConfiguredSandbox implements SandboxProvider {
     ).describe();
   }
 
+  async canOfferComputer(homeKey: string, context: AdapterContext) {
+    if (!this.primary.describe().capabilities.localModeBrowser) return undefined;
+    return (await this.target(homeKey)).canOfferComputer?.(homeKey, context);
+  }
+
   async assertProvisionAllowed(homeKey: string, context: AdapterContext) {
     await (await this.target(homeKey)).assertProvisionAllowed?.(homeKey, context);
   }
