@@ -371,6 +371,26 @@ describe("mounted Kubernetes homes", () => {
     expect(importWorkspace).toHaveBeenCalledOnce();
     expect(exportWorkspace).toHaveBeenCalledOnce();
   });
+
+  it("keeps the previous checkpoint when a file collides with a staged directory", async () => {
+    const root = await mkdtemp(path.join(tmpdir(), "rakazo-workspace-store-"));
+    roots.push(root);
+    const home = new LocalAgentHomeStore(root);
+    const { sandbox, exportWorkspace } = kubernetesSandbox(false);
+    exportWorkspace.mockImplementationOnce(async function* () {
+      yield { path: "last.txt", content: Buffer.from("previous") };
+    } as never);
+    await checkpointComputerWorkspace(home, sandbox, "bot-1", computer, context);
+    exportWorkspace.mockImplementation(async function* () {
+      yield { path: "skills/shared/SKILL.md", content: Buffer.from("skill body") };
+      yield { path: "skills/shared\\", content: Buffer.from("colliding") };
+    } as never);
+
+    await expect(
+      checkpointComputerWorkspace(home, sandbox, "bot-1", computer, context),
+    ).rejects.toThrow();
+    expect(await home.readFile("bot-1", "last.txt", context)).toBe("previous");
+  });
 });
 
 describe("Team run checkpoints", () => {

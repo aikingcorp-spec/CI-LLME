@@ -78,7 +78,14 @@ async function* readTar(reader: ByteReader): AsyncGenerator<PortableFile | Strea
       }
       case "0":
       case "7": {
-        const path = archivePath(extended.path ?? header.name);
+        const rawPath = extended.path ?? header.name;
+        if (rawPath.endsWith("/")) {
+          // Legacy tar writers mark directories with type "0" and a trailing slash.
+          if (size !== 0) throw new Error("Workspace archive directory marker contains file data");
+          extended = {};
+          continue;
+        }
+        const path = archivePath(rawPath);
         const executable = (header.mode & 0o111) !== 0 ? { executable: true } : {};
         extended = {};
         if (size <= MAX_HELD_FILE_BYTES) {

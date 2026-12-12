@@ -149,6 +149,26 @@ describe("readWorkspaceArchive", () => {
     ]);
   });
 
+  it("does not create files for legacy directory markers or leak their PAX path", async () => {
+    const files = await read(
+      archive([
+        { name: "./", type: "0" },
+        { name: "./PaxHeaders/x", type: "x", content: Buffer.from(paxRecord("path", "./skills/")) },
+        { name: "./placeholder", type: "0" },
+        { name: "./skills/example.md", content: Buffer.from("instructions") },
+      ]),
+    );
+    expect(files).toEqual([
+      { path: "skills/example.md", content: Uint8Array.from(Buffer.from("instructions")) },
+    ]);
+  });
+
+  it("rejects a directory marker with payload instead of losing bytes", async () => {
+    await expect(
+      read(archive([{ name: "./skills/", type: "0", content: Buffer.from("work") }])),
+    ).rejects.toThrow("directory marker");
+  });
+
   it("keeps absolute names inside the workspace", async () => {
     const exported = await read(archive([{ name: "/etc/passwd", content: Buffer.from("x") }]));
     expect(exported.map((file) => file.path)).toEqual(["etc/passwd"]);
