@@ -49,6 +49,23 @@ function reposFor(memoryScope: string | null) {
 }
 
 describe("createRepos.listBots", () => {
+  it("shows a personal connection only to its owner in the same Space", async () => {
+    const modelCredentialId = "private-account";
+    const repos = createRepos({
+      bot: { findMany: async () => [{ ...baseBot, modelCredentialId }] },
+      userModelCredential: {
+        findMany: async ({ where }: { where: { userId: string } }) =>
+          where.userId === actor.userId ? [{ id: modelCredentialId }] : [],
+      },
+      run: { findMany: async () => [] },
+      $queryRaw: async () => [],
+    } as unknown as PrismaClient);
+    expect((await repos.listBots(actor))[0]?.modelCredentialId).toBe(modelCredentialId);
+    const member = await repos.listBots({ ...actor, userId: "member" });
+    expect(member[0]).toMatchObject({ modelCredentialId: null, modelConnectionUnavailable: true });
+    expect(JSON.stringify(member)).not.toContain(modelCredentialId);
+  });
+
   it.each([undefined, "rakazo"])(
     "preserves appearance metadata on reload (set=%s)",
     async (avatarSet) => {

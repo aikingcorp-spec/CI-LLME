@@ -7,7 +7,7 @@ import type {
   ThinkingLevel,
 } from "@rakazo/contracts";
 import { BOT_NAME_MAX_LENGTH, isBuiltinToolName, resolveBotAvatarSet } from "@rakazo/contracts";
-import { botModelState, modelOptionKey } from "@rakazo/core";
+import { botModelKey, botModelState } from "@rakazo/core";
 import { localizeModelEntry } from "@rakazo/i18n/model-provider";
 import {
   Button,
@@ -56,7 +56,7 @@ const KnowledgeSection = lazyComponent(() =>
 /** The fields saved together as soon as one changes, in the order their saved snapshot keeps them. */
 function advancedValues(bot: Bot) {
   return [
-    bot.modelProvider && bot.modelId ? modelOptionKey(bot.modelProvider, bot.modelId) : "",
+    botModelKey(bot),
     bot.thinkingLevel ?? "",
     bot.computerMode,
     bot.autoSpeak,
@@ -106,6 +106,7 @@ export function BotSettings({
     voiceId?: string | null;
     modelProvider?: string | null;
     modelId?: string | null;
+    modelCredentialId?: string | null;
     thinkingLevel?: ThinkingLevel | null;
     disabledBuiltinTools?: string[];
   }) => Promise<void>;
@@ -187,9 +188,7 @@ export function BotSettings({
   }, [settingsOpen, view, focusModel]);
   const [claimingEmail, setClaimingEmail] = useState(false);
   const [voiceId, setVoiceId] = useState(bot.voiceId ?? "");
-  const [modelKey, setModelKey] = useState(
-    bot.modelProvider && bot.modelId ? modelOptionKey(bot.modelProvider, bot.modelId) : "",
-  );
+  const [modelKey, setModelKey] = useState(botModelKey(bot));
   const [thinkingLevel, setThinkingLevel] = useState(bot.thinkingLevel ?? "");
   const [disabledBuiltinTools, setDisabledBuiltinTools] = useState<string[]>(
     bot.disabledBuiltinTools ?? [],
@@ -284,7 +283,8 @@ export function BotSettings({
 
   const {
     selectedModel,
-    selectedModelKey,
+    shownKey,
+    pickedModelKey,
     choices: modelChoices,
     thinkingLevels: thinkingOptions,
     defaultThinkingLevel,
@@ -293,6 +293,7 @@ export function BotSettings({
     catalog: catalog.map(localizeModelEntry),
     me,
     modelKey,
+    connectionUnavailable: bot.modelConnectionUnavailable && modelKey === botModelKey(bot),
     spaceDefaultLabel: t`Space default`,
   });
 
@@ -327,6 +328,9 @@ export function BotSettings({
         return;
       }
       const selected = selectedModel;
+      const [savedModelKey, savedThinking] = JSON.parse(savedAdvanced) as string[];
+      const modelChanged = modelKey !== savedModelKey;
+      const thinkingChanged = thinkingLevel !== savedThinking;
       const nextName = (patchOverrides?.name !== undefined ? patchOverrides.name : name).trim();
       const nextDescription = (
         patchOverrides?.description !== undefined ? patchOverrides.description : description
@@ -354,12 +358,14 @@ export function BotSettings({
         computerMode,
         autoSpeak,
         voiceId: voiceId || null,
-        modelProvider: selected?.provider ?? null,
-        modelId: selected?.modelId ?? null,
-        ...(modelMetaReady &&
-        (thinkingOptions.length > 0 ||
-          (selected?.provider ?? null) !== bot.modelProvider ||
-          (selected?.modelId ?? null) !== bot.modelId)
+        ...(modelChanged
+          ? {
+              modelProvider: selected?.provider ?? null,
+              modelId: selected?.modelId ?? null,
+              modelCredentialId: selected?.credentialId ?? null,
+            }
+          : {}),
+        ...(modelMetaReady && (modelChanged || (thinkingChanged && thinkingOptions.length > 0))
           ? {
               thinkingLevel: thinkingOptions.length
                 ? ((thinkingLevel || null) as ThinkingLevel | null)
@@ -701,9 +707,11 @@ export function BotSettings({
                 ids={ids}
                 containerRef={modelRef}
                 choices={modelChoices}
-                value={selectedModelKey}
+                value={shownKey}
                 onModelChange={(key) => {
-                  setModelKey(key);
+                  const picked = pickedModelKey(key);
+                  if (picked === undefined) return;
+                  setModelKey(picked);
                   setThinkingLevel("");
                 }}
                 thinkingOptions={thinkingOptions}

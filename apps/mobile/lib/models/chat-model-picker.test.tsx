@@ -693,6 +693,36 @@ describe("chat settings model row", () => {
     });
   });
 
+  it("saves the named account and checks it again when the picker reopens", async () => {
+    mocks.secondConnection = true;
+    const botId = "bot-fixture";
+    const value = `openrouter@${WORK_CREDENTIAL_ID}::vendor/model-3`;
+    mocks.params = { botId };
+    await render();
+    mocks.params = { botId, model: value };
+    await act(async () => root.render(<BotSettingsScreen />));
+    const save = [...container.querySelectorAll("button")].find(
+      (button) => button.textContent === "Save",
+    );
+    await act(async () => save!.click());
+    expect(mocks.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        modelProvider: "openrouter",
+        modelId: "vendor/model-3",
+        modelCredentialId: WORK_CREDENTIAL_ID,
+      }),
+    );
+    mocks.params = { botId, value };
+    await act(async () => root.render(<BotModelScreen />));
+    const checked = container.querySelector<HTMLButtonElement>('button[aria-selected="true"]');
+    expect(checked?.textContent).toContain("Model 3");
+    await act(async () => checked!.click());
+    expect(mocks.dismissTo).toHaveBeenCalledWith({
+      pathname: "/bot-settings",
+      params: { botId, model: value },
+    });
+  });
+
   it("stages the model the list hands back until Save", async () => {
     mocks.params = { botId: "bot-fixture" };
     await render();

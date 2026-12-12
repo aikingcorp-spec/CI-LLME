@@ -18,7 +18,7 @@ export function chatModelPickerChoices(
     ? `${t`Space default`} (${defaultEntry?.label ?? me.defaultModel})`
     : t`Space default`;
   const choices = chatModelChoices(
-    connectedModelChoices(credentials, catalog.map(localizeModelEntry)),
+    connectedModelChoices(credentials, catalog.map(localizeModelEntry), { byConnection: true }),
     selectedKey,
     spaceDefaultLabel,
     defaultEntry?.images,

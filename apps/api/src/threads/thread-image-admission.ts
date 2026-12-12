@@ -32,6 +32,7 @@ type ModelChoice = {
   modelProvider: string | null;
   modelId: string | null;
   thinkingLevel: string | null;
+  modelCredentialId?: string | null;
 };
 export type ImageAdmissionRun = ModelChoice & {
   status: string;
@@ -56,7 +57,7 @@ export async function assertThreadImageInput(
   if (!blocks.some((block) => block.kind === "image")) return;
   const bot = await prisma.bot.findFirst({
     where: { id: botId, spaceId: actor.spaceId },
-    select: { modelProvider: true, modelId: true, thinkingLevel: true },
+    select: { modelProvider: true, modelId: true, modelCredentialId: true, thinkingLevel: true },
   });
   if (!bot) return;
   // A running turn has already selected its model, including any backup switch.
@@ -64,30 +65,37 @@ export async function assertThreadImageInput(
   const override = running ? run : run ? runModelChoice(run, bot) : bot;
   const overrideCredential =
     override.modelProvider && override.modelId
-      ? configuration
-        ? await findConnectedModelCredential(
+      ? override.modelCredentialId
+        ? await findModelCredentialById(
             prisma,
-            configuration.secrets,
             actor,
+            override.modelCredentialId,
             override.modelProvider,
-            override.modelId,
           )
-        : (
-            await resolveWithSpaceOwnerFallback(
+        : configuration
+          ? await findConnectedModelCredential(
               prisma,
+              configuration.secrets,
               actor,
-              "resolve borrowed bot model credential for image admission",
-              async (scope) => {
-                const cred = await findModelCredential(
-                  prisma,
-                  scope,
-                  override.modelProvider!,
-                  override.modelId!,
-                );
-                return cred ? { ...cred, userId: scope.userId } : null;
-              },
+              override.modelProvider,
+              override.modelId,
             )
-          ).value
+          : (
+              await resolveWithSpaceOwnerFallback(
+                prisma,
+                actor,
+                "resolve borrowed bot model credential for image admission",
+                async (scope) => {
+                  const cred = await findModelCredential(
+                    prisma,
+                    scope,
+                    override.modelProvider!,
+                    override.modelId!,
+                  );
+                  return cred ? { ...cred, userId: scope.userId } : null;
+                },
+              )
+            ).value
       : null;
   const selected = selectConfiguredModel({
     override,
