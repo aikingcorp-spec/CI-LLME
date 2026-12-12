@@ -26,7 +26,6 @@ import {
   VaultFullError,
   VaultItemRefusedError,
   VaultRetryError,
-  validateBotModelChange,
   wakeRun,
 } from "@rakazo/adapters";
 import type {
@@ -52,7 +51,6 @@ import {
 import { ClientError, displayName, replyLanguageForSavedLocale } from "@rakazo/core";
 import type { Prisma } from "@rakazo/db";
 import {
-  botModelCredentialAfter,
   botProfileLabelsChanged,
   commitBotUpdate,
   effectiveBillingStatus,
@@ -92,6 +90,7 @@ import {
   updateFromTemplate,
 } from "../bots/bot-templates.js";
 import { botIntroPrompt } from "../bots/hidden-turns.prompt.js";
+import { validatedBotModelPatch } from "../bots/model-pins.js";
 import {
   botEmailAddress,
   botEmailAddresses,
@@ -496,28 +495,12 @@ export function botsRoutes(ctx: RouterContext) {
           });
           if (!section) throw new IsolationError();
         }
-        const provider =
-          input.modelProvider !== undefined ? input.modelProvider : existing.modelProvider;
-        const model = input.modelId !== undefined ? input.modelId : existing.modelId;
-        const modelCredentialId = botModelCredentialAfter(
-          { ...existing, modelCredentialId: existing.modelCredentialId ?? null },
-          { modelProvider: provider, modelId: model, modelCredentialId: input.modelCredentialId },
+        const modelPatch = await validatedBotModelPatch(
+          botModelValidation(context.actor),
+          context.actor,
+          existing,
+          input,
         );
-        const modelChange = await validateBotModelChange(botModelValidation(context.actor), {
-          userId: context.actor.userId,
-          spaceId: context.actor.spaceId,
-          provider,
-          model,
-          thinkingLevel: input.thinkingLevel,
-          credentialId: modelCredentialId,
-          current: {
-            provider: existing.modelProvider,
-            model: existing.modelId,
-            credentialId: input.modelCredentialId ? null : existing.modelCredentialId,
-          },
-        });
-        if (!modelChange.ok) throw new ORPCError("BAD_REQUEST", { message: modelChange.error });
-        const thinkingLevel = input.thinkingLevel;
         if (!existing.thread) throw new IsolationError();
         // Picking a set on one bot pins it unless it is the owner's default, which unpins it.
         const avatarSetPinned =
@@ -555,16 +538,7 @@ export function botsRoutes(ctx: RouterContext) {
             sectionId: input.sectionId,
             voiceId: input.voiceId,
             autoSpeak: input.autoSpeak,
-            ...(input.modelProvider !== undefined || input.modelCredentialId !== undefined
-              ? {
-                  modelProvider: provider,
-                  modelId: model,
-                  ...(input.modelCredentialId !== undefined
-                    ? { modelCredentialId: input.modelCredentialId }
-                    : {}),
-                }
-              : {}),
-            ...(input.thinkingLevel !== undefined ? { thinkingLevel } : {}),
+            ...modelPatch,
             ...(input.teamChatAmbientEnabled !== undefined
               ? { teamChatAmbientEnabled: input.teamChatAmbientEnabled }
               : {}),
