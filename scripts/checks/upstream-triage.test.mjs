@@ -79,6 +79,7 @@ test("bounded triage pins HEAD, isolates reports and rejects unrelated ranges", 
   const fix = commit("resume (#123)");
   git("update-ref", "refs/upstream/tags/v1.1", fix);
   const to = commit("unreleased");
+  git("update-ref", "refs/upstream/main", to);
   git("switch", "--quiet", "-c", "product", base);
   const head = commit("adapt resume\n\nUpstream-adapted: " + fix);
   mkdirSync(path.dirname(path.join(cwd, LEDGER)), { recursive: true });
@@ -116,6 +117,8 @@ test("bounded triage pins HEAD, isolates reports and rejects unrelated ranges", 
   ]);
   assert.notEqual(report(base, to), file);
   assert.notEqual(report(from, fix), file);
+  const earlier = readFileSync(report(base, from), "utf8");
+  assert.ok(earlier.includes("v1.1\t" + from));
   assert.notEqual(run(head, to).status, 0);
   assert.notEqual(run(to, from).status, 0);
   assert.equal(git("write-tree"), index);

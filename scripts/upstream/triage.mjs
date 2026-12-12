@@ -149,7 +149,11 @@ function main() {
   if (offset < 0 || history.indexOf(ledger.base) < offset)
     throw new Error("Expected ledger base, --from and --to in first-parent order");
   const commits = history.slice(0, offset);
-  const release = releaseOf(commits);
+  // A bounded scan can stop between tags. Label it from the same upstream line,
+  // but never dry-run commits beyond the requested end.
+  const upstream = tryGit(["rev-list", "--first-parent", "refs/upstream/main"]);
+  const line = upstream.ok ? upstream.out.trim().split("\n") : [];
+  const release = releaseOf(line.includes(to) ? line : commits);
   commits.reverse();
 
   const decided = new Map(ledger.rows.map((row) => [row.commit, row.decision]));

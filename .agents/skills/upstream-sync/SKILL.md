@@ -26,4 +26,6 @@ Lệnh fetch vào `refs/upstream/*`. Dùng `--no-fetch` để lặp trên cùng 
 
 ## Kiểm và bàn giao
 
+Trước khi kiểm workspace trên Linux, kiểm tra `python3 -I -V` cho các bài dò tác vụ nền và dung lượng ổ tạm. Khi ổ tạm nhỏ hơn mức dự phòng của workspace, đặt `TMPDIR` cho riêng lượt kiểm trên ổ đủ chỗ rồi dọn thư mục thử. Giữ nguyên mức dự phòng và bài thử thiếu dung lượng.
+
 Tái hiện lỗi trước khi sửa. Chạy tuần tự test liên quan, lệnh check của gói và `pnpm checks`. Rà diff theo mục tiêu người dùng và quy ước repo. Dùng CI hiện có, sau đó kiểm độc lập bằng verification-vnbot trên môi trường cô lập. Kiểm cả quyền sai, trạng thái cũ và đường phục hồi nếu liên quan. Ghi bằng chứng, khác biệt và giới hạn vào ticket hoặc PR. Chỉ push theo quyền đã được giao. Không tự merge hoặc triển khai.
