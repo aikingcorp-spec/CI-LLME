@@ -1,3 +1,4 @@
+import type { Page } from "@playwright/test";
 import { expect, test } from "@playwright/test";
 import { MODEL_REQUIRED_SEND_ERROR } from "@rakazo/core";
 import {
@@ -9,6 +10,16 @@ import {
 } from "../helpers/helpers";
 
 type BotRow = { id: string; name: string; modelProvider: string | null; modelId: string | null };
+
+async function enableComposerModelPicker(page: Page) {
+  const settings = await openUserSettings(page);
+  await settings.getByRole("button", { name: "Advanced", exact: true }).click();
+  const toggle = settings.getByTestId("composer-model-picker-toggle");
+  await expect(toggle).not.toBeChecked();
+  await toggle.click();
+  await expect(toggle).toBeChecked();
+  return toggle;
+}
 
 test("a missing model opens Models in account Settings from chat", async ({ page }, testInfo) => {
   await signup(page, `composer-connect-${Date.now()}@rakazo.test`, "password12", "Connect Model");
@@ -97,12 +108,7 @@ test("the chat's model can be changed from the message box once turned on", asyn
   // Off by default.
   await expect(composer.getByRole("button", { name: /^Model/ })).toHaveCount(0);
 
-  const settings = await openUserSettings(page);
-  await settings.getByRole("button", { name: "Advanced", exact: true }).click();
-  const toggle = settings.getByTestId("composer-model-picker-toggle");
-  await expect(toggle).not.toBeChecked();
-  await toggle.click();
-  await expect(toggle).toBeChecked();
+  const toggle = await enableComposerModelPicker(page);
   await toggle.scrollIntoViewIfNeeded();
   await captureScreenshot(page, testInfo, "composer-model-picker-setting");
 
@@ -166,11 +172,7 @@ test("the message box lists a provider's newest models first", async ({ page }, 
     }),
   );
 
-  const settings = await openUserSettings(page);
-  await settings.getByRole("button", { name: "Advanced", exact: true }).click();
-  const toggle = settings.getByTestId("composer-model-picker-toggle");
-  await toggle.click();
-  await expect(toggle).toBeChecked();
+  await enableComposerModelPicker(page);
   await page.goto(`/app/${botId}`);
   const picker = page.getByTestId("composer-bar").getByRole("button", { name: /^Model/ });
   await expect(picker).toBeVisible();
@@ -215,20 +217,19 @@ test("the message box lists each connection of a provider on its own", async ({
     await route.fulfill({ json: { json: { ...bot, ...sent } } });
   });
 
-  const settings = await openUserSettings(page);
-  const toggle = settings.getByTestId("composer-model-picker-toggle");
-  await toggle.click();
-  await expect(toggle).toBeChecked();
+  await enableComposerModelPicker(page);
   await page.goto(`/app/${botId}`);
   const picker = page.getByTestId("composer-bar").getByRole("button", { name: /^Model/ });
   await picker.click();
   await expect(page.getByRole("option", { name: /^e2e-fast/ })).toHaveCount(2);
   await captureScreenshot(page, testInfo, "composer-model-picker-connections");
   await page.getByRole("option", { name: /^e2e-fast.*Personal/ }).click();
-  expect(sent).toMatchObject({
-    botId,
-    modelProvider: "openai",
-    modelId: "e2e-fast",
-    modelCredentialId: "cred-personal",
-  });
+  await expect
+    .poll(() => sent)
+    .toMatchObject({
+      botId,
+      modelProvider: "openai",
+      modelId: "e2e-fast",
+      modelCredentialId: "cred-personal",
+    });
 });
