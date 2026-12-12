@@ -337,10 +337,10 @@ export class ConfiguredSandbox implements SandboxProvider {
     await (await this.target(homeKey)).assertProvisionAllowed?.(homeKey, context);
   }
 
-  async provisionKind(homeKey?: string): Promise<ComputerRef["kind"]> {
+  async provisionKind(homeKey?: string, context?: AdapterContext): Promise<ComputerRef["kind"]> {
     const target = await this.target(homeKey);
     if (target !== this.primary) return target.describe().id;
-    return (await this.primary.provisionKind?.(homeKey)) ?? this.primary.describe().id;
+    return (await this.primary.provisionKind?.(homeKey, context)) ?? this.primary.describe().id;
   }
 
   async provision(

@@ -281,7 +281,11 @@ export async function prepareRunComputer(
     () => runAbortController?.abort(),
   );
   const computerKind =
-    (await deps.sandbox.provisionKind?.(storedComputer.homeKey)) ?? storedComputer.kind;
+    (await deps.sandbox.provisionKind?.(storedComputer.homeKey, context)) ?? storedComputer.kind;
+  // The native bridge can still ask the owner to choose a computer on first use.
+  const computerAvailable =
+    !sandboxKindCapabilities(computerKind).unavailable ||
+    Boolean(deps.sandbox.describe().capabilities.localModeBrowser);
   const workspaceCheckpoint = createRunWorkspaceCheckpoint(
     async () => {
       if (!runComputer.ready) return;
@@ -290,7 +294,7 @@ export async function prepareRunComputer(
     { id: storedComputer.id, kind: computerKind },
     context.signal,
   );
-  const pendingTurnFiles: MessageBlock[][] = [turnBlocks ?? []];
+  const pendingTurnFiles: MessageBlock[][] = computerAvailable ? [turnBlocks ?? []] : [];
   let copyingTurnFiles = Promise.resolve();
   // Serialize copies before each tool, including attachments received while a boot is in flight.
   const getRunComputer = async (reason: "tool" | "takeover" | "script", tool?: string) => {
@@ -347,7 +351,7 @@ export async function prepareRunComputer(
   let currentTurnFiles: Awaited<ReturnType<typeof listCurrentTurnFiles>> = [];
   let recentThreadFiles: Awaited<ReturnType<typeof listRecentThreadFiles>> = [];
   try {
-    if (artifacts) {
+    if (artifacts && computerAvailable) {
       currentTurnFiles = await listCurrentTurnFiles(deps, turnBlocks, context);
       recentThreadFiles = await listRecentThreadFiles(
         deps,
@@ -367,6 +371,7 @@ export async function prepareRunComputer(
     .filter(Boolean)
     .join("\n\n");
   const graphical =
+    computerAvailable &&
     !sandboxKindCapabilities(computerKind).runsOnUserMachine &&
     deps.sandbox.describe().capabilities.graphical;
   // Gate on the pair written to the run row above; re-deriving it would drop the
@@ -381,6 +386,7 @@ export async function prepareRunComputer(
     computerMode,
     earlierFiles,
     runComputer,
+    computerAvailable,
     computerKind,
     workspaceCheckpoint,
     pendingTurnFiles,
@@ -420,7 +426,7 @@ export async function resolveRunCapabilities(
   const { people } = parts.thread;
   const { credential, resolved, runModelId, runModelProvider, scripted, thinkingLevel } =
     parts.model;
-  const { graphical, modelSeesImages } = parts.computer;
+  const { computerAvailable, graphical, modelSeesImages } = parts.computer;
   const groupContext = conversationThread.groupId
     ? await loadGroupContext(
         deps.prisma,
@@ -534,6 +540,7 @@ export async function resolveRunCapabilities(
     Boolean(computerModel || checkpointModelResolver);
   const graphicalToolsAllowed = graphical && acceptsImages && !heldForTakeover;
   const pageBrowserAllowed =
+    computerAvailable &&
     (graphical ||
       deps.sandbox.describe().capabilities.localModeBrowser ||
       (sandboxKindCapabilities(parts.computer.computerKind).runsOnUserMachine &&
@@ -616,6 +623,7 @@ export async function resolveRunCapabilities(
     callClientNonceForRun,
     voiceCall,
     acceptsImages,
+    computerAvailable,
     graphicalToolsAllowed,
     pageBrowserAllowed,
     disabledBuiltinTools,
@@ -667,6 +675,7 @@ export async function selectRunTools(
   const {
     cloudAgent,
     cloudAgentCleanupEnabled,
+    computerAvailable,
     disabledBuiltinTools,
     emailInbox,
     emailName,
@@ -737,6 +746,7 @@ export async function selectRunTools(
       historyMyChats: myChatsAllowed,
       ownPromptOnly: ownerComputerRoutine,
       meetingTranscriptsAvailable: parts.meetingTranscriptsAvailable,
+      computerAvailable,
       graphicalToolsAllowed,
       pageBrowserAllowed,
       groupId: conversationThread.groupId,
@@ -835,6 +845,7 @@ export async function selectRunTools(
       groupId: conversationThread.groupId,
       trigger: run.trigger,
       disabledBuiltinTools: bot.disabledBuiltinTools,
+      computerAvailable,
     },
     tools,
   );
@@ -883,6 +894,8 @@ export async function loadComputerInstructions(
   const { computerKind, computerMode, graphical, runComputer, storedComputer } = parts.computer;
   const { disabledBuiltinTools, graphicalToolsAllowed } = parts.capabilities;
   const { tools } = parts.tools;
+  if (!parts.computer.computerAvailable)
+    return { hostEnvironment: undefined, computerInstruction: "", workspaceInstruction: "" };
   const baseComputerInstruction = persistentComputerInstruction({
     heldForTakeover,
     graphicalToolsAllowed,

@@ -173,7 +173,7 @@ export interface SandboxProvider {
    * choose between kinds at provision time implement it. `homeKey` names the computer when the
    * choice can depend on whose it is.
    */
-  provisionKind?(homeKey?: string): Promise<ComputerRef["kind"]>;
+  provisionKind?(homeKey?: string, context?: AdapterContext): Promise<ComputerRef["kind"]>;
   /** Live progress while a computer is booting (for example building its local image on first start). */
   bootProgress?(context: AdapterContext): Promise<ComputerBootProgress | null>;
   /**

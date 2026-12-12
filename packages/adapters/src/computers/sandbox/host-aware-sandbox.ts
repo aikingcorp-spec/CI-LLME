@@ -290,8 +290,8 @@ export class HostAwareSandbox implements SandboxProvider {
     await this.checkMode?.(context);
   }
 
-  async provisionKind() {
-    const provider = (await this.hostEnabled()) ? this.host : this.isolated;
+  async provisionKind(_homeKey?: string, context?: AdapterContext) {
+    const provider = (await this.hostEnabled(context)) ? this.host : this.isolated;
     return provider.describe().id;
   }
 

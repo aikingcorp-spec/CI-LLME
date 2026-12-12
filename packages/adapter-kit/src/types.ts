@@ -324,6 +324,8 @@ export interface SandboxKindCapabilities {
   smallComputer?: { vcpus: number; memoryGb: number; hourlyCostMicros: number };
   /** On the desktop app's own server, the person may give bots the host machine instead. */
   offersHostComputer?: boolean;
+  /** No sandbox host backs this kind. */
+  unavailable?: boolean;
 }
 
 export interface SandboxCapabilities {

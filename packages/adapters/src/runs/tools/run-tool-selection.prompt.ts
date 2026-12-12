@@ -16,3 +16,7 @@ export function backgroundRunToolUnavailableReason(name: string): string {
 export function disabledBuiltinToolUnavailableReason(name: string): string {
   return `${name} is turned off for this bot.`;
 }
+
+export function computerUnavailableToolReason(name: string): string {
+  return `${name} is not available because no computer is configured for this bot.`;
+}
