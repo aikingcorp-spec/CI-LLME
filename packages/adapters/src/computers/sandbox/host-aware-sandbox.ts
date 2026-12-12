@@ -76,8 +76,10 @@ export async function createRunSandbox(
     () => loadComputerProviderSelection(prisma, secrets, true),
     {
       onSecretChange: secrets.onChange?.bind(secrets),
+      baseKind: kind,
       allowAccountWithoutDefault:
         kind === "none" &&
+        !managedLoopbackHost({ url: opts.hostComputerUrl, token: opts.hostComputerToken }) &&
         !opts.onChoiceRequested &&
         !opts.unavailableReason &&
         opts.allowAccountWithoutDefault === true,

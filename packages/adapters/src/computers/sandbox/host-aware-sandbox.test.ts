@@ -345,10 +345,10 @@ describe("host-aware sandbox", () => {
       let connected = true;
       const configured = new ConfiguredSandbox(
         sandbox,
-        async () => ({
-          provider: "default",
-          settings: null,
-        }),
+        async () =>
+          connected
+            ? { provider: "fake", settings: { provider: "fake", values: {} } }
+            : { provider: "default", settings: null },
         {
           loadOwn: async () => (connected ? { provider: "fake", values: {} } : null),
           createProvider: async () => new FakeSandboxProvider(),
@@ -367,6 +367,39 @@ describe("host-aware sandbox", () => {
       expect(onChoiceRequested).not.toHaveBeenCalled();
       if (!expected)
         await expect(sandbox.assertProvisionAllowed?.("bridge", actor)).rejects.toThrow();
+    },
+  );
+
+  it.each([false, true])(
+    "does not use a saved account through a native bridge with beta %s",
+    async (enabled) => {
+      const load = vi.fn(async () => JSON.stringify({ provider: "fake", values: {} }));
+      const findFirst = vi.fn(async () => ({ id: "old", ciphertext: "old" }));
+      const sandbox = await createRunSandbox("none", {
+        allowAccountWithoutDefault: enabled,
+        hostComputerUrl: "http://127.0.0.1:9",
+        hostComputerToken: "ab".repeat(32),
+        onChoiceRequested: vi.fn(async () => {}),
+        prisma: {
+          deploymentSettings: { findUnique: async () => ({ computerHost: "docker" }) },
+          computer: { findUnique: async () => ({ userId: "other", spaceId: "w", scope: "team" }) },
+          secret: { findFirst },
+          space: { findUnique: async () => ({ organizationId: "org-1" }) },
+          member: { findUnique: async () => ({ role: "owner" }) },
+          user: { findFirst: async () => ({ id: "u" }) },
+        } as unknown as PrismaClient,
+        secrets: { load, onChange: () => () => {} },
+      });
+      expect(sandbox).toBeInstanceOf(ConfiguredSandbox);
+      expect(await sandbox.previewComputer?.("team", ctx)).toMatchObject({
+        kind: "none",
+        canOffer: false,
+      });
+      await expect(
+        sandbox.provision({ botId: "team", homePath: "/unused" }, ctx),
+      ).rejects.toMatchObject({ code: "COMPUTER_HOST_UNAVAILABLE" });
+      expect(findFirst).not.toHaveBeenCalled();
+      expect(load).not.toHaveBeenCalled();
     },
   );
 

@@ -132,6 +132,29 @@ export function ComputerProviderSettings({
               </Trans>
             </p>
           ) : null}
+          {account && settings.ownerOnly && !noDefault ? (
+            <p className="text-body-sm text-muted-foreground">
+              <Trans>
+                Only you can use this connection. To share it with Space members, disconnect it
+                first and then add it again.
+              </Trans>
+            </p>
+          ) : null}
+          {account && (noDefault || settings.ownerOnly) && draft.provider !== "default" ? (
+            <p className="text-body-sm text-muted-foreground" role="status">
+              {settings.needsVerification && draft.provider === settings.provider ? (
+                <>
+                  <Trans>
+                    This saved connection is unavailable until you verify it again.
+                  </Trans>{" "}
+                </>
+              ) : null}
+              <Trans>
+                Save while the computer is running to verify the connection. VNBot will not start it
+                for this check.
+              </Trans>
+            </p>
+          ) : null}
           {account && noDefault && draft.provider === "default" ? (
             <p className="text-body-sm text-muted-foreground" role="status">
               <Trans>

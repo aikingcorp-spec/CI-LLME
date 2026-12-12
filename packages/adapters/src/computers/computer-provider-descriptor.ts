@@ -111,7 +111,11 @@ export interface ComputerProviderDefinition {
     fields: readonly ComputerSettingsField[];
     /** Checks beyond each field's own. */
     validate?(values: Record<string, string>): void;
-    verifyConnection?(values: Record<string, string>, signal: AbortSignal): Promise<void>;
+    verifyConnection?(
+      values: Record<string, string>,
+      signal: AbortSignal,
+      mode?: "live",
+    ): Promise<void>;
   };
   /** Whether the environment leaves the provider unable to run beyond a missing required option. */
   unavailable?(source: NodeJS.ProcessEnv): boolean;
@@ -121,7 +125,11 @@ export interface ComputerProviderDefinition {
 
 export interface SettingsComputerProvider extends ComputerProviderDescriptor {
   verify(values: Record<string, string>): SandboxProviderOptions;
-  verifyConnection?(values: Record<string, string>, signal: AbortSignal): Promise<void>;
+  verifyConnection?(
+    values: Record<string, string>,
+    signal: AbortSignal,
+    mode?: "live",
+  ): Promise<void>;
 }
 
 export function envBindings({ env = {} }: ComputerProviderDefinition) {

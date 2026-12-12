@@ -3634,6 +3634,18 @@ msgid "Without a connection, your Team Computers are unavailable. VNBot only rem
 msgstr "Khi chưa kết nối, bạn không thể dùng máy tính nhóm. VNBot chỉ gỡ kết nối. Máy ở nhà cung cấp có thể vẫn chạy và phát sinh phí."
 
 #: apps/web/src/components/computers/ComputerProviderSettings.tsx
+msgid "Only you can use this connection. To share it with Space members, disconnect it first and then add it again."
+msgstr "Chỉ bạn có thể dùng kết nối này. Để chia sẻ với các thành viên Không gian, hãy gỡ kết nối rồi thêm lại."
+
+#: apps/web/src/components/computers/ComputerProviderSettings.tsx
+msgid "This saved connection is unavailable until you verify it again."
+msgstr "Bạn cần xác minh lại kết nối đã lưu trước khi sử dụng."
+
+#: apps/web/src/components/computers/ComputerProviderSettings.tsx
+msgid "Save while the computer is running to verify the connection. VNBot will not start it for this check."
+msgstr "Nhấn Lưu khi máy tính đang chạy để xác minh kết nối. VNBot sẽ không tự bật máy để kiểm tra."
+
+#: apps/web/src/components/computers/ComputerProviderSettings.tsx
 msgid "No connection"
 msgstr "Không kết nối"
 

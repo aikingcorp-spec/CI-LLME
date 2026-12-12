@@ -65,6 +65,10 @@ function view(
     values,
     savedSecrets,
     providers: enabled ? computerProviderDescriptors(account) : [],
+    ...(account && enabled && saved?.verifiedWithoutDefault ? { ownerOnly: true } : {}),
+    ...(account && enabled && defaultProvider === "none" && saved && !saved.verifiedWithoutDefault
+      ? { needsVerification: true }
+      : {}),
   };
 }
 
@@ -73,8 +77,9 @@ async function checkedSettings(
   actor: Actor,
   input: ComputerProviderUpdate,
   previous: StoredComputerSettings | null,
-  account = false,
+  scope: "deployment" | "account" | "owner" = "deployment",
 ): Promise<StoredComputerSettings> {
+  const account = scope !== "deployment";
   if (!computerProviderDescriptors().some((provider) => provider.id === input.provider))
     throw new ClientError("BAD_REQUEST", "Unknown computer provider");
   try {
@@ -111,10 +116,11 @@ async function checkedSettings(
       ...(connections && Object.keys(connections).length ? { connections } : {}),
     };
     if (deps.verifyConnection) await deps.verifyConnection(settings, signal);
-    else if (descriptor.verifyConnection) await descriptor.verifyConnection(values, signal);
+    else if (descriptor.verifyConnection)
+      await descriptor.verifyConnection(values, signal, scope === "owner" ? "live" : undefined);
     else if (account) throw new Error("Missing account provider verification");
     signal.throwIfAborted();
-    return settings;
+    return scope === "owner" ? { ...settings, verifiedWithoutDefault: true } : settings;
   } catch (error) {
     // Provider failures and schema errors can contain credentials: log only the error's class.
     getLogger().warn("computer_provider.verify_failed", {
@@ -275,14 +281,6 @@ export async function updateAccountComputerSettings(
   actor: Actor,
   input: ComputerProviderUpdate,
 ): Promise<ComputerProviderSettings> {
-  // Going back to the default stays open, so an account can always remove its saved keys.
-  if (
-    input.provider !== "default" &&
-    (!deps.env.computerSettingsEnabled || !accountCanChoose(deps, await deploymentProvider(deps)))
-  )
-    throw new ORPCError("BAD_REQUEST", {
-      message: "This deployment cannot use account computer settings",
-    });
   const mine = { userId: actor.userId, spaceId: null, kind: COMPUTER_PROVIDER_SECRET_KIND };
   let saved: StoredComputerSettings | null = null;
   let replaced: SecretCleanup[] = [];
@@ -298,12 +296,23 @@ export async function updateAccountComputerSettings(
       }),
     );
   } else {
+    const currentDefault = await deploymentProvider(deps);
+    if (!deps.env.computerSettingsEnabled || !accountCanChoose(deps, currentDefault))
+      throw new ORPCError("BAD_REQUEST", {
+        message: "This deployment cannot use account computer settings",
+      });
     const previous = await loadSavedAccountComputerSettings(
       deps.prisma,
       deps.secrets,
       actor.userId,
     );
-    saved = await checkedSettings(deps, actor, input, previous, true);
+    saved = await checkedSettings(
+      deps,
+      actor,
+      input,
+      previous,
+      currentDefault === "none" || previous?.verifiedWithoutDefault ? "owner" : "account",
+    );
     const stored = await encrypt(deps, actor, saved);
     try {
       replaced = await withTransactionRetry(() =>
@@ -380,17 +389,19 @@ function accountCanChoose(deps: ComputerProviderConfigDeps, defaultProvider: str
     !defaultProvider ||
     !routesBySettings(defaultProvider) ||
     !(deps.sandbox instanceof ConfiguredSandbox) ||
-    !deps.sandbox.routesAccountComputers
+    !deps.sandbox.canRouteAccountComputers(defaultProvider)
   )
     return false;
-  if (defaultProvider !== "none") return true;
-  return deps.env.sandboxProvider === "none" && deps.sandbox.supportsAccountWithoutDefault;
+  return defaultProvider !== "none" || deps.env.sandboxProvider === "none";
 }
 
 export async function teamComputerConfigured(deps: ComputerProviderConfigDeps, actor: Actor) {
   if (!deps.env.computerSettingsEnabled || !accountCanChoose(deps, "none")) return false;
   if ((await teamComputerUserId(deps.prisma, actor)) !== actor.userId) return false;
-  return Boolean(await loadSavedAccountComputerSettings(deps.prisma, deps.secrets, actor.userId));
+  return (
+    (await loadSavedAccountComputerSettings(deps.prisma, deps.secrets, actor.userId))
+      ?.verifiedWithoutDefault === true
+  );
 }
 
 /** Where the deployment's computers run once an admin's choice in Settings applies. */

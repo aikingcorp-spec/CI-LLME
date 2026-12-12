@@ -23,6 +23,7 @@ import {
   fakeBoatProvider,
 } from "../providers/computer/boat/boat-sandbox.test-support.js";
 import { e2bCreateOptions } from "../providers/computer/e2b/e2b-sandbox.js";
+import { NoneSandboxProvider } from "../providers/computer/none/none-sandbox.js";
 import { HomeSaveConflictError } from "../storage/home-object-store.js";
 import {
   ABANDONED_SUSPEND_CLAIM_MS,
@@ -43,6 +44,8 @@ import {
   unbilledComputerMaxActiveMs,
 } from "./computer-idle.js";
 import { EXECUTION_LEASE_MS } from "./computer-lifecycle.js";
+import { computerProviderRegistry } from "./computer-provider-registry.js";
+import { ConfiguredSandbox } from "./sandbox/configured-sandbox.js";
 import { BrowserStillRunningError } from "./screens/computer-screens.js";
 
 describe("sandbox idle", () => {
@@ -55,6 +58,37 @@ describe("sandbox idle", () => {
     vi.restoreAllMocks();
     vi.unstubAllEnvs();
     installLogger(createLogger({ service: "test", level: "off", sinks: [] }));
+  });
+
+  it("schedules sleep without an actorless heartbeat and stops an owner-funded computer", async () => {
+    const harness = idleHarness({ providerBackgroundWorkStatus: "idle", persistentHome: true });
+    const { computer } = harness;
+    computer.kind = computerProviderRegistry.find((entry) => entry.capabilities.perAccount)!.id;
+    const sandbox = new ConfiguredSandbox(
+      new NoneSandboxProvider(),
+      async () => ({ provider: "default", settings: null }),
+      {
+        allowAccountWithoutDefault: true,
+        loadOwn: async () => ({
+          provider: computer.kind,
+          values: {},
+          verifiedWithoutDefault: true,
+          owner: { spaceId: computer.spaceId, userId: computer.userId },
+        }),
+        createProvider: async () => harness.deps.sandbox,
+      },
+    );
+    const deps = { ...harness.deps, sandbox };
+    await touchRunningComputer(deps, computer);
+    expect(harness.jobs.enqueue).toHaveBeenCalled();
+    expect(harness.sandbox.keepAlive).not.toHaveBeenCalled();
+    harness.sandbox.inspectBackgroundWork!.mockResolvedValueOnce("active");
+    await sleepComputerIfIdle(deps, computer.id);
+    expect(harness.sandbox.keepAlive).not.toHaveBeenCalled();
+    expect(harness.sandbox.stop).not.toHaveBeenCalled();
+    await sleepComputerIfIdle(deps, computer.id);
+    expect(harness.sandbox.stop).toHaveBeenCalledOnce();
+    expect(computer).toMatchObject({ state: "suspended", runningSince: null });
   });
 
   it.each(["bytes", "files"] as const)(

@@ -48,7 +48,7 @@ export const wuyingComputer: ComputerProviderDefinition = {
       if (values.regionId && !/^[a-z]+(-[a-z0-9]+)+$/.test(values.regionId))
         throw new Error("Invalid region");
     },
-    async verifyConnection(values, signal) {
+    async verifyConnection(values, signal, mode) {
       const [{ WuyingOpenApi }, { WuyingMcpTools }] = await Promise.all([
         import("./wuying-openapi.js"),
         import("./wuying-sandbox.js"),
@@ -64,7 +64,8 @@ export const wuyingComputer: ComputerProviderDefinition = {
       };
       const control = new WuyingOpenApi(settings);
       const status = await control.desktopStatus(settings.desktopId, signal);
-      if (status === null) throw new Error("Desktop unavailable");
+      if (status === null || (mode === "live" && status !== "Running"))
+        throw new Error("Desktop unavailable");
       await control.authCode(settings.endUserId, signal);
       if (status === "Running")
         await new WuyingMcpTools({ url: settings.mcpUrl, token: settings.mcpToken }).call(

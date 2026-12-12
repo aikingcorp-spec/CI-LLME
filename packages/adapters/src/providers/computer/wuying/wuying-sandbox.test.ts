@@ -8,7 +8,14 @@ import {
   assertSandboxWorkspaceContract,
   provisionPrepared,
 } from "../../../computers/sandbox/sandbox-test-support.js";
-import { psLiteral, quoteWindowsArgument, windowsKeyChord } from "./wuying-sandbox.js";
+import { wuyingComputer } from "./wuying-computer.js";
+import { WuyingOpenApi } from "./wuying-openapi.js";
+import {
+  psLiteral,
+  quoteWindowsArgument,
+  WuyingMcpTools,
+  windowsKeyChord,
+} from "./wuying-sandbox.js";
 import { FAKE_PROFILE, FakeWuyingDesktop } from "./wuying-sandbox.test-support.js";
 
 // Power polling advances a virtual clock, so start and stop tests run instantly.
@@ -370,4 +377,37 @@ describe("WuyingSandboxProvider", () => {
     );
     expect(await provider.workspaceDirectories(computer, { action: "list" }, ctx)).toEqual([]);
   });
+});
+
+it("requires a live gateway for owner-funded verification without starting a desktop", async () => {
+  const status = vi.spyOn(WuyingOpenApi.prototype, "desktopStatus").mockResolvedValue("Stopped");
+  const start = vi.spyOn(WuyingOpenApi.prototype, "startDesktop").mockResolvedValue(undefined);
+  const auth = vi.spyOn(WuyingOpenApi.prototype, "authCode").mockResolvedValue("synthetic");
+  const gateway = vi
+    .spyOn(WuyingMcpTools.prototype, "call")
+    .mockRejectedValue(new Error("invalid token"));
+  const verify = wuyingComputer.settings!.verifyConnection!;
+  const values = {
+    desktopId: "synthetic",
+    endUserId: "owner",
+    mcpToken: "bad",
+    mcpUrl: "https://gateway.example.com",
+    accessKeyId: "test",
+    accessKeySecret: "test",
+  };
+  try {
+    await expect(verify(values, ctx.signal)).resolves.toBeUndefined();
+    await expect(verify(values, ctx.signal, "live")).rejects.toThrow("unavailable");
+    expect(gateway).not.toHaveBeenCalled();
+    status.mockResolvedValue("Running");
+    await expect(verify(values, ctx.signal, "live")).rejects.toThrow("invalid token");
+    gateway.mockResolvedValue({ data: "synthetic", images: [] });
+    await expect(verify(values, ctx.signal, "live")).resolves.toBeUndefined();
+    expect(start).not.toHaveBeenCalled();
+  } finally {
+    status.mockRestore();
+    start.mockRestore();
+    auth.mockRestore();
+    gateway.mockRestore();
+  }
 });

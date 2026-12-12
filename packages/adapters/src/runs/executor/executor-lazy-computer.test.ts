@@ -899,8 +899,20 @@ describe("run computer provisioning", () => {
         primary,
         async () => ({ provider: "default", settings: null }),
         {
+          allowAccountWithoutDefault: graphical,
           loadOwn: async (home) =>
-            home === "home-1" && connected ? { provider: "wuying", values: {} } : null,
+            home === "home-1" && connected
+              ? {
+                  provider: "wuying",
+                  values: {},
+                  ...(graphical
+                    ? {
+                        verifiedWithoutDefault: true as const,
+                        owner: { userId: "user-1", spaceId: "space-1" },
+                      }
+                    : {}),
+                }
+              : null,
           createProvider: async () => selected,
         },
       );
@@ -934,6 +946,31 @@ describe("run computer provisioning", () => {
       expect(await tools("home-1")).toEqual(offered);
     },
   );
+
+  it("keeps a verified account unavailable without explicit opt-in on an empty deployment", async () => {
+    const selected = new FakeSandboxProvider();
+    const provision = vi.spyOn(selected, "provision");
+    const provider = new ConfiguredSandbox(
+      new NoneSandboxProvider(),
+      async () => ({ provider: "default", settings: null }),
+      {
+        loadOwn: async () => ({
+          provider: "wuying",
+          values: {},
+          verifiedWithoutDefault: true,
+          owner: { userId: "user-1", spaceId: "space-1" },
+        }),
+        createProvider: async () => selected,
+      },
+    );
+    const { runtimeRun } = await runRoutine([], { provider, homeKey: "home-1" });
+    const tools = runtimeRun.mock.calls[0]![0].tools.map((tool) => tool.name);
+    expect(tools).not.toContain("shell");
+    expect(tools).not.toContain("computer_act");
+    expect(tools).not.toContain("computer_observe");
+    expect(provision).not.toHaveBeenCalled();
+    expect(provisionComputer).not.toHaveBeenCalled();
+  });
 
   it("offers page tools on a graphical default only with a browser route", async () => {
     const primary = new FakeSandboxProvider();

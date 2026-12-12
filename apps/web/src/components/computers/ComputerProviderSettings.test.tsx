@@ -325,3 +325,14 @@ it("removes only the account connection and reports that team computers are unav
   expect(deployment.update).not.toHaveBeenCalled();
   expect(host.textContent).toContain("Team Computers are unavailable");
 });
+
+it("explains how to verify an older saved account before using it without a default", async () => {
+  account.get.mockResolvedValue({ ...saved, defaultProvider: "none", needsVerification: true });
+  account.update.mockResolvedValue({ ...saved, defaultProvider: "none" });
+  await act(async () => root.render(settings({ scope: "account" })));
+  expect(host.textContent).toContain("unavailable until you verify");
+  expect(host.textContent).toContain("Save while the computer is running");
+  expect(account.update).not.toHaveBeenCalled();
+  await act(async () => host.querySelector("form")?.requestSubmit());
+  expect(host.textContent).not.toContain("unavailable until you verify");
+});
