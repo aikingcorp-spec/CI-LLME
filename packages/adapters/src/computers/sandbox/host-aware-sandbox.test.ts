@@ -448,6 +448,8 @@ describe("host-aware sandbox", () => {
       expect(direct).not.toHaveBeenCalled();
       direct.mockRestore();
       server.setEnabled(true);
+      expect(await sandbox.provisionKind?.("bridge", ctx)).toBe("desktop");
+      expect(await sandbox.provisionKind?.("bridge", { ...ctx, userId: "guest" })).toBe("none");
       const computer = await sandbox.provision({ botId: "bridge", homePath: "/unused" }, ctx);
       expect(computer.kind).toBe("desktop");
       const content = new Uint8Array([4, 5, 6]);

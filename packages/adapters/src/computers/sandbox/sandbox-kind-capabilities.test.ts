@@ -99,6 +99,7 @@ describe("sandbox kind capabilities", () => {
       ...(kind === "boat"
         ? { smallComputer: { vcpus: 2, memoryGb: 4, hourlyCostMicros: 18_000 } }
         : {}),
+      ...(kind === "none" ? { unavailable: true } : {}),
       ...(OFFERS_HOST_COMPUTER.includes(kind) ? { offersHostComputer: true } : {}),
     });
   });
