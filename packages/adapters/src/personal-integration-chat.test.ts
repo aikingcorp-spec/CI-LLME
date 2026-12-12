@@ -99,7 +99,7 @@ function fixture(owner?: () => Promise<string | null>) {
       trigger: "user",
     },
     runId: "run",
-    context: { userId: "user", spaceId: "space" },
+    context: { userId: "user", spaceId: "space", signal: new AbortController().signal },
     bot: { id: "bot", name: "Bot" },
     thread: { id: "thread" },
     state: { reply: {} },
